@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import kg.foodcity.order.common.error.ForbiddenException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -18,18 +20,23 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 public class InternalKeyFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Internal-Key";
+    private static final RequestMatcher INTERNAL = PathPatternRequestMatcher.withDefaults().matcher("/internal/**");
 
     private final byte[] key;
     private final HandlerExceptionResolver resolver;
 
     public InternalKeyFilter(String key, HandlerExceptionResolver resolver) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalStateException("INTERNAL_KEY не задан: без него /internal/** открыт пустым заголовком");
+        }
         this.key = key.getBytes(StandardCharsets.UTF_8);
         this.resolver = resolver;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/internal/");
+        // тот же разбор пути, что у правил доступа (декодированный): /%69nternal/... тоже попадёт под проверку
+        return !INTERNAL.matches(request);
     }
 
     @Override

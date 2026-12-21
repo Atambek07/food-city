@@ -25,11 +25,14 @@ public class AuthService {
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    // Хэш-пустышка: для несуществующего телефона BCrypt тоже считается, и по времени ответа номера не перебрать
+    private final String dummyHash;
 
     public AuthService(AppUserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.dummyHash = passwordEncoder.encode("dummy-password");
     }
 
     /** Самостоятельно регистрируется только клиент; сотрудников заводит админ. */
@@ -38,13 +41,15 @@ public class AuthService {
         if (userRepository.existsByPhone(request.phone())) {
             throw new ConflictException("Телефон " + request.phone() + " уже зарегистрирован");
         }
-        if (request.email() != null && userRepository.existsByEmail(request.email())) {
+        // пустая строка = email не указан: иначе второй пользователь без email получил бы ложный 409
+        String email = request.email() == null || request.email().isBlank() ? null : request.email().trim();
+        if (email != null && userRepository.existsByEmail(email)) {
             throw new ConflictException("Email уже зарегистрирован");
         }
         AppUser user = new AppUser();
         user.setPhone(request.phone());
         user.setName(request.name());
-        user.setEmail(request.email());
+        user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(Role.CUSTOMER);
         if (request.lang() != null) {
@@ -54,9 +59,11 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest request) {
-        AppUser user = userRepository.findByPhone(request.phone())
-                .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
-                .orElseThrow(() -> new UnauthorizedException(BAD_CREDENTIALS));
+        AppUser user = userRepository.findByPhone(request.phone()).orElse(null);
+        String hash = user == null ? dummyHash : user.getPasswordHash();
+        if (!passwordEncoder.matches(request.password(), hash) || user == null) {
+            throw new UnauthorizedException(BAD_CREDENTIALS);
+        }
         return tokens(activeOrThrow(user));
     }
 

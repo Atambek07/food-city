@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import kg.foodcity.order.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,18 +73,26 @@ class OrderSecurityTest {
         mvc.perform(post("/api/admin/couriers").with(as("CASHIER"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/promos").with(as("ADMIN"))).andExpect(passesSecurity());
         mvc.perform(get("/api/me/orders").with(as("COOK"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/kitchen/orders").with(as("VENUE_MANAGER"))).andExpect(passesSecurity());
+        for (String path : new String[] {"/api/kitchen/orders", "/api/waiter/ready", "/api/cashier/orders",
+                "/api/admin/promos"}) {
+            mvc.perform(get(path).with(as("CUSTOMER"))).andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/api/reviews").with(as("CUSTOMER"))).andExpect(passesSecurity());
     }
 
     @Test
     void guestFlowsAreOpen() throws Exception {
         mvc.perform(get("/api/orders/some-token")).andExpect(passesSecurity());
         mvc.perform(get("/api/board")).andExpect(passesSecurity());
+        mvc.perform(get("/api/reviews")).andExpect(passesSecurity());
         mvc.perform(post("/api/reviews")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void internalNeedsKey() throws Exception {
         mvc.perform(post("/internal/notify")).andExpect(status().isForbidden());
+        mvc.perform(post(URI.create("/%69nternal/notify"))).andExpect(status().isForbidden());
         mvc.perform(post("/internal/notify").with(as("ADMIN"))).andExpect(status().isForbidden());
         mvc.perform(post("/internal/notify").header("X-Internal-Key", "test-only-internal-key"))
                 .andExpect(passesSecurity());

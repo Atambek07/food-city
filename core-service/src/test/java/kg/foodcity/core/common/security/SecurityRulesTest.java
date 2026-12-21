@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import kg.foodcity.core.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,8 +64,21 @@ class SecurityRulesTest {
     }
 
     @Test
+    void eachStaffRoleIsKeptOutOfOtherAreas() throws Exception {
+        for (String role : new String[] {"CUSTOMER", "COOK", "VENUE_MANAGER", "WAITER", "CASHIER"}) {
+            mvc.perform(get("/api/admin/venues").with(as(role))).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/cashier/reservations").with(as("VENUE_MANAGER"))).andExpect(status().isForbidden());
+        // AT-03 №14 не решён: у ADMIN пока нет доступа к меню точки
+        mvc.perform(get("/api/manage/categories").with(as("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/me").with(as("COOK"))).andExpect(passesSecurity());
+    }
+
+    @Test
     void internalNeedsKeyNotJwt() throws Exception {
         mvc.perform(post("/internal/quote")).andExpect(status().isForbidden());
+        // закодированная буква не обходит проверку ключа
+        mvc.perform(post(URI.create("/%69nternal/quote"))).andExpect(status().isForbidden());
         mvc.perform(post("/internal/quote").header("X-Internal-Key", "wrong")).andExpect(status().isForbidden());
         // JWT админа не заменяет ключ
         mvc.perform(post("/internal/quote").with(as("ADMIN"))).andExpect(status().isForbidden());

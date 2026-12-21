@@ -1,6 +1,8 @@
 package kg.foodcity.core.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,6 +14,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.common.security.JwtService;
+import kg.foodcity.core.venue.Venue;
+import kg.foodcity.core.venue.VenueRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,9 +44,21 @@ class AuthApiTest {
     @Value("${app.jwt-secret}")
     String secret;
 
+    @Autowired
+    VenueRepository venueRepository;
+
     @BeforeEach
-    void cleanTable() {
+    void cleanTables() {
         userRepository.deleteAll();
+        venueRepository.deleteAll();
+    }
+
+    private static Venue venue() {
+        Venue venue = new Venue();
+        venue.setSlug("kese");
+        venue.setNameKg("Кесе");
+        venue.setNameRu("Кесе");
+        return venue;
     }
 
     @Test
@@ -96,6 +112,41 @@ class AuthApiTest {
         refresh(field(body, "$.refreshToken")).andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").isString());
         refresh(field(body, "$.accessToken")).andExpect(status().isUnauthorized());
         refresh("garbage").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void staleAccessHeaderDoesNotBreakRefresh() throws Exception {
+        String body = register(PHONE, "secret-123").andReturn().getResponse().getContentAsString();
+
+        mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer expired-or-garbage")
+                        .content("{\"refreshToken\": \"%s\"}".formatted(field(body, "$.refreshToken"))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void realCookTokenPassesStopListRuleButNotMenuRule() throws Exception {
+        register(PHONE, "secret-123");
+        AppUser cook = userRepository.findByPhone(PHONE).orElseThrow();
+        cook.setRole(Role.COOK);
+        cook.setVenueId(venueRepository.save(venue()).getId());
+        userRepository.save(cook);
+        String token = field(login(PHONE, "secret-123").andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mvc.perform(patch("/api/manage/dishes/1/availability").header("Authorization", "Bearer " + token))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+        mvc.perform(get("/api/manage/categories").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void blankEmailIsStoredAsNull() throws Exception {
+        postJson("/api/auth/register", """
+                {"phone": "+996555000001", "name": "А", "password": "secret-123", "email": ""}
+                """).andExpect(status().isCreated()).andExpect(jsonPath("$.user.email").isEmpty());
+        postJson("/api/auth/register", """
+                {"phone": "+996555000002", "name": "Б", "password": "secret-123", "email": ""}
+                """).andExpect(status().isCreated());
     }
 
     @Test

@@ -18,5 +18,7 @@ CREATE TABLE app_user
     CONSTRAINT app_user_role_ck CHECK (role IN ('CUSTOMER', 'COOK', 'VENUE_MANAGER', 'WAITER', 'CASHIER', 'ADMIN')),
     CONSTRAINT app_user_lang_ck CHECK (lang IN ('kg', 'ru')),
     -- повар и менеджер привязаны к точке (ТЗ §4)
-    CONSTRAINT app_user_venue_ck CHECK (role NOT IN ('COOK', 'VENUE_MANAGER') OR venue_id IS NOT NULL)
+    CONSTRAINT app_user_venue_ck CHECK (role NOT IN ('COOK', 'VENUE_MANAGER') OR venue_id IS NOT NULL),
+    -- официант работает в своём зале (решение владельца 2026-12-21)
+    CONSTRAINT app_user_hall_ck CHECK (role <> 'WAITER' OR hall_id IS NOT NULL)
 );
