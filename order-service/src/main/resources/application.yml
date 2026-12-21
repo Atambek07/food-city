@@ -1,0 +1,27 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: order-service
+  # Локальный запуск: переменные берутся из корневого .env (в Docker их задаёт Compose, файла нет — это нормально)
+  config:
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: ${ORDER_DB_URL}
+    username: ${ORDER_DB_USER}
+    password: ${ORDER_DB_PASSWORD}
+  jpa:
+    # Схему создаёт только Flyway; Hibernate лишь сверяет entity с таблицами и падает при расхождении
+    hibernate:
+      ddl-auto: validate
+    # Ленивые связи не грузим во время отрисовки ответа: все данные готовит сервис в транзакции
+    open-in-view: false
+  flyway:
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

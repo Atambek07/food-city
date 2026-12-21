@@ -1,0 +1,31 @@
+package kg.foodcity.order.setting;
+
+/**
+ * Ключи настроек order-service (docs/settings.md). Константа вместо строки: опечатка в ключе — ошибка компиляции.
+ * Новый ключ = константа здесь + строка в новой миграции Flyway.
+ */
+public enum SettingKey {
+
+    WORKDAY_START("workday.start"),
+    DELIVERY_ENABLED("delivery.enabled"),
+    DELIVERY_FEE("delivery.fee"),
+    DELIVERY_FREE_FROM("delivery.free_from"),
+    DELIVERY_MIN_TOTAL("delivery.min_total"),
+    PAYMENT_ONLINE_TIMEOUT("payment.online.timeout"),
+    CASHIER_UNPAID_PER_PHONE("cashier.unpaid_per_phone"),
+    ORDER_NUMBER_PREFIX("order.number.prefix"),
+    ORDER_NUMBER_DIGITS("order.number.digits"),
+    LOYALTY_EARN_RATE("loyalty.earn_rate"),
+    LOYALTY_MAX_SPEND_SHARE("loyalty.max_spend_share");
+
+    private final String key;
+
+    SettingKey(String key) {
+        this.key = key;
+    }
+
+    /** Ключ, как он записан в колонке {@code setting.key}. */
+    public String key() {
+        return key;
+    }
+}
