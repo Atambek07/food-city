@@ -1,5 +1,6 @@
 package kg.foodcity.core.venue;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.sql.SQLException;
 import kg.foodcity.core.TestcontainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -50,6 +53,8 @@ class VenueApiTest {
                 .andExpect(jsonPath("$.name.ru").value("Кесе Чайкана"))
                 .andExpect(jsonPath("$.ratingAvg").value(0))
                 .andExpect(jsonPath("$.isPaused").value(false))
+                .andExpect(jsonPath("$.isOpenNow").value(true))
+                .andExpect(jsonPath("$.hours", hasSize(0)))
                 .andExpect(jsonPath("$.paused").doesNotExist());
 
         mvc.perform(get("/api/venues"))
@@ -87,6 +92,29 @@ class VenueApiTest {
     }
 
     @Test
+    void negativeSortOrderAndLongUrlReturn400() throws Exception {
+        String longUrl = "https://x.kg/" + "a".repeat(500);
+        create("""
+                {"slug": "kese", "name": {"kg": "Кесе", "ru": "Кесе"}, "logoUrl": "%s", "sortOrder": -1}
+                """.formatted(longUrl))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'sortOrder')]").exists())
+                .andExpect(jsonPath("$.errors[?(@.field == 'logoUrl')]").exists());
+    }
+
+    /** Гонка двух запросов мимо проверки сервиса: дубль ловит UNIQUE в БД с SQLState 23505 (→ 409 в обработчике). */
+    @Test
+    void databaseRejectsDuplicateSlugWithUniqueViolation() {
+        venueRepository.saveAndFlush(venue("kese"));
+
+        assertThatThrownBy(() -> venueRepository.saveAndFlush(venue("kese")))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .extracting(e -> ((SQLException) ((DataIntegrityViolationException) e).getMostSpecificCause())
+                        .getSQLState())
+                .isEqualTo("23505");
+    }
+
+    @Test
     void duplicateSlugReturns409() throws Exception {
         create(body("kese", 1)).andExpect(status().isCreated());
 
@@ -111,6 +139,14 @@ class VenueApiTest {
 
     private static long idOf(String json) {
         return ((Number) JsonPath.read(json, "$.id")).longValue();
+    }
+
+    private static Venue venue(String slug) {
+        Venue venue = new Venue();
+        venue.setSlug(slug);
+        venue.setNameKg("Кесе");
+        venue.setNameRu("Кесе");
+        return venue;
     }
 
     private static String body(String slug, int sortOrder) {

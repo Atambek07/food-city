@@ -30,12 +30,14 @@ public class VenueController {
         this.venueService = venueService;
     }
 
+    /** Гость: все точки, включая «временно закрытые»: они видны, но заказы не принимают (ТЗ §6.1). */
     @Operation(summary = "Список точек для главной (в порядке sort_order)")
     @GetMapping("/api/venues")
     public List<VenueResponse> list() {
         return venueService.findAll();
     }
 
+    /** Админ: тот же список; отдельный путь, чтобы в AT-02 закрыть его ролью ADMIN, а гостевой оставить открытым. */
     @Operation(summary = "Админка: все точки")
     @GetMapping("/api/admin/venues")
     public List<VenueResponse> adminList() {

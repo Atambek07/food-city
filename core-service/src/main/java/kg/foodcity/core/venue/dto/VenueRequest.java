@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import kg.foodcity.core.common.i18n.LocalizedText;
 
 /**
@@ -22,12 +24,12 @@ public record VenueRequest(
 
         @Valid LocalizedText description,
 
-        String logoUrl,
+        @Size(max = 500, message = "Ссылка длиннее 500 символов") String logoUrl,
 
-        String coverUrl,
+        @Size(max = 500, message = "Ссылка длиннее 500 символов") String coverUrl,
 
         // Примитивы: поле не пришло в JSON → false / 0, как DEFAULT в таблице
         boolean isPaused,
 
-        int sortOrder) {
+        @PositiveOrZero(message = "Порядок не может быть отрицательным") int sortOrder) {
 }
