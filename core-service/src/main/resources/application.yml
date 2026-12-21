@@ -20,6 +20,15 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+app:
+  # Общий секрет подписи JWT (HS256): core выпускает токены, order проверяет (ADR 0002). Не короче 32 байт
+  jwt-secret: ${JWT_SECRET}
+  # Ключ межсервисных вызовов /internal/** (заголовок X-Internal-Key)
+  internal-key: ${INTERNAL_KEY}
+  access-ttl: PT15M   # ТЗ §14
+  # ВОПРОС AT-00 №5: срок refresh не задан в ТЗ; 30 дней — временное значение до решения владельца
+  refresh-ttl: P30D
+
 management:
   endpoints:
     web:
