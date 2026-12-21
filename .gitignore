@@ -1,0 +1,12 @@
+.env
+*.key
+target/
+node_modules/
+dist/
+.idea/
+*.iml
+.DS_Store
+research/
+CLAUDE.md
+AGENTS.md
+team/
