@@ -65,6 +65,8 @@ class VenueServiceTest {
         assertThat(result.name().ru()).isEqualTo("Чайкана");
         assertThat(result.description().kg()).isEqualTo("Сүрөттөмө");
         assertThat(result.isPaused()).isTrue();
+        assertThat(result.isOpenNow()).isFalse();
+        assertThat(result.hours()).isEmpty();
         assertThat(result.sortOrder()).isEqualTo(3);
     }
 
