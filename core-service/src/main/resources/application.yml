@@ -8,7 +8,7 @@ spring:
   config:
     import: optional:file:../.env[.properties]
   datasource:
-    url: ${CORE_DB_URL:jdbc:postgresql://localhost:5432/core_db}
+    url: ${CORE_DB_URL}
     username: ${CORE_DB_USER}
     password: ${CORE_DB_PASSWORD}
   jpa:

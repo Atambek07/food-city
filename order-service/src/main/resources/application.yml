@@ -8,7 +8,7 @@ spring:
   config:
     import: optional:file:../.env[.properties]
   datasource:
-    url: ${ORDER_DB_URL:jdbc:postgresql://localhost:5432/order_db}
+    url: ${ORDER_DB_URL}
     username: ${ORDER_DB_USER}
     password: ${ORDER_DB_PASSWORD}
   jpa:

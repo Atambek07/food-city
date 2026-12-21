@@ -4,3 +4,41 @@
 Два сервиса на Spring Boot (`core-service`, `order-service`) и фронтенд на React.
 
 Полный README появится в конце проекта.
+
+## Структура
+
+```
+core-service/   Spring Boot :8081 — пользователи, точки, залы, столы, меню, бронь (kg.foodcity.core)
+order-service/  Spring Boot :8082 — заказы, кухня, касса, оплата, уведомления (kg.foodcity.order)
+frontend/       React + Vite + TypeScript (пока пусто)
+seed/           демо-данные (пока пусто)
+```
+
+Эталон модуля для копирования — `core-service/src/main/java/kg/foodcity/core/venue`.
+
+## Сборка и тесты
+
+Нужны JDK 21, Maven 3.8+ и Docker (тесты поднимают PostgreSQL 16 через Testcontainers).
+
+```bash
+cd core-service && mvn verify    # то же для order-service
+```
+
+`mvn verify` прогоняет тесты и проверяет покрытие JaCoCo ≥ 70 % (отчёт: `target/site/jacoco/index.html`).
+Если по умолчанию стоит другая Java: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn verify`.
+
+## Локальный запуск
+
+```bash
+cp .env.example .env    # заменить change-me на свои значения
+docker run -d --name core-db  -e POSTGRES_DB=core_db  -e POSTGRES_USER=foodcity -e POSTGRES_PASSWORD=<пароль> -p 5432:5432 postgres:16
+docker run -d --name order-db -e POSTGRES_DB=order_db -e POSTGRES_USER=foodcity -e POSTGRES_PASSWORD=<пароль> -p 5433:5432 postgres:16
+cd core-service && mvn spring-boot:run     # во втором терминале: cd order-service && mvn spring-boot:run
+```
+
+Сервисы читают переменные из корневого `.env`; таблицы создаёт Flyway при старте.
+
+| | core-service | order-service |
+|---|---|---|
+| Swagger UI | http://localhost:8081/swagger-ui.html | http://localhost:8082/swagger-ui.html |
+| Healthcheck | http://localhost:8081/actuator/health | http://localhost:8082/actuator/health |
