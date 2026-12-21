@@ -3,6 +3,7 @@ package kg.foodcity.core.common.error;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -35,6 +36,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    // Заголовки пока только на русском; выбор языка по Accept-Language (kg/ru) — открытый вопрос AT-01a
+    private static final Map<HttpStatus, String> TITLES = Map.of(
+            HttpStatus.BAD_REQUEST, "Ошибка в данных",
+            HttpStatus.UNAUTHORIZED, "Нужен вход",
+            HttpStatus.FORBIDDEN, "Нет доступа",
+            HttpStatus.NOT_FOUND, "Не найдено",
+            HttpStatus.CONFLICT, "Действие недоступно",
+            HttpStatus.SERVICE_UNAVAILABLE, "Сервис временно недоступен",
+            HttpStatus.INTERNAL_SERVER_ERROR, "Ошибка сервера");
+
+    /** SQLState PostgreSQL «нарушено ограничение UNIQUE». */
+    private static final String UNIQUE_VIOLATION = "23505";
+
     /** Ошибка поля для массива {@code errors}. */
     public record FieldError(String field, String message) {
     }
@@ -53,7 +67,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return validation(errors, request.getRequestURI());
     }
 
-    /** Два пользователя изменили один объект одновременно ({@code @Version}): второй получает 409, а не 500. */
+    /**
+     * Два пользователя изменили один объект одновременно ({@code @Version}): второй получает 409, а не 500.
+     * Поле {@code @Version} появится в таблицах, где меняют статус (dish, reservation, заказы — db/*.md).
+     */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "conflict",
@@ -61,17 +78,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Сработало ограничение БД (UNIQUE, CHECK, EXCLUDE) — обычно гонка двух запросов, которую сервис не успел
-     * поймать проверкой. Текст SQL-ошибки наружу не отдаём: в нём имена таблиц.
+     * Нарушен UNIQUE — гонка двух запросов, которую сервис не успел поймать проверкой (например, два одинаковых
+     * slug одновременно): это 409. Остальные нарушения (NOT NULL, CHECK, FK) — ошибка нашего кода, поэтому 500.
+     * EXCLUDE брони (SQLState 23P01) добавит AT-10. Текст SQL-ошибки наружу не отдаём: в нём имена таблиц.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.info("Нарушено ограничение БД: {}", ex.getMostSpecificCause().getMessage());
-        return problem(HttpStatus.CONFLICT, "conflict",
-                "Данные конфликтуют с уже сохранёнными", request.getRequestURI());
+        if (ex.getMostSpecificCause() instanceof SQLException sql && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+            log.info("Нарушен UNIQUE: {}", sql.getMessage());
+            return problem(HttpStatus.CONFLICT, "conflict",
+                    "Такая запись уже есть", request.getRequestURI());
+        }
+        return handleUnexpected(ex, request);
     }
 
-    /** Всё непредвиденное — 500 без подробностей наружу, полный стек — в лог. */
+    /**
+     * Всё непредвиденное — 500 без подробностей наружу, полный стек — в лог.
+     * <p>
+     * Внимание (AT-02): после подключения Spring Security {@code AccessDeniedException} и
+     * {@code AuthenticationException} нужно обработать отдельными методами (403 и 401), иначе они попадут сюда → 500.
+     */
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Необработанная ошибка на {}", request.getRequestURI(), ex);
@@ -130,14 +156,4 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static String path(WebRequest request) {
         return ((ServletWebRequest) request).getRequest().getRequestURI();
     }
-
-    // Заголовки пока только на русском; выбор языка по Accept-Language (kg/ru) — открытый вопрос AT-01a
-    private static final Map<HttpStatus, String> TITLES = Map.of(
-            HttpStatus.BAD_REQUEST, "Ошибка в данных",
-            HttpStatus.UNAUTHORIZED, "Нужен вход",
-            HttpStatus.FORBIDDEN, "Нет доступа",
-            HttpStatus.NOT_FOUND, "Не найдено",
-            HttpStatus.CONFLICT, "Действие недоступно",
-            HttpStatus.SERVICE_UNAVAILABLE, "Сервис временно недоступен",
-            HttpStatus.INTERNAL_SERVER_ERROR, "Ошибка сервера");
 }

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.sql.SQLException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,7 +36,12 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/missing") void missing() { throw new NotFoundException("Точка не найдена"); }
         @GetMapping("/conflict") void conflict() { throw new ConflictException("Дубликат"); }
         @GetMapping("/lock") void lock() { throw new ObjectOptimisticLockingFailureException(Object.class, 1L); }
-        @GetMapping("/db") void db() { throw new DataIntegrityViolationException("duplicate key"); }
+        @GetMapping("/unique") void unique() {
+            throw new DataIntegrityViolationException("dup", new SQLException("duplicate key", "23505"));
+        }
+        @GetMapping("/not-null") void notNull() {
+            throw new DataIntegrityViolationException("null", new SQLException("null value", "23502"));
+        }
         @GetMapping("/constraint") void constraint() { throw new ConstraintViolationException("bad", Set.of()); }
         @GetMapping("/boom") void boom() { throw new IllegalStateException("секрет из стека"); }
         @GetMapping("/num/{n}") void num(@PathVariable Long n) { }
@@ -95,10 +101,25 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void optimisticLockAndDbConstraintAre409() throws Exception {
-        mvc.perform(get("/lock")).andExpect(status().isConflict());
-        mvc.perform(get("/db")).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("Данные конфликтуют с уже сохранёнными"));
+    void optimisticLockIs409() throws Exception {
+        mvc.perform(get("/lock"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/conflict"))
+                .andExpect(jsonPath("$.detail").value("Объект уже изменил другой пользователь, обновите страницу"));
+    }
+
+    @Test
+    void uniqueViolationIs409() throws Exception {
+        mvc.perform(get("/unique"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Такая запись уже есть"));
+    }
+
+    @Test
+    void otherDbConstraintIs500() throws Exception {
+        mvc.perform(get("/not-null"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("Внутренняя ошибка сервера"));
     }
 
     @Test
