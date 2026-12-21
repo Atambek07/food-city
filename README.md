@@ -36,7 +36,8 @@ docker run -d --name order-db -e POSTGRES_DB=order_db -e POSTGRES_USER=foodcity 
 cd core-service && mvn spring-boot:run     # во втором терминале: cd order-service && mvn spring-boot:run
 ```
 
-Сервисы читают переменные из корневого `.env`; таблицы создаёт Flyway при старте.
+`<пароль>` — тот же, что `CORE_DB_PASSWORD` / `ORDER_DB_PASSWORD` в `.env`.
+Запускайте сервис из его папки: он читает `../.env` относительно неё. Таблицы создаёт Flyway при старте.
 
 | | core-service | order-service |
 |---|---|---|
