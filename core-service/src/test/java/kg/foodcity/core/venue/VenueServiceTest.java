@@ -64,7 +64,7 @@ class VenueServiceTest {
         assertThat(result.slug()).isEqualTo("kese");
         assertThat(result.name().ru()).isEqualTo("Чайкана");
         assertThat(result.description().kg()).isEqualTo("Сүрөттөмө");
-        assertThat(result.paused()).isTrue();
+        assertThat(result.isPaused()).isTrue();
         assertThat(result.sortOrder()).isEqualTo(3);
     }
 
@@ -102,24 +102,6 @@ class VenueServiceTest {
 
         assertThatThrownBy(() -> venueService.update(5L, request("kese")))
                 .isInstanceOf(NotFoundException.class);
-    }
-
-    @Test
-    void deleteRemovesExistingVenue() {
-        Venue venue = venue("kese");
-        when(venueRepository.findById(1L)).thenReturn(Optional.of(venue));
-
-        venueService.delete(1L);
-
-        verify(venueRepository).delete(venue);
-    }
-
-    @Test
-    void deleteThrowsNotFoundForUnknownId() {
-        when(venueRepository.findById(1L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> venueService.delete(1L)).isInstanceOf(NotFoundException.class);
-        verify(venueRepository, never()).delete(any());
     }
 
     private static Venue venue(String slug) {

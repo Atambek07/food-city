@@ -7,7 +7,6 @@ import java.util.List;
 import kg.foodcity.core.venue.dto.VenueRequest;
 import kg.foodcity.core.venue.dto.VenueResponse;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,7 +16,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * HTTP-вход для точек (ТЗ §11): {@code GET /api/venues} для гостя и CRUD {@code /api/admin/venues} для админа.
+ * HTTP-вход для точек (ТЗ §11, docs/openapi/core.yaml): {@code GET /api/venues} для гостя и
+ * {@code /api/admin/venues} для админа. Удаления нет: точку закрывают флагом «временно закрыто» (PUT).
  * Контроллер тонкий: принял DTO → один вызов сервиса → вернул DTO. Ошибки ловит GlobalExceptionHandler.
  */
 @RestController
@@ -59,12 +59,5 @@ public class VenueController {
     @PutMapping("/api/admin/venues/{id}")
     public VenueResponse update(@PathVariable Long id, @Valid @RequestBody VenueRequest request) {
         return venueService.update(id, request);
-    }
-
-    @Operation(summary = "Админка: удалить точку")
-    @DeleteMapping("/api/admin/venues/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        venueService.delete(id);
     }
 }

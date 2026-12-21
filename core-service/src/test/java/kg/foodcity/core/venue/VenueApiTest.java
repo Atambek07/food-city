@@ -1,7 +1,6 @@
 package kg.foodcity.core.venue;
 
 import static org.hamcrest.Matchers.hasSize;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -50,7 +49,8 @@ class VenueApiTest {
                 .andExpect(jsonPath("$.name.kg").value("Кесе"))
                 .andExpect(jsonPath("$.name.ru").value("Кесе Чайкана"))
                 .andExpect(jsonPath("$.ratingAvg").value(0))
-                .andExpect(jsonPath("$.paused").value(false));
+                .andExpect(jsonPath("$.isPaused").value(false))
+                .andExpect(jsonPath("$.paused").doesNotExist());
 
         mvc.perform(get("/api/venues"))
                 .andExpect(status().isOk())
@@ -60,7 +60,7 @@ class VenueApiTest {
     }
 
     @Test
-    void updateChangesVenueAndDeleteRemovesIt() throws Exception {
+    void updateChangesVenue() throws Exception {
         long id = idOf(create(body("kese", 1)).andReturn().getResponse().getContentAsString());
 
         mvc.perform(put("/api/admin/venues/{id}", id)
@@ -72,9 +72,6 @@ class VenueApiTest {
         mvc.perform(get("/api/admin/venues/{id}", id))
                 .andExpect(jsonPath("$.slug").value("kese-chaikana"));
         mvc.perform(get("/api/admin/venues")).andExpect(jsonPath("$", hasSize(1)));
-
-        mvc.perform(delete("/api/admin/venues/{id}", id)).andExpect(status().isNoContent());
-        mvc.perform(get("/api/admin/venues/{id}", id)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -118,7 +115,7 @@ class VenueApiTest {
 
     private static String body(String slug, int sortOrder) {
         return """
-                {"slug": "%s", "name": {"kg": "Кесе", "ru": "Кесе Чайкана"}, "sortOrder": %d}
+                {"slug": "%s", "name": {"kg": "Кесе", "ru": "Кесе Чайкана"}, "isPaused": false, "sortOrder": %d}
                 """.formatted(slug, sortOrder);
     }
 }

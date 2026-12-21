@@ -57,11 +57,6 @@ public class VenueService {
         return VenueResponse.from(venue);
     }
 
-    @Transactional
-    public void delete(Long id) {
-        venueRepository.delete(getVenue(id));
-    }
-
     private Venue getVenue(Long id) {
         return venueRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Точка с id " + id + " не найдена"));
@@ -79,7 +74,7 @@ public class VenueService {
         venue.setDescriptionRu(request.description() == null ? null : request.description().ru());
         venue.setLogoUrl(request.logoUrl());
         venue.setCoverUrl(request.coverUrl());
-        venue.setPaused(request.paused());
+        venue.setPaused(request.isPaused());
         venue.setSortOrder(request.sortOrder());
     }
 }

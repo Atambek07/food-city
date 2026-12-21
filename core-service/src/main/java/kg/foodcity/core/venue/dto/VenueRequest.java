@@ -7,14 +7,14 @@ import jakarta.validation.constraints.Pattern;
 import kg.foodcity.core.common.i18n.LocalizedText;
 
 /**
- * Тело запроса на создание и изменение точки (админка).
+ * Тело запроса на создание и изменение точки (админка), схема {@code VenueRequest} в docs/openapi/core.yaml.
  * Все проверки формата — здесь аннотациями: в сервис приходят уже корректные данные.
  * id и рейтинга нет специально: id выдаёт БД, рейтинг считает order-service.
  */
 public record VenueRequest(
         @NotBlank(message = "Укажите slug")
-        @Pattern(regexp = "[a-z0-9]+(-[a-z0-9]+)*",
-                message = "Только латинские строчные буквы, цифры и дефис: tez-tez-pizza")
+        @Pattern(regexp = "[a-z0-9-]{2,50}",
+                message = "2–50 символов: латинские строчные буквы, цифры и дефис, например tez-tez-pizza")
         String slug,
 
         // @Valid — проверить и поля внутри (kg, ru), а не только что объект есть
@@ -27,7 +27,7 @@ public record VenueRequest(
         String coverUrl,
 
         // Примитивы: поле не пришло в JSON → false / 0, как DEFAULT в таблице
-        boolean paused,
+        boolean isPaused,
 
         int sortOrder) {
 }
