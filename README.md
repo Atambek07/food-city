@@ -27,6 +27,15 @@ cd core-service && mvn verify    # то же для order-service
 `mvn verify` прогоняет тесты и проверяет покрытие JaCoCo ≥ 70 % (отчёт: `target/site/jacoco/index.html`).
 Если по умолчанию стоит другая Java: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn verify`.
 
+## Запуск через Docker
+
+```bash
+cp .env.example .env            # заменить change-me на свои значения
+docker compose up --build       # обе БД, оба сервиса, заглушка фронта на :5173
+```
+
+Swagger и healthcheck — по тем же адресам, что в таблице ниже. Остановить: `docker compose down` (данные БД остаются в volume).
+
 ## Локальный запуск
 
 ```bash
