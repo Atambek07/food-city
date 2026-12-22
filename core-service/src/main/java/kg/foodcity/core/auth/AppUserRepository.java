@@ -1,5 +1,6 @@
 package kg.foodcity.core.auth;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -10,4 +11,12 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     boolean existsByPhone(String phone);
 
     boolean existsByEmail(String email);
+
+    boolean existsByPhoneAndIdNot(String phone, Long id);
+
+    boolean existsByEmailAndIdNot(String email, Long id);
+
+    List<AppUser> findAllByOrderByIdAsc();
+
+    List<AppUser> findAllByRoleOrderByIdAsc(Role role);
 }
