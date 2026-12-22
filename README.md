@@ -34,6 +34,8 @@ cp .env.example .env            # заменить change-me на свои зн�
 docker compose up --build       # обе БД, оба сервиса, фронт на http://localhost:5173
 ```
 
+Первый админ создаётся при старте core из `ADMIN_PHONE` / `ADMIN_PASSWORD` в `.env` (если админа ещё нет); остальных сотрудников он заводит через `/api/admin/users`.
+
 Swagger и healthcheck — по тем же адресам, что в таблице ниже. Остановить: `docker compose down` (данные БД остаются в volume).
 
 ## Локальный запуск
