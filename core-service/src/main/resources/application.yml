@@ -26,8 +26,12 @@ app:
   # Ключ межсервисных вызовов /internal/** (заголовок X-Internal-Key)
   internal-key: ${INTERNAL_KEY}
   access-ttl: PT15M   # ТЗ §14
-  # ВОПРОС AT-00 №5: срок refresh не задан в ТЗ; 30 дней — временное значение до решения владельца
+  # Срок refresh — 30 дней, в БД не храним (решение владельца 2026-12-22)
   refresh-ttl: P30D
+  # Первый админ: создаётся при старте, если ADMIN ещё нет. Пусто — не создаётся
+  bootstrap-admin:
+    phone: ${ADMIN_PHONE:}
+    password: ${ADMIN_PASSWORD:}
 
 management:
   endpoints:
