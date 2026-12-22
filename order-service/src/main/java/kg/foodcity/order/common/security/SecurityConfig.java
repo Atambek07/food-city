@@ -1,0 +1,103 @@
+package kg.foodcity.order.common.security;
+
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
+
+import java.nio.charset.StandardCharsets;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+
+/**
+ * Доступ в order-service (ТЗ §4, x-roles в docs/openapi/order.yaml). order только проверяет подпись JWT общим
+ * секретом и не хранит пользователей (ADR 0002): роль, точка и зал берутся из токена.
+ * <p>
+ * Гость без входа: заказ и его статус по секретному токену, оплата, учебный банк, табло, чтение отзывов.
+ * 401 и 403 отдаёт общий GlobalExceptionHandler (ProblemDetail).
+ */
+@Configuration
+public class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
+            @Value("${app.internal-key}") String internalKey) throws Exception {
+        AuthenticationEntryPoint unauthorized = (request, response, ex) ->
+                resolver.resolveException(request, response, null, ex);
+        AccessDeniedHandler forbidden = (request, response, ex) ->
+                resolver.resolveException(request, response, null, ex);
+
+        http.csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        // ключ X-Internal-Key проверяет InternalKeyFilter ниже
+                        .requestMatchers("/internal/**").permitAll()
+                        .requestMatchers("/error", "/actuator/health",
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // гость: заказ и статус по секретному токену, оплата, учебный банк (callback проверяет HMAC)
+                        .requestMatchers("/api/orders/**", "/api/payments/**", "/bank/**").permitAll()
+                        .requestMatchers(GET, "/api/board", "/api/reviews").permitAll()
+                        .requestMatchers(POST, "/api/reviews").hasRole("CUSTOMER")
+                        .requestMatchers("/api/me/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/kitchen/**").hasAnyRole("COOK", "VENUE_MANAGER")
+                        .requestMatchers("/api/waiter/**").hasRole("WAITER")
+                        .requestMatchers("/api/cashier/**").hasRole("CASHIER")
+                        // список курьеров нужен кассиру для назначения (решение AT-03 №5)
+                        .requestMatchers(GET, "/api/admin/couriers").hasAnyRole("ADMIN", "CASHIER")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(o -> o
+                        .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesFromToken()))
+                        .authenticationEntryPoint(unauthorized)
+                        .accessDeniedHandler(forbidden))
+                .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
+                .addFilterBefore(new InternalKeyFilter(internalKey, resolver), BearerTokenAuthenticationFilter.class);
+        return http.build();
+    }
+
+    /** HS256 тем же секретом, что в core; принимает только access-токены (claim typ=access). */
+    @Bean
+    JwtDecoder jwtDecoder(@Value("${app.jwt-secret}") String secret) {
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            throw new IllegalStateException("JWT_SECRET короче 32 байт: задайте длинную случайную строку в .env");
+        }
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(bytes, "HmacSHA256"))
+                .macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<Jwt>(JwtValidators.createDefault(),
+                jwt -> "access".equals(jwt.getClaimAsString("typ"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Не тот тип токена", null))));
+        return decoder;
+    }
+
+    /** Claim {@code role} → authority {@code ROLE_<роль>}, чтобы работали hasRole(...). */
+    private static JwtAuthenticationConverter rolesFromToken() {
+        JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName("role");
+        roles.setAuthorityPrefix("ROLE_");
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(roles);
+        return converter;
+    }
+}

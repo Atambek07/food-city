@@ -17,6 +17,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -92,12 +94,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleUnexpected(ex, request);
     }
 
-    /**
-     * Всё непредвиденное — 500 без подробностей наружу, полный стек — в лог.
-     * <p>
-     * Внимание (AT-02): после подключения Spring Security {@code AccessDeniedException} и
-     * {@code AuthenticationException} нужно обработать отдельными методами (403 и 401), иначе они попадут сюда → 500.
-     */
+    /** Нет токена, он неверен или истёк (сюда же их передаёт SecurityConfig). */
+    @ExceptionHandler(AuthenticationException.class)
+    ProblemDetail handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        return problem(HttpStatus.UNAUTHORIZED, "unauthorized",
+                "Нужен вход: токена нет, он неверен или истёк", request.getRequestURI());
+    }
+
+    /** Вход выполнен, но у роли нет доступа к этому пути. */
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return problem(HttpStatus.FORBIDDEN, "forbidden", "Недостаточно прав", request.getRequestURI());
+    }
+
+    /** Всё непредвиденное — 500 без подробностей наружу, полный стек — в лог. */
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Необработанная ошибка на {}", request.getRequestURI(), ex);

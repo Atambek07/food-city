@@ -13,6 +13,8 @@ import java.sql.SQLException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,6 +45,8 @@ class GlobalExceptionHandlerTest {
             throw new DataIntegrityViolationException("null", new SQLException("null value", "23502"));
         }
         @GetMapping("/constraint") void constraint() { throw new ConstraintViolationException("bad", Set.of()); }
+        @GetMapping("/no-auth") void noAuth() { throw new BadCredentialsException("нет токена"); }
+        @GetMapping("/denied") void denied() { throw new AccessDeniedException("роль не та"); }
         @GetMapping("/boom") void boom() { throw new IllegalStateException("секрет из стека"); }
         @GetMapping("/num/{n}") void num(@PathVariable Long n) { }
         @PostMapping("/body") void body(@Valid @RequestBody Body body) { }
@@ -113,6 +117,16 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/unique"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Такая запись уже есть"));
+    }
+
+    @Test
+    void securityExceptionsAre401And403() throws Exception {
+        mvc.perform(get("/no-auth"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.type").value("/problems/unauthorized"));
+        mvc.perform(get("/denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("/problems/forbidden"));
     }
 
     @Test
