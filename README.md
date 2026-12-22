@@ -10,7 +10,7 @@
 ```
 core-service/   Spring Boot :8081 — пользователи, точки, залы, столы, меню, бронь (kg.foodcity.core)
 order-service/  Spring Boot :8082 — заказы, кухня, касса, оплата, уведомления (kg.foodcity.order)
-frontend/       React + Vite + TypeScript (пока пусто)
+frontend/       React 19 + Vite + TypeScript, PWA (эталонный экран — src/features/menu)
 seed/           демо-данные (пока пусто)
 ```
 
@@ -31,7 +31,7 @@ cd core-service && mvn verify    # то же для order-service
 
 ```bash
 cp .env.example .env            # заменить change-me на свои значения
-docker compose up --build       # обе БД, оба сервиса, заглушка фронта на :5173
+docker compose up --build       # обе БД, оба сервиса, фронт на http://localhost:5173
 ```
 
 Swagger и healthcheck — по тем же адресам, что в таблице ниже. Остановить: `docker compose down` (данные БД остаются в volume).
@@ -52,3 +52,17 @@ cd core-service && mvn spring-boot:run     # во втором терминал�
 |---|---|---|
 | Swagger UI | http://localhost:8081/swagger-ui.html | http://localhost:8082/swagger-ui.html |
 | Healthcheck | http://localhost:8081/actuator/health | http://localhost:8082/actuator/health |
+
+## Фронт
+
+Нужен Node 22+. Сервисы должны работать на 8081 и 8082: Vite проксирует `/core` и `/order` на них.
+
+```bash
+cd frontend
+npm ci
+npm run dev      # http://localhost:5173
+npm test         # Vitest + Testing Library
+npm run build    # проверка типов и сборка в dist/
+```
+
+Типы API генерируются из OpenAPI: `OPENAPI_DIR=<папка со спекой> npm run api:types` → `src/api/core.d.ts`.

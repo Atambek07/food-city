@@ -1,0 +1,54 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+export interface CartLine {
+  /** Блюдо + набор вариантов: одинаковые позиции складываются в одну строку. */
+  key: string
+  venueSlug: string
+  dishId: number
+  name: { kg: string; ru: string }
+  optionIds: number[]
+  optionNames: { kg: string; ru: string }[]
+  /** Цена одной штуки с вариантами, тыйыны — только для показа. */
+  unitCents: number
+  qty: number
+}
+
+interface CartState {
+  lines: CartLine[]
+  add: (line: Omit<CartLine, 'key' | 'qty'>) => void
+  setQty: (key: string, qty: number) => void
+  clear: () => void
+}
+
+export function lineKey(dishId: number, optionIds: number[]): string {
+  return `${dishId}:${[...optionIds].sort((a, b) => a - b).join(',')}`
+}
+
+/** Корзина в localStorage: одна на все точки фуд-холла (ТЗ С1 — заказ из нескольких точек). */
+export const useCart = create<CartState>()(
+  persist(
+    (set) => ({
+      lines: [],
+      add: (line) =>
+        set((state) => {
+          const key = lineKey(line.dishId, line.optionIds)
+          const existing = state.lines.find((l) => l.key === key)
+          if (existing) {
+            return { lines: state.lines.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l)) }
+          }
+          return { lines: [...state.lines, { ...line, key, qty: 1 }] }
+        }),
+      setQty: (key, qty) =>
+        set((state) => ({
+          lines: qty <= 0 ? state.lines.filter((l) => l.key !== key) : state.lines.map((l) => (l.key === key ? { ...l, qty } : l)),
+        })),
+      clear: () => set({ lines: [] }),
+    }),
+    { name: 'fc-cart' },
+  ),
+)
+
+export function cartTotalCents(lines: CartLine[]): number {
+  return lines.reduce((sum, l) => sum + l.unitCents * l.qty, 0)
+}
