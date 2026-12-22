@@ -3,6 +3,7 @@
 target/
 node_modules/
 dist/
+*.tsbuildinfo
 .idea/
 *.iml
 .DS_Store

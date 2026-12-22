@@ -54,11 +54,14 @@ services:
       order-db:
         condition: service_healthy
 
-  # Заглушка: настоящий фронт (сборка React + nginx) заменит её в AT-12a
+  # React-сборка + nginx: статика и прокси /core, /order на сервисы
   frontend:
-    image: nginx:alpine
+    build: ./frontend
     ports:
       - "5173:80"
+    depends_on:
+      - core-service
+      - order-service
 
 volumes:
   core-db-data:
