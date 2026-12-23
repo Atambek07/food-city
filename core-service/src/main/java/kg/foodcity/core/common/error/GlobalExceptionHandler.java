@@ -45,6 +45,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatus.FORBIDDEN, "Нет доступа",
             HttpStatus.NOT_FOUND, "Не найдено",
             HttpStatus.CONFLICT, "Действие недоступно",
+            HttpStatus.TOO_MANY_REQUESTS, "Слишком много запросов",
             HttpStatus.SERVICE_UNAVAILABLE, "Сервис временно недоступен",
             HttpStatus.INTERNAL_SERVER_ERROR, "Ошибка сервера");
 
@@ -101,6 +102,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     "Это место уже забронировали на это время, выберите другое", request.getRequestURI());
         }
         return handleUnexpected(ex, request);
+    }
+
+    /** Строку держит другая транзакция дольше {@code lock_timeout} (бронь): 409 «повторите», а не 500. */
+    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    ProblemDetail handleLockTimeout(org.springframework.dao.PessimisticLockingFailureException ex,
+            HttpServletRequest request) {
+        log.info("Блокировка не получена: {}", ex.getMessage());
+        return problem(HttpStatus.CONFLICT, "conflict",
+                "Эту бронь сейчас меняют, повторите через несколько секунд", request.getRequestURI());
     }
 
     /** Нет токена, он неверен или истёк (сюда же их передаёт SecurityConfig). */

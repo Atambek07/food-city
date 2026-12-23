@@ -40,6 +40,9 @@ public class BookingRules {
 
     /** Дата и время в зоне Asia/Bishkek + длительность в часах (null — по умолчанию) → проверенный интервал. */
     public Period period(LocalDate date, LocalTime time, Integer durationHours) {
+        if (time.getSecond() != 0 || time.getNano() != 0) {
+            throw new BadRequestException("Время брони — с точностью до минуты, например 19:00");
+        }
         Duration duration = durationHours == null
                 ? settings.getDuration(BOOKING_DURATION_DEFAULT)
                 : Duration.ofHours(durationHours);

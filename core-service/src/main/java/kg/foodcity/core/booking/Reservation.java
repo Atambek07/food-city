@@ -93,6 +93,27 @@ public class Reservation {
     @Column(name = "reminded_at")
     private OffsetDateTime remindedAt;
 
+    @Column(name = "pending_since")
+    private OffsetDateTime pendingSince;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "deposit_action")
+    private DepositAction depositAction;
+
+    @Column(name = "deposit_action_attempts", nullable = false)
+    private int depositActionAttempts;
+
+    @Column(name = "deposit_action_failed_at")
+    private OffsetDateTime depositActionFailedAt;
+
+    /** Что сделать с депозитом в order после коммита (повторяет планировщик). */
+    public enum DepositAction {
+        /** Вернуть оплаченный депозит гостю. */
+        REFUND,
+        /** Закрыть неоплаченный платёж депозита (бронь отменили до оплаты). */
+        VOID
+    }
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -101,11 +122,14 @@ public class Reservation {
     private long version;
 
     /** Переход по state machine {@link ReservationStatus}; запрещённый → 409. */
-    public void moveTo(ReservationStatus next) {
+    public void moveTo(ReservationStatus next, OffsetDateTime now) {
         if (!status.canMoveTo(next)) {
             throw new ConflictException("Бронь в статусе " + status + ", перевести в " + next + " нельзя");
         }
         status = next;
+        if (next == ReservationStatus.PENDING) {
+            pendingSince = now;
+        }
     }
 
     /** Депозит оплачен и ещё не возвращён. */
@@ -300,6 +324,38 @@ public class Reservation {
 
     public void setRemindedAt(OffsetDateTime remindedAt) {
         this.remindedAt = remindedAt;
+    }
+
+    public OffsetDateTime getPendingSince() {
+        return pendingSince;
+    }
+
+    public void setPendingSince(OffsetDateTime pendingSince) {
+        this.pendingSince = pendingSince;
+    }
+
+    public DepositAction getDepositAction() {
+        return depositAction;
+    }
+
+    public void setDepositAction(DepositAction depositAction) {
+        this.depositAction = depositAction;
+    }
+
+    public int getDepositActionAttempts() {
+        return depositActionAttempts;
+    }
+
+    public void setDepositActionAttempts(int depositActionAttempts) {
+        this.depositActionAttempts = depositActionAttempts;
+    }
+
+    public OffsetDateTime getDepositActionFailedAt() {
+        return depositActionFailedAt;
+    }
+
+    public void setDepositActionFailedAt(OffsetDateTime depositActionFailedAt) {
+        this.depositActionFailedAt = depositActionFailedAt;
     }
 
     public OffsetDateTime getCreatedAt() {

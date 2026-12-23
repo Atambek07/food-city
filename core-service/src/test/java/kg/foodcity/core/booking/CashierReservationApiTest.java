@@ -3,6 +3,7 @@ package kg.foodcity.core.booking;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -51,7 +52,7 @@ class CashierReservationApiTest extends BookingTestBase {
         mvc.perform(post(URL + "/{id}/confirm", evening.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
-        verify(orderClient).notify(argThat(n -> n.event().equals("CONFIRMED")
+        verify(orderClient, timeout(2000)).notify(argThat(n -> n.event().equals("CONFIRMED")
                 && n.reservationToken().equals(evening.getPublicToken()) && n.lang().equals("ru")));
         mvc.perform(post(URL + "/{id}/confirm", evening.getId())).andExpect(status().isConflict());
         mvc.perform(post(URL + "/{id}/seat", evening.getId()))
@@ -74,9 +75,39 @@ class CashierReservationApiTest extends BookingTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancelReason").value("Банкет на весь этаж"));
-        verify(orderClient).cancelPreorder(eq(5012L), eq("Банкет на весь этаж"));
-        verify(orderClient).notify(argThat(n -> n.event().equals("STATUS_CHANGED")
+        verify(orderClient, timeout(2000)).cancelPreorder(eq(5012L), eq("Банкет на весь этаж"));
+        verify(orderClient, timeout(2000)).notify(argThat(n -> n.event().equals("STATUS_CHANGED")
                 && n.reservationStatus().equals("CANCELLED")));
+    }
+
+    /** M4: отмена кассой — решение заведения, депозит возвращается даже позже срока ⚠. */
+    @Test
+    void staffCancelAlwaysRefundsDeposit() throws Exception {
+        OffsetDateTime start = OffsetDateTime.now().plusHours(3);
+        Reservation r = saveReservation(t1.getId(), null, start, start.plusHours(2), ReservationStatus.PENDING,
+                "+996555000001");
+        r.setDepositAmount(new java.math.BigDecimal("4000.00"));
+        r.setDepositPaymentId(601L);
+        r.setDepositPaidAt(OffsetDateTime.now());
+        reservationRepository.save(r);
+
+        mvc.perform(post(URL + "/{id}/cancel", r.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Зал закрыт\"}"))
+                .andExpect(jsonPath("$.deposit.status").value("REFUNDED"));
+        verify(orderClient).refundDeposit(601L);
+    }
+
+    /** H4: отмена кассой до оплаты депозита — неоплаченный платёж закрывается в order. */
+    @Test
+    void staffCancelOfAwaitingDepositVoidsPayment() throws Exception {
+        Reservation r = saveReservation(t1.getId(), null, tomorrowAt(19), tomorrowAt(21),
+                ReservationStatus.AWAITING_DEPOSIT, "+996555000001");
+        r.setDepositAmount(new java.math.BigDecimal("4000.00"));
+        r.setDepositPaymentId(602L);
+        reservationRepository.save(r);
+        mvc.perform(post(URL + "/{id}/cancel", r.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"Нет мест\"}")).andExpect(status().isOk());
+        verify(orderClient).cancelDeposit(602L);
     }
 
     @Test

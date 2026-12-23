@@ -37,9 +37,12 @@ public record ReservationResponse(
             DepositStatus status) {
     }
 
-    /** UNPAID — ждём оплату, PAID — у заведения, REFUNDED — возвращён гостю. */
+    /**
+     * UNPAID — не оплачен, PAID — у заведения, REFUND_PENDING — возврат в пути (order ещё не подтвердил),
+     * REFUND_FAILED — order отказал или не ответил за все попытки: нужна ручная проверка, REFUNDED — возвращён.
+     */
     public enum DepositStatus {
-        UNPAID, PAID, REFUNDED
+        UNPAID, PAID, REFUND_PENDING, REFUND_FAILED, REFUNDED
     }
 
     public static ReservationResponse forGuest(Reservation r, ZoneId zone) {
@@ -66,8 +69,16 @@ public record ReservationResponse(
         if (r.getDepositAmount() == null) {
             return null;
         }
-        DepositStatus status = r.getDepositRefundedAt() != null ? DepositStatus.REFUNDED
-                : r.getDepositPaidAt() != null ? DepositStatus.PAID : DepositStatus.UNPAID;
+        DepositStatus status;
+        if (r.getDepositRefundedAt() != null) {
+            status = DepositStatus.REFUNDED;
+        } else if (r.getDepositPaidAt() == null) {
+            status = DepositStatus.UNPAID;
+        } else if (r.getDepositAction() == Reservation.DepositAction.REFUND) {
+            status = r.getDepositActionFailedAt() != null ? DepositStatus.REFUND_FAILED : DepositStatus.REFUND_PENDING;
+        } else {
+            status = DepositStatus.PAID;
+        }
         return new Deposit(r.getDepositAmount(), r.getDepositPaymentId(), status);
     }
 

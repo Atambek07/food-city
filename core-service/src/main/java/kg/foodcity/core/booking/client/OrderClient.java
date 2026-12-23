@@ -7,6 +7,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import kg.foodcity.core.booking.dto.CartItem;
 import kg.foodcity.core.common.error.BadRequestException;
+import kg.foodcity.core.common.error.ConflictException;
+import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.error.ServiceUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,13 +22,15 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Вызовы order-service для брони (architecture.md §4): депозит (№5), возврат (№7), предзаказ (№3), уведомление
- * (№4). Таймаут 2 с — OrderClientConfig. Контракты — order.yaml ({@code DepositPaymentRequest}, {@code Payment},
- * {@code PreorderRequest}, {@code PreorderCreated}, {@code NotifyRequest}).
+ * Вызовы order-service для брони (architecture.md §4): депозит (№5), возврат (№7), закрытие неоплаченного депозита,
+ * предзаказ (№3) и его отмена, уведомление (№4). Таймаут 2 с — OrderClientConfig. Контракты — order.yaml и
+ * features/AT-10-booking.md. Вызовы делаются вне транзакций брони (ревью PR #16): блокировки БД на время HTTP не
+ * держатся.
  * <p>
- * Депозит и возврат идемпотентны на стороне order (повтор по той же брони/платежу — тот же ответ), поэтому
- * 1 повтор (ТЗ §8). Предзаказ без Idempotency-Key: повтор после таймаута мог бы создать второй заказ — не повторяем.
- * Уведомление — «выстрелил и забыл»: сбой только в лог, бронь от него не ломается.
+ * Все вызовы с телом-результатом идемпотентны на стороне order (депозит — по брони, предзаказ — по
+ * {@code Idempotency-Key: reservation-<id>}, возврат и закрытие — по платежу), поэтому 1 повтор при таймауте или 5xx
+ * (ТЗ §8). 400/404/409 order — осмысленный ответ, а не «сервис недоступен»: та же ошибка с текстом order.
+ * Уведомление и отмена предзаказа — «выстрелил и забыл»: сбой только в лог.
  */
 @Component
 public class OrderClient {
@@ -77,37 +81,50 @@ public class OrderClient {
                 .body(Payment.class)).id();
     }
 
-    /** Возврат оплаченного депозита ({@code PAID → REFUNDED}; повтор для REFUNDED — 200). */
+    /**
+     * Возврат оплаченного депозита ({@code PAID → REFUNDED}; повтор для REFUNDED — 200). 409 order (платёж не
+     * {@code PAID}: уже возвращён или не был оплачен) — вернуть нечего, считаем выполненным.
+     */
     public void refundDeposit(Long paymentId) {
-        withRetry("/internal/payments/{id}/refund", () -> restClient.post()
-                .uri("/internal/payments/{id}/refund", paymentId)
-                .retrieve()
-                .body(Payment.class));
+        try {
+            withRetry("/internal/payments/{id}/refund", () -> restClient.post()
+                    .uri("/internal/payments/{id}/refund", paymentId)
+                    .retrieve()
+                    .body(Payment.class));
+        } catch (ConflictException e) {
+            log.info("order: депозит {} вернуть нельзя ({}) — считаем закрытым", paymentId, e.getMessage());
+        }
     }
 
-    /** Заказ PREORDER к брони. 400 от order (корзина не прошла проверку) → 400 гостю с тем же текстом. */
-    public PreorderCreated createPreorder(PreorderRequest request) {
+    /**
+     * Закрыть неоплаченный платёж депозита ({@code PENDING → EXPIRED}; AT-10b). 409 — платёж уже оплачен: тогда order
+     * сообщит {@code deposit-paid}, получит 409 по отменённой брони и вернёт деньги сам (контракт AT-10/AT-10b).
+     */
+    public void cancelDeposit(Long paymentId) {
         try {
-            PreorderCreated created = restClient.post()
-                    .uri("/internal/orders/preorder")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
+            withRetry("/internal/payments/{id}/cancel", () -> restClient.post()
+                    .uri("/internal/payments/{id}/cancel", paymentId)
                     .retrieve()
-                    .body(PreorderCreated.class);
-            if (created == null || created.orderId() == null) {
-                throw new RestClientException("пустой ответ");
-            }
-            return created;
-        } catch (HttpClientErrorException e) {
-            if (e.getStatusCode().isSameCodeAs(HttpStatus.BAD_REQUEST)) {
-                throw new BadRequestException(detail(e, "Предзаказ не прошёл проверку"));
-            }
-            log.error("order /internal/orders/preorder ответил {}: {}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw new ServiceUnavailableException(UNAVAILABLE);
-        } catch (RestClientException e) {
-            log.error("order /internal/orders/preorder недоступен", e);
+                    .toBodilessEntity());
+        } catch (ConflictException e) {
+            log.info("order: депозит {} не закрыт ({}) — поздняя оплата вернётся через deposit-paid → 409",
+                    paymentId, e.getMessage());
+        }
+    }
+
+    /** Заказ PREORDER к брони; {@code Idempotency-Key: reservation-<id>} делает повтор безопасным. */
+    public PreorderCreated createPreorder(PreorderRequest request) {
+        PreorderCreated created = withRetry("/internal/orders/preorder", () -> restClient.post()
+                .uri("/internal/orders/preorder")
+                .header("Idempotency-Key", "reservation-" + request.reservationId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(request)
+                .retrieve()
+                .body(PreorderCreated.class));
+        if (created.orderId() == null) {
             throw new ServiceUnavailableException(UNAVAILABLE);
         }
+        return created;
     }
 
     /** Уведомление гостя о брони; ошибки не пробрасываются. */
@@ -125,8 +142,8 @@ public class OrderClient {
     }
 
     /**
-     * Отмена предзаказа вместе с бронью (ТЗ §6.6). shortcut: в order.yaml такого вызова ещё нет — контракт
-     * {@code POST /internal/orders/{id}/cancel {reason}} предложен в AT-10; до реализации в order сбой только в лог.
+     * Отмена предзаказа вместе с бронью (ТЗ §6.6): {@code POST /internal/orders/{id}/cancel {reason}} (делает AT-10b).
+     * Сбой только в лог.
      */
     public void cancelPreorder(Long orderId, String reason) {
         try {
@@ -145,7 +162,10 @@ public class OrderClient {
         T run();
     }
 
-    /** 1 повтор при таймауте и 5xx; 4xx — ошибка настройки или данных, повтор не поможет. Итог неудачи — 503. */
+    /**
+     * 1 повтор при таймауте и 5xx; 4xx повтор не исправит. 400/404/409 → та же ошибка с текстом order, прочие 4xx
+     * (401/403 — неверный INTERNAL_KEY, наша настройка) и итог неудачи → 503.
+     */
     private <T> T withRetry(String path, Call<T> call) {
         for (int attempt = 1; ; attempt++) {
             try {
@@ -155,8 +175,7 @@ public class OrderClient {
                 }
                 return body;
             } catch (HttpClientErrorException e) {
-                log.error("order {} ответил {}: {}", path, e.getStatusCode(), e.getResponseBodyAsString());
-                throw new ServiceUnavailableException(UNAVAILABLE);
+                throw clientError(path, e);
             } catch (RestClientException e) {
                 if (attempt >= ATTEMPTS) {
                     log.error("order {} недоступен после {} попыток", path, ATTEMPTS, e);
@@ -165,6 +184,20 @@ public class OrderClient {
                 log.warn("order {}: попытка {} не удалась ({}), повторяем", path, attempt, e.getMessage());
             }
         }
+    }
+
+    private static RuntimeException clientError(String path, HttpClientErrorException e) {
+        if (e.getStatusCode().isSameCodeAs(HttpStatus.BAD_REQUEST)) {
+            return new BadRequestException(detail(e, "order отклонил запрос"));
+        }
+        if (e.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
+            return new NotFoundException(detail(e, "order не нашёл объект"));
+        }
+        if (e.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)) {
+            return new ConflictException(detail(e, "order: действие недоступно"));
+        }
+        log.error("order {} ответил {}: {}", path, e.getStatusCode(), e.getResponseBodyAsString());
+        return new ServiceUnavailableException(UNAVAILABLE);
     }
 
     /** Текст ошибки order (поле detail его ProblemDetail), иначе запасной текст. */

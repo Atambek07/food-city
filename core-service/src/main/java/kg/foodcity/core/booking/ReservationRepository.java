@@ -36,6 +36,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     boolean existsByTableId(Long tableId);
 
+    boolean existsByTableIdAndStatusIn(Long tableId, Collection<ReservationStatus> statuses);
+
+    boolean existsByZoneIdAndStatusIn(Long zoneId, Collection<ReservationStatus> statuses);
+
     boolean existsByZoneId(Long zoneId);
 
     /** id столов, занятых активной бронью в интервале. */
@@ -62,10 +66,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     @Query("select r.id from Reservation r where r.status = :status and r.createdAt <= :before")
     List<Long> idsCreatedBefore(ReservationStatus status, OffsetDateTime before);
 
-    /** Для напоминания: подтверждённые, начало до {@code before}, напоминания ещё не было. */
+    /** Для напоминания: подтверждённые, ещё не начались, начало до {@code before}, напоминания не было. */
     @Query("""
             select r.id from Reservation r
             where r.status = kg.foodcity.core.booking.ReservationStatus.CONFIRMED
-              and r.remindedAt is null and r.startsAt <= :before""")
-    List<Long> idsToRemind(OffsetDateTime before);
+              and r.remindedAt is null and r.startsAt > :now and r.startsAt <= :before""")
+    List<Long> idsToRemind(OffsetDateTime now, OffsetDateTime before);
+
+    /** Брони с невыполненным действием по депозиту (order не ответил) — для повтора планировщиком. */
+    @Query("select r.id from Reservation r where r.depositAction is not null and r.depositActionFailedAt is null")
+    List<Long> idsWithDepositAction();
 }

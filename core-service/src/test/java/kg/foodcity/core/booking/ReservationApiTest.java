@@ -103,6 +103,10 @@ class ReservationApiTest extends BookingTestBase {
         create(null, null, 2, "+996555000001").andExpect(status().isBadRequest());
         create(table.getId(), null, 5, "+996555000001").andExpect(status().isBadRequest());   // стол на 4
         create(table.getId(), null, 2, "0555").andExpect(status().isBadRequest());
+        // L2: время — до минут
+        mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON).content(json(table.getId(),
+                null, 2, "+996555000001", "\"consent\": true").replace("\"19:00\"", "\"19:00:30\"")))
+                .andExpect(status().isBadRequest());
         mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON).content(json(table.getId(),
                 null, 2, "+996555000001", "\"consent\": false"))).andExpect(status().isBadRequest());
         assertThat(reservationRepository.count()).isZero();
@@ -171,11 +175,48 @@ class ReservationApiTest extends BookingTestBase {
         create(inZone.getId(), null, 2, "+996555000001").andExpect(status().isConflict());
     }
 
+    /** H1: order недоступен после вставки → компенсация: бронь отменена, место свободно, гостю 503. */
     @Test
-    void orderDownMeansNoReservation() throws Exception {
+    void orderDownCancelsReservation() throws Exception {
         when(orderClient.createDeposit(any(), any())).thenThrow(new ServiceUnavailableException("нет"));
         create(big.getId(), null, 8, "+996555000001").andExpect(status().isServiceUnavailable());
-        assertThat(reservationRepository.count()).isZero();
+        Reservation r = reservationRepository.findAll().getFirst();
+        assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(r.getCancelReason()).isEqualTo("Сервис заказов недоступен");
+        verify(orderClient, never()).cancelDeposit(any());
+        org.mockito.Mockito.reset(orderClient);
+        when(orderClient.createDeposit(any(), any())).thenReturn(9002L);
+        create(big.getId(), null, 8, "+996555000002").andExpect(status().isCreated());
+    }
+
+    /** M8: депозит создан, предзаказ упал → бронь отменена, неоплаченный платёж закрыт в order (H4). */
+    @Test
+    void preorderFailureVoidsCreatedDeposit() throws Exception {
+        when(orderClient.createPreorder(any())).thenThrow(new ServiceUnavailableException("нет"));
+        mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(big.getId(), null, 8, "+996555000001", """
+                                "consent": true,
+                                "preorder": {"paymentMethod": "ONLINE", "items": [{"dishId": 101, "qty": 1}]}""")))
+                .andExpect(status().isServiceUnavailable());
+        verify(orderClient).cancelDeposit(9001L);
+        Reservation r = reservationRepository.findAll().getFirst();
+        assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(r.getDepositPaymentId()).isEqualTo(9001L);
+        assertThat(r.getDepositAction()).isNull();
+    }
+
+    @Test
+    void preorderRejectedByOrderIs400AndBookingCancelled() throws Exception {
+        when(orderClient.createPreorder(any()))
+                .thenThrow(new kg.foodcity.core.common.error.BadRequestException("Блюдо закончилось"));
+        mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(table.getId(), null, 2, "+996555000001", """
+                                "consent": true,
+                                "preorder": {"paymentMethod": "CASH", "items": [{"dishId": 101, "qty": 1}]}""")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Блюдо закончилось"));
+        assertThat(reservationRepository.findAll().getFirst().getCancelReason())
+                .isEqualTo("Предзаказ не прошёл проверку");
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -263,15 +304,113 @@ class ReservationApiTest extends BookingTestBase {
         mvc.perform(post("/api/reservations/{token}/cancel", late.getPublicToken())).andExpect(status().isConflict());
     }
 
+    /** H2/M1: возврат после коммита отмены; order недоступен — отмена сохранена, возврат повторит планировщик. */
     @Test
-    void refundFailureKeepsBookingActive() throws Exception {
+    void refundFailureIsRetriedBySchedulerUntilSuccess() throws Exception {
         Reservation early = paidDeposit(OffsetDateTime.now().plusHours(48), "+996555000001", 501L);
         org.mockito.Mockito.doThrow(new ServiceUnavailableException("нет")).when(orderClient).refundDeposit(501L);
         mvc.perform(post("/api/reservations/{token}/cancel", early.getPublicToken()))
-                .andExpect(status().isServiceUnavailable());
-        assertThat(reservationRepository.findById(early.getId()).orElseThrow().getStatus())
-                .isEqualTo(ReservationStatus.CONFIRMED);
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.deposit.status").value("REFUND_PENDING"));
+        assertThat(reservationRepository.findById(early.getId()).orElseThrow().getDepositActionAttempts()).isEqualTo(1);
+
+        org.mockito.Mockito.doNothing().when(orderClient).refundDeposit(501L);
+        scheduler.run();
+        Reservation after = reservationRepository.findById(early.getId()).orElseThrow();
+        assertThat(after.getDepositRefundedAt()).isNotNull();
+        assertThat(after.getDepositAction()).isNull();
     }
+
+    /** M1: отказ order (404) не повторяется вечно — отметка «нужна ручная проверка». */
+    @Test
+    void refundRejectedByOrderIsMarkedFailed() throws Exception {
+        Reservation early = paidDeposit(OffsetDateTime.now().plusHours(48), "+996555000001", 501L);
+        org.mockito.Mockito.doThrow(new kg.foodcity.core.common.error.NotFoundException("нет платежа"))
+                .when(orderClient).refundDeposit(501L);
+        mvc.perform(post("/api/reservations/{token}/cancel", early.getPublicToken()))
+                .andExpect(jsonPath("$.deposit.status").value("REFUND_FAILED"));
+        scheduler.run();
+        verify(orderClient, org.mockito.Mockito.times(1)).refundDeposit(501L);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    BookingScheduler scheduler;
+
+    /** M8: три одновременные заявки с одного телефона на разные столы — проходят ровно две. */
+    @Test
+    void parallelRequestsFromOnePhoneRespectLimit() throws Exception {
+        DiningTable third = saveTable(hallId, "2-03", 4, null);
+        List<Integer> statuses = parallel(
+                () -> create(table.getId(), null, 2, "+996555999999").andReturn().getResponse().getStatus(),
+                () -> create(big.getId(), null, 2, "+996555999999").andReturn().getResponse().getStatus(),
+                () -> create(third.getId(), null, 2, "+996555999999").andReturn().getResponse().getStatus());
+        assertThat(statuses).containsExactlyInAnyOrder(201, 201, 409);
+    }
+
+    /** M8: одновременно бронь зоны и бронь её стола — одна проходит. */
+    @Test
+    void parallelZoneAndItsTable() throws Exception {
+        Zone zone = saveZone(hallId, 20);
+        DiningTable inZone = saveTable(hallId, "2-20", 4, zone.getId());
+        List<Integer> statuses = parallel(
+                () -> create(null, zone.getId(), 10, "+996555000001").andReturn().getResponse().getStatus(),
+                () -> create(inZone.getId(), null, 2, "+996555000002").andReturn().getResponse().getStatus());
+        assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+    }
+
+    /** M8: отмена гостем и сообщение об оплате депозита одновременно — итог согласован в обоих порядках. */
+    @Test
+    void parallelCancelAndDepositPaid() throws Exception {
+        String body = create(big.getId(), null, 8, "+996555000001").andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(body, "$.publicToken");
+        Long id = ((Number) JsonPath.read(body, "$.id")).longValue();
+        List<Integer> statuses = parallel(
+                () -> mvc.perform(post("/api/reservations/{token}/cancel", token)).andReturn().getResponse().getStatus(),
+                () -> depositPaid(id, 9001L).andReturn().getResponse().getStatus());
+
+        Reservation r = reservationRepository.findById(id).orElseThrow();
+        assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(statuses.get(0)).isEqualTo(200);
+        if (statuses.get(1) == 409) {
+            // отмена первой: неоплаченный платёж закрыт, поздние деньги order вернёт по 409
+            verify(orderClient).cancelDeposit(9001L);
+            assertThat(r.getDepositPaidAt()).isNull();
+        } else {
+            // оплата первой: депозит оплачен, дальше — обычная отмена с правилом срока
+            assertThat(statuses.get(1)).isEqualTo(204);
+            assertThat(r.getDepositPaidAt()).isNotNull();
+        }
+    }
+
+    @Test
+    void depositPaidWithAnotherPaymentAfterPaymentIsConflict() throws Exception {
+        create(big.getId(), null, 8, "+996555000001").andExpect(status().isCreated());
+        Long id = reservationRepository.findAll().getFirst().getId();
+        depositPaid(id, 9001L).andExpect(status().isNoContent());
+        depositPaid(id, 9002L).andExpect(status().isConflict());
+    }
+
+    @SafeVarargs
+    private List<Integer> parallel(Callable<Integer>... calls) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(calls.length);
+        List<Future<Integer>> futures = new ArrayList<>();
+        for (Callable<Integer> call : calls) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                return call.call();
+            }));
+        }
+        start.countDown();
+        List<Integer> result = new ArrayList<>();
+        for (Future<Integer> f : futures) {
+            result.add(f.get());
+        }
+        pool.shutdown();
+        return result;
+    }
+
 
     private Reservation paidDeposit(OffsetDateTime start, String phone, Long paymentId) {
         Reservation r = saveReservation(big.getId(), null, start, start.plusHours(2), ReservationStatus.CONFIRMED,

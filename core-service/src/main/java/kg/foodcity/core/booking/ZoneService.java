@@ -50,8 +50,13 @@ public class ZoneService {
     @Transactional
     public ZoneResponse update(Long id, ZoneRequest request) {
         Zone zone = getZone(id);
-        if (!zone.getHallId().equals(request.hallId()) && tableRepository.existsByZoneId(id)) {
-            throw new ConflictException("В зоне есть столы другого зала: сначала уберите их из зоны");
+        if (!zone.getHallId().equals(request.hallId())) {
+            if (tableRepository.existsByZoneId(id)) {
+                throw new ConflictException("В зоне есть столы другого зала: сначала уберите их из зоны");
+            }
+            if (reservationRepository.existsByZoneIdAndStatusIn(id, ReservationStatus.ACTIVE)) {
+                throw new ConflictException("У зоны есть активные брони: зал сейчас менять нельзя");
+            }
         }
         apply(request, zone);
         return toResponses(List.of(zone)).getFirst();

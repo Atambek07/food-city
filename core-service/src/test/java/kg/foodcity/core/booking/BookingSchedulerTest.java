@@ -46,6 +46,7 @@ class BookingSchedulerTest extends BookingTestBase {
         Reservation fresh = save(t2, now.plusDays(2), ReservationStatus.AWAITING_DEPOSIT, "+996555000002");
         // PENDING за 30 мин до начала (меньше 1 ч) с оплаченным депозитом → CANCELLED и возврат (decisions №27)
         Reservation pending = save(t3, now.plusMinutes(30), ReservationStatus.PENDING, "+996555000003");
+        pending.setPendingSince(now.minusDays(1));
         pending.setDepositAmount(new BigDecimal("4000.00"));
         pending.setDepositPaymentId(701L);
         pending.setDepositPaidAt(now.minusDays(1));
@@ -69,25 +70,61 @@ class BookingSchedulerTest extends BookingTestBase {
         assertThat(status(late)).isEqualTo(ReservationStatus.NO_SHOW);
         assertThat(status(seated)).isEqualTo(ReservationStatus.COMPLETED);
         assertThat(reload(soon).getRemindedAt()).isNotNull();
-        verify(orderClient, org.mockito.Mockito.times(1)).notify(argThat(n -> n.event().equals("REMINDER")));
+        verify(orderClient, org.mockito.Mockito.timeout(2000).times(1))
+                .notify(argThat(n -> n.event().equals("REMINDER")));
     }
 
     @Test
     void oneFailureDoesNotStopOthers() {
         Reservation a = save(t1, now.plusMinutes(30), ReservationStatus.PENDING, "+996555000001");
+        a.setPendingSince(now.minusDays(1));
         a.setDepositAmount(new BigDecimal("4000.00"));
         a.setDepositPaymentId(801L);
         a.setDepositPaidAt(now.minusDays(1));
         reservationRepository.save(a);
         Reservation b = save(t2, now.plusMinutes(20), ReservationStatus.PENDING, "+996555000002");
+        b.setPendingSince(now.minusDays(1));
+        reservationRepository.save(b);
         doThrow(new ServiceUnavailableException("нет")).when(orderClient).refundDeposit(801L);
 
         scheduler.run();
 
-        // возврат не прошёл — бронь ждёт следующего запуска, остальные обработаны
-        assertThat(status(a)).isEqualTo(ReservationStatus.PENDING);
+        // отмена сохранена, возврат не прошёл — ждёт следующего запуска; остальные обработаны
+        assertThat(status(a)).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(reload(a).getDepositAction()).isEqualTo(Reservation.DepositAction.REFUND);
+        assertThat(reload(a).getDepositActionAttempts()).isEqualTo(1);
         assertThat(status(b)).isEqualTo(ReservationStatus.CANCELLED);
         verify(orderClient, never()).cancelPreorder(any(), any());
+    }
+
+    /** H3: снимаем PENDING, только если она стала PENDING раньше «начало − 1 ч»; граница — не снимаем. */
+    @Test
+    void unconfirmedIsCancelledOnlyIfCashierHadTime() {
+        OffsetDateTime start = now.plusMinutes(30);
+        Reservation hadTime = save(t1, start, ReservationStatus.PENDING, "+996555000001");
+        hadTime.setPendingSince(start.minusHours(1).minusSeconds(1));
+        reservationRepository.save(hadTime);
+        Reservation boundary = save(t2, start, ReservationStatus.PENDING, "+996555000002");
+        boundary.setPendingSince(start.minusHours(1));
+        reservationRepository.save(boundary);
+        // стала PENDING поздно, но с начала прошло больше no_show_after — стол не держим
+        Reservation lateStarted = save(t3, now.minusMinutes(31), ReservationStatus.PENDING, "+996555000003");
+        lateStarted.setPendingSince(now.minusMinutes(40));
+        reservationRepository.save(lateStarted);
+
+        scheduler.run();
+
+        assertThat(status(hadTime)).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(status(boundary)).isEqualTo(ReservationStatus.PENDING);
+        assertThat(status(lateStarted)).isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    /** M6: напоминание не уходит по брони, которая уже началась. */
+    @Test
+    void noReminderAfterStart() {
+        Reservation started = save(t1, now.minusMinutes(10), ReservationStatus.CONFIRMED, "+996555000001");
+        scheduler.run();
+        assertThat(reload(started).getRemindedAt()).isNull();
     }
 
     private Reservation save(DiningTable table, OffsetDateTime start, ReservationStatus status, String phone) {

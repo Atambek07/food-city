@@ -79,9 +79,40 @@ class OrderClientTest {
         assertThatThrownBy(() -> client.createDeposit(7L, BigDecimal.TEN)).isInstanceOf(ServiceUnavailableException.class);
         server.verify();
 
+        // 401/403 — наша настройка ключа → 503
         server.reset();
-        server.expect(once(), requestTo(BASE + "/internal/payments/5/refund")).andRespond(withStatus(HttpStatus.CONFLICT));
+        server.expect(once(), requestTo(BASE + "/internal/payments/5/refund")).andRespond(withStatus(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> client.refundDeposit(5L)).isInstanceOf(ServiceUnavailableException.class);
+        server.verify();
+
+        // L7: 404/409 order — осмысленные ошибки, не 503
+        server.reset();
+        server.expect(once(), requestTo(BASE + "/internal/payments")).andRespond(withStatus(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body("{\"detail\": \"Другая сумма\"}"));
+        assertThatThrownBy(() -> client.createDeposit(7L, BigDecimal.TEN))
+                .isInstanceOf(kg.foodcity.core.common.error.ConflictException.class).hasMessage("Другая сумма");
+        server.verify();
+        server.reset();
+        server.expect(once(), requestTo(BASE + "/internal/payments/5/refund")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> client.refundDeposit(5L))
+                .isInstanceOf(kg.foodcity.core.common.error.NotFoundException.class);
+        server.verify();
+    }
+
+    /** M1: 409 на возврат (уже возвращён / не оплачен) и на закрытие (уже оплачен) — выполнено, без ошибки. */
+    @Test
+    void conflictOnRefundAndCancelIsDone() {
+        server.expect(once(), requestTo(BASE + "/internal/payments/5/refund")).andRespond(withStatus(HttpStatus.CONFLICT));
+        server.expect(once(), requestTo(BASE + "/internal/payments/6/cancel"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Key", "secret-key"))
+                .andRespond(withStatus(HttpStatus.CONFLICT));
+        server.expect(once(), requestTo(BASE + "/internal/payments/7/cancel")).andRespond(withStatus(HttpStatus.OK));
+        assertThatCode(() -> {
+            client.refundDeposit(5L);
+            client.cancelDeposit(6L);
+            client.cancelDeposit(7L);
+        }).doesNotThrowAnyException();
         server.verify();
     }
 
@@ -101,6 +132,7 @@ class OrderClientTest {
                 "2-01", List.of(new CartItem(101L, 2, List.of(), null)));
         server.expect(once(), requestTo(BASE + "/internal/orders/preorder"))
                 .andExpect(jsonPath("$.reservationId").value(7))
+                .andExpect(header("Idempotency-Key", "reservation-7"))
                 .andExpect(jsonPath("$.scheduledAt").value("2026-12-27T19:00:00+06:00"))
                 .andExpect(jsonPath("$.tableNumber").value("2-01"))
                 .andExpect(jsonPath("$.paymentMethod").value("ONLINE"))
@@ -110,7 +142,7 @@ class OrderClientTest {
         assertThat(client.createPreorder(request).paymentId()).isEqualTo(9002L);
         server.verify();
 
-        // 400 order → 400 гостю с его текстом; без повтора (вызов не идемпотентен)
+        // 400 order → 400 гостю с его текстом, без повтора
         server.reset();
         server.expect(once(), requestTo(BASE + "/internal/orders/preorder"))
                 .andRespond(withBadRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -119,8 +151,10 @@ class OrderClientTest {
                 .isInstanceOf(BadRequestException.class).hasMessage("Блюдо закончилось");
         server.verify();
 
+        // 5xx — 1 повтор с тем же Idempotency-Key, потом 503
         server.reset();
-        server.expect(once(), requestTo(BASE + "/internal/orders/preorder")).andRespond(withServerError());
+        server.expect(times(2), requestTo(BASE + "/internal/orders/preorder"))
+                .andExpect(header("Idempotency-Key", "reservation-7")).andRespond(withServerError());
         assertThatThrownBy(() -> client.createPreorder(request)).isInstanceOf(ServiceUnavailableException.class);
         server.verify();
     }
