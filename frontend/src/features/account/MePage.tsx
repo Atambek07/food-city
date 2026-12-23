@@ -15,7 +15,7 @@ const day = (iso: string) => bishkekParts(Date.parse(iso)).date.split('-').rever
 /**
  * Кабинет `/me` (дизайн V2-Account): профиль и заказы аккаунта (`GET /api/me`, `GET /api/me/orders`),
  * плюс заказы с этого устройства — они есть и у гостя без входа (V2-Burger ④).
- * Баллы, брони и адреса — когда появятся их API (AT-14, AT-10).
+ * Брони аккаунта — `GET /api/me/reservations` (AT-12c). Баллы и адреса — когда появятся их API (AT-14).
  */
 export function MePage() {
   const { t } = useTranslation()
@@ -29,6 +29,11 @@ export function MePage() {
     queryFn: () => api<OrderSchemas['Order'][]>('order', '/api/me/orders'),
     enabled: !!accessToken,
     retry: false,
+  })
+  const reservations = useQuery({
+    queryKey: ['me', 'reservations'],
+    queryFn: () => api<Schemas['Reservation'][]>('core', '/api/me/reservations'),
+    enabled: !!accessToken,
   })
 
   return (
@@ -65,6 +70,27 @@ export function MePage() {
                     <span className="tabular-nums">{money(o.total)}</span>
                   </span>
                   <span className="block text-sm text-muted">{t(`orderStatus.${o.status}`)} · {o.venueOrders.flatMap((v) => v.items.map((i) => l(i.name))).join(', ')}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {accessToken && (
+        <section aria-label={t('account.reservations')}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{t('account.reservations')}</h2>
+            <Link to="/booking" className="btn text-brand underline">{t('booking.title')}</Link>
+          </div>
+          <QueryState isLoading={reservations.isLoading} error={reservations.error} onRetry={() => void reservations.refetch()} />
+          {reservations.data?.length === 0 && <p className="text-muted">{t('account.noReservations')}</p>}
+          <ul className="grid gap-2">
+            {reservations.data?.map((r) => (
+              <li key={r.id}>
+                <Link to={`/b/${encodeURIComponent(r.publicToken)}`} className="flex min-h-11 items-center justify-between rounded-2xl bg-white px-4 py-3 font-semibold">
+                  <span>{day(r.startsAt)} · {t('booking.guestsN', { n: r.guests })}</span>
+                  <span className="text-muted">{t(`reservationStatus.${r.status}`)}</span>
                 </Link>
               </li>
             ))}
