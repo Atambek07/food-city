@@ -54,9 +54,10 @@ export function WaiterPage() {
     >
       <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
       {!hallId && <p role="alert" className="p-4">{t('waiter.noHall')}</p>}
-      <nav role="tablist" aria-label={t('waiter.title')} className="flex gap-1 overflow-x-auto bg-white px-2">
+      {/* переключатели разделов (aria-pressed), а не ARIA tabs: так честнее без tabpanel и стрелок */}
+      <nav aria-label={t('waiter.title')} className="flex gap-1 overflow-x-auto bg-white px-2">
         {TABS.map(({ id, label }) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`min-h-12 shrink-0 px-3 font-semibold ${tab === id ? 'border-b-4 border-brand text-brand' : 'text-muted'}`}>
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`min-h-12 shrink-0 px-3 font-semibold ${tab === id ? 'border-b-4 border-brand text-brand' : 'text-muted'}`}>
             {t(label)}{id === 'ready' && count > 0 && ` · ${count}`}
           </button>
         ))}

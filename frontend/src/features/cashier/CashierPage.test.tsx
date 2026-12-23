@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '../../i18n'
-import { useCart } from '../../stores/cart'
+import { useCart, useStaffCart } from '../../stores/cart'
 import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
 import { CashierPage } from './CashierPage'
 
@@ -26,6 +26,7 @@ describe('CashierPage', () => {
     await i18n.changeLanguage('ru')
     loginAs({ role: 'CASHIER' })
     useCart.getState().clear()
+    useStaffCart.getState().clear()
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -87,6 +88,7 @@ describe('CashierPage', () => {
     await user.click(screen.getByLabelText('Гость согласен на обработку данных'))
     await user.click(screen.getByRole('button', { name: 'Отправить на кухню' }))
     expect(await screen.findByRole('status')).toHaveTextContent('F-0143')
+    expect(useCart.getState().lines).toHaveLength(0) // корзина гостя не тронута
     expect(bodyOf(fetchMock, 'POST /order/api/cashier/orders')).toMatchObject({
       type: 'PICKUP', paymentMethod: 'CASH', consent: true, phone: '+996555123456', customerName: 'Айгуль', items: [{ dishId: 101, qty: 1, optionIds: [] }],
     })

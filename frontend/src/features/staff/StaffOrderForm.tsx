@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas, type Schemas } from '../../api/client'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
-import { cartTotalCents, useCart } from '../../stores/cart'
+import { cartTotalCents, useStaffCart } from '../../stores/cart'
 import { DishDialog } from '../menu/DishDialog'
 import { fromCents, toCents } from '../menu/money'
 import { PAY_METHODS } from './roles'
@@ -31,7 +31,7 @@ export function qrTokenFrom(input: string): string {
 export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) {
   const { t, i18n } = useTranslation()
   const l = useLocalized()
-  const { lines, setQty, clear } = useCart()
+  const { lines, add, setQty, clear } = useStaffCart()
   const [slug, setSlug] = useState('')
   const [dish, setDish] = useState<Schemas['Dish'] | null>(null)
   const [form, setForm] = useState({ customerName: '', phone: '+996', table: '', comment: '', consent: false, payNow: '' })
@@ -153,7 +153,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
         {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{submit.error.message}</p>}
         <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
       </form>
-      {dish && <DishDialog dish={dish} venueSlug={activeSlug} onClose={() => setDish(null)} />}
+      {dish && <DishDialog dish={dish} venueSlug={activeSlug} onAdd={add} onClose={() => setDish(null)} />}
     </div>
   )
 }

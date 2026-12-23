@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../stores/auth'
-import { useCart } from '../stores/cart'
+import { useCart, useStaffCart } from '../stores/cart'
 
 /**
  * Любой выход (кнопка, отказ refresh, выход в другой вкладке) стирает данные прошлого сотрудника:
@@ -15,6 +15,7 @@ export function useClearOnLogout(): void {
         if (prev.accessToken && !state.accessToken) {
           queryClient.clear()
           useCart.getState().clear()
+          useStaffCart.getState().clear()
         }
       }),
     [queryClient],

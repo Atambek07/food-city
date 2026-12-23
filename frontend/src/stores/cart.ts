@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { create, type StateCreator } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 export interface CartLine {
@@ -14,7 +14,7 @@ export interface CartLine {
   qty: number
 }
 
-interface CartState {
+export interface CartState {
   lines: CartLine[]
   add: (line: Omit<CartLine, 'key' | 'qty'>) => void
   setQty: (key: string, qty: number) => void
@@ -25,10 +25,7 @@ export function lineKey(dishId: number, optionIds: number[]): string {
   return `${dishId}:${[...optionIds].sort((a, b) => a - b).join(',')}`
 }
 
-/** Корзина в localStorage: одна на все точки фуд-холла (ТЗ С1 — заказ из нескольких точек). */
-export const useCart = create<CartState>()(
-  persist(
-    (set) => ({
+const cartState: StateCreator<CartState> = (set) => ({
       lines: [],
       add: (line) =>
         set((state) => {
@@ -44,10 +41,13 @@ export const useCart = create<CartState>()(
           lines: qty <= 0 ? state.lines.filter((l) => l.key !== key) : state.lines.map((l) => (l.key === key ? { ...l, qty } : l)),
         })),
       clear: () => set({ lines: [] }),
-    }),
-    { name: 'fc-cart' },
-  ),
-)
+})
+
+/** Корзина гостя в localStorage: одна на все точки фуд-холла (ТЗ С1 — заказ из нескольких точек). */
+export const useCart = create<CartState>()(persist(cartState, { name: 'fc-cart' }))
+
+/** Заказ за гостя у сотрудника (AT-13a): та же логика, только в памяти — не смешивается с корзиной гостя. */
+export const useStaffCart = create<CartState>()(cartState)
 
 export function cartTotalCents(lines: CartLine[]): number {
   return lines.reduce((sum, l) => sum + l.unitCents * l.qty, 0)
