@@ -19,6 +19,8 @@ import kg.foodcity.order.order.QuoteResult.VenueQuote;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.OrderResponse;
+import kg.foodcity.order.payment.PaymentRepository;
+import kg.foodcity.order.payment.PaymentService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -55,11 +57,14 @@ public class OrderService {
     private final Clock clock;
     private final TransactionTemplate tx;
     private final ApplicationEventPublisher events;
+    private final PaymentService paymentService;
+    private final PaymentRepository paymentRepository;
 
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            PaymentService paymentService, PaymentRepository paymentRepository) {
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -71,6 +76,8 @@ public class OrderService {
         this.clock = clock;
         this.tx = new TransactionTemplate(txManager);
         this.events = events;
+        this.paymentService = paymentService;
+        this.paymentRepository = paymentRepository;
     }
 
     /** Результат оформления: заказ и признак «создан сейчас» (201) или «повтор ключа» (200). */
@@ -161,6 +168,10 @@ public class OrderService {
         // новый подзаказ появится на экране кухни (после коммита)
         events.publishEvent(new OrderChangedEvent(order.getId(),
                 order.getVenueOrders().stream().map(VenueOrder::getId).toList()));
+        if (request.paymentMethod() == PaymentMethod.ONLINE) {
+            // в той же транзакции: банк не принял платёж — заказа без платежа не остаётся
+            paymentService.createForOrder(order);
+        }
         return new CreateResult(toResponse(order), true);
     }
 
@@ -220,7 +231,8 @@ public class OrderService {
     }
 
     OrderResponse toResponse(Order order) {
-        return OrderResponse.from(order, numbers.format(order.getNumber()));
+        return OrderResponse.from(order, numbers.format(order.getNumber()),
+                paymentRepository.findLastIdByOrderId(order.getId()));
     }
 
     private static Long customerId(Jwt caller) {

@@ -109,12 +109,13 @@ public class OrderStatusService {
     public VenueOrder cancel(Long venueOrderId, String reason, String changedBy) {
         VenueOrder venueOrder = change(venueOrderId, VenueOrderStatus.CANCELLED, changedBy);
         venueOrder.setCancelReason(reason);
+        events.publishEvent(new VenueOrdersCancelled(venueOrder.getOrder().getId(), List.of(venueOrderId)));
         return venueOrder;
     }
 
     /**
      * Гость отменяет весь заказ, только пока кухня не приняла ни один подзаказ (ТЗ §3).
-     * Возврат денег за оплаченный заказ, баллов и промокода сделает модуль оплаты (AT-06).
+     * Возврат денег за оплаченный заказ делает модуль оплаты по событию {@link VenueOrdersCancelled} (AT-06).
      */
     public Order cancelByGuest(Long orderId) {
         Order order = lockOrder(orderId);
@@ -132,6 +133,7 @@ public class OrderStatusService {
         }
         alive.forEach(v -> move(v, VenueOrderStatus.CANCELLED, OrderService.GUEST));
         syncOrderStatus(order, OrderService.GUEST);
+        events.publishEvent(new VenueOrdersCancelled(orderId, alive.stream().map(VenueOrder::getId).toList()));
         return order;
     }
 
