@@ -89,6 +89,7 @@ export function StatusPage() {
         <p className="text-sm font-bold uppercase tracking-wider text-muted">{t(`payStatus.${o.paymentStatus}`)} · {where}</p>
         <h1 className="text-5xl font-extrabold tracking-tight tabular-nums">{o.number}</h1>
         <p className="mt-1 font-semibold">{cancelled ? t('status.cancelled') : <HowToGet order={o} />}</p>
+        {cancelled && o.cancelReason && <p className="mt-1">{t('staff.reason')}: {o.cancelReason}</p>}
       </header>
 
       {o.status === 'AWAITING_PAYMENT' && o.paymentMethod === 'ONLINE' && o.paymentId && (
@@ -117,6 +118,7 @@ export function StatusPage() {
             <p className="mt-1 text-sm">{v.items.map((i) => (i.qty > 1 ? `${l(i.name)} ×${i.qty}` : l(i.name))).join(', ')}</p>
             {v.status === 'READY' && <p className="mt-1 text-sm font-semibold">{o.type === 'DINE_IN' && o.serveToTable ? t('status.readyServe') : t('status.readyPickup')}</p>}
             {v.status === 'CANCELLED' && !cancelled && <p className="mt-1 text-sm font-semibold">{t('status.venueCancelled')}</p>}
+            {v.status === 'CANCELLED' && v.cancelReason && v.cancelReason !== o.cancelReason && <p className="mt-1 text-sm">{t('staff.reason')}: {v.cancelReason}</p>}
           </li>
         ))}
       </ul>

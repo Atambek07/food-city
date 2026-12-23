@@ -48,9 +48,10 @@ describe('StatusPage', () => {
     const sub = ws.calls.at(-1)!
     expect(sub.topic).toBe('/topic/orders/tok')
     expect(sub.options).toMatchObject({ auth: false, maxFailures: 3 })
-    act(() => sub.onMessage(order({ venueOrders: [vo(1, 'KESE', 'READY'), vo(2, 'TEZ TEZ', 'CANCELLED')] })))
+    act(() => sub.onMessage(order({ venueOrders: [vo(1, 'KESE', 'READY'), vo(2, 'TEZ TEZ', 'CANCELLED', { cancelReason: 'Закончилось тесто' })] })))
     await waitFor(() => expect(screen.getByText('KESE').closest('li')).toHaveTextContent('Готово'))
     expect(screen.getByText('TEZ TEZ').closest('li')).toHaveTextContent('Отменён')
+    expect(screen.getByText('TEZ TEZ').closest('li')).toHaveTextContent('Причина: Закончилось тесто')
     expect(screen.getByRole('status')).toHaveTextContent('Деньги за отменённую часть вернутся')
     expect(screen.getByRole('status')).not.toHaveTextContent('сом')
   })

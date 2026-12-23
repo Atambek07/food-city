@@ -44,12 +44,11 @@ describe('MePage', () => {
     expect(useAuth.getState().accessToken).toBeNull()
   })
 
-  it('API заказов аккаунта ещё нет (404) — раздел скрыт, без ошибки', async () => {
+  it('заказов у аккаунта нет — пустое состояние', async () => {
     loginAs({ role: 'CUSTOMER' })
-    mockFetch({ 'GET /core/api/me': user })
+    mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [] })
     renderMe()
     expect(await screen.findByRole('heading', { name: 'Айбек' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Заказы аккаунта' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await screen.findAllByText('Заказов пока нет')).not.toHaveLength(0)
   })
 })

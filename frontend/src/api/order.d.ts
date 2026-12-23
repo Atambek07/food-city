@@ -135,7 +135,10 @@ export interface paths {
         };
         /**
          * Ссылка на Telegram-бота для заказа
-         * @description `t.me/<bot>?start=<token>` (ТЗ §12).
+         * @description `https://t.me/<bot>?start=<token>` (ТЗ §12, AT-11). Гость открывает ссылку, Telegram шлёт боту `/start <token>`,
+         *     чат подписывается на заказ: сообщения «принят (с ETA)», «готово» (кроме доставки), «в пути» на языке заказа.
+         *     Ссылка для брони (строит core, AT-10): `https://t.me/<bot>?start=r_<token брони>`.
+         *     503 — бот не настроен (нет `TELEGRAM_BOT_USERNAME`): кнопку Telegram не показывать.
          */
         get: operations["getOrderTelegramLink"];
         put?: never;
@@ -795,7 +798,10 @@ export interface paths {
         };
         /**
          * Табло в зале
-         * @description Номера «Даярдалууда / Готовится» и «Даяр / Готово» (ТЗ С10). Обновления — `/topic/board`.
+         * @description Номера «Даярдалууда / Готовится» и «Даяр / Готово» (ТЗ С10, AT-11): подзаказы текущего рабочего дня,
+         *     `preparing` — `NEW` и `COOKING`, `ready` — `READY`; доставка не показывается (её забирает курьер); порядок —
+         *     по номеру заказа. Один заказ из двух точек — два элемента (у каждой точки свой). Без имён и телефонов.
+         *     Обновления — `/topic/board` (тело — тот же `Board` целиком).
          */
         get: operations["getBoard"];
         put?: never;
@@ -819,8 +825,59 @@ export interface paths {
          * Предзаказ к брони (core → order)
          * @description ТЗ §8, §6.6: заказ `PREORDER`, подзаказы `SCHEDULED` на время прихода. Ответ → `reservation.preorder_order_id`.
          *     Цены order-service берёт через `POST /internal/quote` core.
+         *     AT-10b: `Idempotency-Key` — только `reservation-<reservationId>` этой же брони (иначе 400); без заголовка — он же.
+         *     Повтор с тем же телом → 200 и тот же заказ, с другим телом → 409. На бронь один живой предзаказ (частичный
+         *     UNIQUE `orders(reservation_id)` без отменённых): нарушение → тот же заказ, если тело совпадает, иначе 409.
+         *     `CASH` — подзаказы `SCHEDULED`, `ONLINE` — `AWAITING_PAYMENT` и `paymentId`. `tableNumber` — только для показа
+         *     (касса, кухня): зал не определяется (`hallId` null), официант и лимит стола не действуют. Лимиты неоплаченных
+         *     «на месте» не действуют (лимит брони — в core).
          */
         post: operations["internalCreatePreorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отменить предзаказ отменённой брони (core → order)
+         * @description AT-10b. Только заказ `PREORDER` этой брони (`reservationId` тела = брони заказа), иначе 409. Неначатые подзаказы
+         *     (`AWAITING_PAYMENT`, `SCHEDULED`, `NEW`) → `CANCELLED` с причиной через state machine; уже готовящиеся не
+         *     трогаются и возвращаются в `notCancelled` (в логе order — warn). Оплаченное возвращается, как при отмене кассой
+         *     (частично или целиком). Повтор — 200 без изменений.
+         */
+        post: operations["internalCancelPreorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/orders/cancel-by-reservation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отменить предзаказ брони по её id (core → order)
+         * @description AT-10b. Для случая, когда ответ на `/internal/orders/preorder` потерян по таймауту и id заказа в брони нет.
+         *     Та же логика, что `/internal/orders/{id}/cancel`, по последнему предзаказу брони. Нет предзаказа → 404 (core
+         *     считает отмену выполненной). Повтор → 200.
+         */
+        post: operations["internalCancelPreorderByReservation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -838,7 +895,9 @@ export interface paths {
         put?: never;
         /**
          * Уведомить гостя о брони (core → order)
-         * @description Каналы держит order — Telegram, Web Push `[Э2]`, WebSocket (ТЗ §8, §12). Отправка асинхронная.
+         * @description Каналы держит order — Telegram, Web Push `[Э2]`, WebSocket (ТЗ §8, §12). Отправка асинхронная, ответ 202 сразу.
+         *     AT-11: `CONFIRMED` и `REMINDER` → сообщение в Telegram чатам, подписанным на бронь (`/start r_<token>`), на
+         *     языке `lang`; `STATUS_CHANGED` принимается, но пока никуда не уходит (топик страницы брони не утверждён).
          */
         post: operations["internalNotify"];
         delete?: never;
@@ -860,8 +919,11 @@ export interface paths {
          * Платёж депозита брони (core → order) — ПРЕДЛОЖЕНИЕ
          * @description **ПРЕДЛОЖЕНИЕ — подтвердить** (architecture.md §4 вызов 5, AT-00 №23–24): нет в ТЗ §8.
          *     Повтор по той же брони, пока платёж `PENDING`/`PAID`: с той же суммой → 200 и тот же платёж, с другой → 409.
-         *     Сообщение core об оплате
-         *     (`POST /internal/reservations/{id}/deposit-paid`) — AT-10.
+         *     Об оплате order сообщает core `POST /internal/reservations/{id}/deposit-paid` `{paymentId}` (AT-10b). Шлёт
+         *     только планировщик order (раз в 10 с, пачка до 20), поток callback банка core не ждёт. 204 — готово. 409 с
+         *     `type` `/problems/reservation-cancelled` или `/problems/payment-mismatch` — депозит возвращается гостю. Любой
+         *     другой ответ, 5xx, таймаут — повтор с бэкоффом 1, 2, 5, 10, 30, далее 60 мин бесконечно; на 60-й попытке
+         *     (≈57 ч) — один `log.error` «нужен человек» и `deposit_notify_failed_at`, повторы раз в час продолжаются.
          */
         post: operations["internalCreateDepositPayment"];
         delete?: never;
@@ -884,6 +946,30 @@ export interface paths {
          * @description **ПРЕДЛОЖЕНИЕ — подтвердить** (architecture.md §4 вызов 7, AT-00 №23): нет в ТЗ §8. `PAID → REFUNDED`; повтор для уже `REFUNDED` → 200 с тем же телом.
          */
         post: operations["internalRefundDepositPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/payments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Аннулировать неоплаченный депозит брони (core → order)
+         * @description AT-10b. `PENDING → EXPIRED`; уже `EXPIRED`/`FAILED` → 200 с тем же телом. `PAID`/`REFUNDED` → 409. Деньги
+         *     оплаченного депозита отменённой брони вернутся через повтор deposit-paid: core ответит 409
+         *     `/problems/reservation-cancelled` → order вернёт депозит (deposit-paid для каждого `PAID` депозита
+         *     повторяется без ограничения числа попыток, пока core не ответит). Если банк позже пришлёт оплату аннулированного депозита — деньги сразу
+         *     возвращаются, core не уведомляется.
+         */
+        post: operations["internalCancelDepositPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1070,6 +1156,8 @@ export interface components {
             lang: components["schemas"]["Lang"];
             /** Format: date-time */
             createdAt: string;
+            /** @description Причина отмены всего заказа (как в PublicOrder). */
+            cancelReason?: string | null;
             delivery?: components["schemas"]["DeliveryInfo"] | null;
             venueOrders: components["schemas"]["VenueOrder"][];
         };
@@ -1116,6 +1204,8 @@ export interface components {
             lang: components["schemas"]["Lang"];
             /** Format: date-time */
             createdAt: string;
+            /** @description Причина отмены всего заказа (последняя заданная у подзаказов). Кто отменил — не показывается. Гость отменил сам — null. */
+            cancelReason?: string | null;
             delivery?: components["schemas"]["PublicDeliveryInfo"] | null;
             venueOrders: components["schemas"]["VenueOrder"][];
         };
@@ -1149,6 +1239,8 @@ export interface components {
             /** Format: date-time */
             handedAt?: string | null;
             subtotal: components["schemas"]["Money"];
+            /** @description Причина отмены подзаказа заведением (только текст, без того, кто отменил). */
+            cancelReason?: string | null;
             items: components["schemas"]["OrderItem"][];
         };
         /** @description Позиция — снимок на момент заказа (ADR 0005). */
@@ -1421,6 +1513,15 @@ export interface components {
             event: "CONFIRMED" | "REMINDER" | "STATUS_CHANGED";
             reservationStatus?: string | null;
             lang: components["schemas"]["Lang"];
+        };
+        InternalCancelRequest: {
+            reservationId: components["schemas"]["Id"];
+            /** @example Отменена гостем */
+            reason: string;
+        };
+        InternalCancelResult: {
+            /** @description id подзаказов, которые не отменены (уже готовятся или выданы); пусто — отменено всё. */
+            notCancelled: components["schemas"]["Id"][];
         };
         /** @description **ПРЕДЛОЖЕНИЕ — подтвердить** (AT-00 №23–24). */
         DepositPaymentRequest: {
@@ -1817,6 +1918,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getPayment: {
@@ -2767,7 +2869,10 @@ export interface operations {
     internalCreatePreorder: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Ключ повтора — `reservation-<reservationId>` из тела (например `reservation-7`). */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2777,6 +2882,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Повтор с тем же Idempotency-Key — тот же заказ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreorderCreated"];
+                };
+            };
             /** @description Предзаказ создан */
             201: {
                 headers: {
@@ -2788,7 +2902,65 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    internalCancelPreorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InternalCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Отменено (повтор — то же). `notCancelled` — подзаказы, которые уже готовятся или выданы. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalCancelResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    internalCancelPreorderByReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InternalCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Отменено (повтор — то же). `notCancelled` — подзаказы, которые уже готовятся или выданы. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalCancelResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     internalNotify: {
@@ -2863,6 +3035,31 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Возврат выполнен */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payment"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    internalCancelDepositPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Депозит аннулирован */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas, type Schemas } from '../../api/client'
+import { problemText } from '../../api/problem'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { cartTotalCents, useStaffCart } from '../../stores/cart'
@@ -22,6 +23,16 @@ interface Props {
 export function qrTokenFrom(input: string): string {
   const match = input.match(/\/t\/([^/?#\s]+)/)
   return (match ? match[1] : input).trim()
+}
+
+/**
+ * Официант вводит номер стола («1-07») — core отдаёт стол своего зала с qrToken (`findWaiterTable`).
+ * Ссылку из QR по-прежнему принимаем как есть.
+ */
+export async function resolveTableToken(input: string): Promise<string> {
+  if (/\/t\//.test(input)) return qrTokenFrom(input)
+  const table = await api<Schemas['Table']>('core', `/api/waiter/tables?number=${encodeURIComponent(input.trim())}`)
+  return table.qrToken
 }
 
 /**
@@ -49,7 +60,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
     mutationFn: async () => {
       const body = {
         type,
-        ...(type === 'DINE_IN' ? { tableQrToken: qrTokenFrom(form.table), serveToTable: true } : {}),
+        ...(type === 'DINE_IN' ? { tableQrToken: await resolveTableToken(form.table), serveToTable: true } : {}),
         items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds })),
         customerName: form.customerName.trim(),
         phone: form.phone,
@@ -125,8 +136,8 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
         </ul>
         <p className="flex justify-between font-semibold"><span>{t('cart.total')}</span><span>{t('money', { value: fromCents(cartTotalCents(lines)) })}</span></p>
         {type === 'DINE_IN' && (
-          <label className="font-medium">{t('staffOrder.tableQr')}
-            <input value={form.table} onChange={(e) => set({ table: e.target.value })} required className="field mt-1" />
+          <label className="font-medium">{t('waiter.tableNumber')}
+            <input value={form.table} onChange={(e) => set({ table: e.target.value })} required placeholder="1-07" className="field mt-1" />
           </label>
         )}
         <label className="font-medium">{t('staffOrder.customerName')}
@@ -150,7 +161,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
           <input type="checkbox" checked={form.consent} onChange={(e) => set({ consent: e.target.checked })} required className="h-5 w-5" />
           {t('staffOrder.consent')}
         </label>
-        {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{submit.error.message}</p>}
+        {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(submit.error, t)}</p>}
         <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
       </form>
       {dish && <DishDialog dish={dish} venueSlug={activeSlug} onAdd={add} onClose={() => setDish(null)} />}
