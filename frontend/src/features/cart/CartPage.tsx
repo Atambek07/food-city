@@ -7,10 +7,10 @@ import { problemText } from '../../api/problem'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useOnline } from '../../components/useOnline'
-import { useCart, type CartLine } from '../../stores/cart'
+import { restoreLines, useCart, type CartLine } from '../../stores/cart'
 import { useCurrentTable } from '../../stores/table'
 import { fromCents, toCents } from '../menu/money'
-import { cartItems, splitErrors } from './quote'
+import { cartItems, quoteItemsByLine, splitErrors } from './quote'
 
 /**
  * Корзина `/cart` (дизайн V2-Cart): группы по точкам, итог и ошибки по позициям считает сервер
@@ -65,7 +65,8 @@ export function CartPage() {
   }
   const undo = () => {
     if (!removed) return
-    useCart.setState((s) => ({ lines: [...s.lines.slice(0, removed.index), removed.line, ...s.lines.slice(removed.index)] }))
+    // гость мог снова добавить то же блюдо — складываем по key, а не делаем дубль строки
+    restoreLines([removed.line], removed.index)
     setRemoved(null)
   }
   const slugs = [...new Set(lines.map((line) => line.venueSlug))]
@@ -73,11 +74,7 @@ export function CartPage() {
     const v = venues.data?.find((x) => x.slug === slug)
     return v ? l(v.name) : slug
   }
-  // Сервер пересчитал цену: позицию узнаём по блюду, если оно в корзине одной строкой
-  const serverItem = (line: CartLine) => {
-    if (lines.filter((x) => x.dishId === line.dishId).length !== 1) return undefined
-    return quote.data?.venues.flatMap((v) => v.items).find((i) => i.dishId === line.dishId)
-  }
+  const serverItems = quoteItemsByLine(lines, quote.data, (slug) => venues.data?.find((v) => v.slug === slug)?.id)
   const blocked = !fresh || byLine.size > 0 || byField.size > 0 || !online
 
   return (
@@ -90,7 +87,7 @@ export function CartPage() {
           <ul className="divide-y divide-cream">
             {lines.map((line, index) => {
               if (line.venueSlug !== slug) return null
-              const server = serverItem(line)
+              const server = serverItems[index]
               const changed = server && toCents(server.unitPrice) !== line.unitCents
               return (
                 <li key={line.key} className="py-2">
@@ -105,7 +102,7 @@ export function CartPage() {
                       <button type="button" aria-label={t('cart.more', { name: l(line.name) })} onClick={() => setQty(line.key, line.qty + 1)} className="btn btn-secondary w-11 px-0">+</button>
                     </span>
                     <span className="w-20 text-right font-semibold tabular-nums">
-                      {server ? money(server.lineTotal) : t('money', { value: fromCents(line.unitCents * line.qty) })}
+                      {server ? money(server.lineTotal) : '…'}
                     </span>
                   </div>
                   {changed && <p className="mt-1 text-sm text-st-cooking-ink">{t('cart.priceChanged', { was: t('money', { value: fromCents(line.unitCents) }), now: money(server.unitPrice) })}</p>}

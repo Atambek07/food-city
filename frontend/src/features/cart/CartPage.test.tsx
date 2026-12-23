@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { bodyOf, mockFetch, renderWithProviders } from '../../test/staff'
@@ -59,8 +59,10 @@ describe('CartPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Убрать одну: Пепперони' }))
     expect(useCart.getState().lines).toHaveLength(1)
+    // пока висит «Вернуть», гость снова добавил то же блюдо — после отмены удаления строки складываются
+    act(() => useCart.getState().add({ venueSlug: 'tez', dishId: 201, name: { kg: 'Пепперони', ru: 'Пепперони' }, optionIds: [], optionNames: [], unitCents: 65000 }))
     await userEvent.click(screen.getByRole('button', { name: 'Вернуть' }))
-    await waitFor(() => expect(useCart.getState().lines.map((l) => l.dishId)).toEqual([101, 201]))
+    await waitFor(() => expect(useCart.getState().lines.map((l) => [l.dishId, l.qty])).toEqual([[101, 1], [201, 2]]))
   })
 
   it('пустая корзина', () => {
