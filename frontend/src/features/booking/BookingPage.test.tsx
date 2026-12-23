@@ -107,7 +107,7 @@ describe('BookingPage', () => {
   })
 
   it('место заняли (409): причина сервера и похожие свободные места', async () => {
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === 'POST') return new Response(JSON.stringify({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'Стол уже забронирован на это время' }), { status: 409 })
       return new Response(JSON.stringify({ startsAt: '', endsAt: '', tables: [table(2, 20, '2-03', 6), table(4, 20, '2-06', 6)], zones: [] }), { status: 200 })
     })
