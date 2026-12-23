@@ -384,7 +384,7 @@ class PaymentApiTest extends OrderApiTestBase {
 
     @Test
     void depositPaymentForReservation() throws Exception {
-        String body = "{\"reservationId\":42,\"amount\":\"6000.00\"}";
+        String body = "{\"reservationId\":42,\"amount\":\"6000.00\",\"reservationToken\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\"}";
         mvc.perform(post("/internal/payments").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
 
@@ -396,7 +396,7 @@ class PaymentApiTest extends OrderApiTestBase {
         String bankId = JsonPath.read(created, "$.bankPaymentId");
         // повтор запроса core — тот же платёж (200), другая сумма по той же брони — 409
         deposit(body).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
-        deposit("{\"reservationId\":42,\"amount\":\"7000.00\"}").andExpect(status().isConflict());
+        deposit("{\"reservationId\":42,\"amount\":\"7000.00\",\"reservationToken\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\"}").andExpect(status().isConflict());
         mvc.perform(get("/api/payments/{id}", id).param("token", "x")).andExpect(status().isNotFound());
         refund(id).andExpect(status().isConflict());
 
@@ -423,16 +423,26 @@ class PaymentApiTest extends OrderApiTestBase {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value("4000.00"));
         mvc.perform(get("/api/payments/{id}", id).param("token", "R".repeat(31) + "X")).andExpect(status().isNotFound());
         mvc.perform(get("/api/payments/{id}", id)).andExpect(status().isNotFound());
-        // токен брони не открывает платёж заказа
+        // токен брони не открывает платёж заказа, токен заказа — депозит
         Online o = createOnline();
         mvc.perform(get("/api/payments/{id}", o.paymentId).param("token", token)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/payments/{id}", id).param("token", o.token)).andExpect(status().isNotFound());
+
+        // депозит до V8 без токена: повтор запроса core дописывает токен
+        jdbc.update("UPDATE payment SET access_token = NULL WHERE id = ?", id);
+        mvc.perform(get("/api/payments/{id}", id).param("token", token)).andExpect(status().isNotFound());
+        deposit("{\"reservationId\":43,\"amount\":\"4000.00\",\"reservationToken\":\"" + token + "\"}")
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/payments/{id}", id).param("token", token)).andExpect(status().isOk());
     }
 
     @Test
     void orderPaymentIsNotRefundedAsDeposit() throws Exception {
         Online o = createOnline();
         refund(o.paymentId).andExpect(status().isNotFound());
-        deposit("{\"reservationId\":42,\"amount\":\"0\"}").andExpect(status().isBadRequest());
+        deposit("{\"reservationId\":42,\"amount\":\"0\",\"reservationToken\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\"}").andExpect(status().isBadRequest());
+        // без токена брони платёж не создаётся: гость не открыл бы страницу оплаты
+        deposit("{\"reservationId\":42,\"amount\":\"6000.00\"}").andExpect(status().isBadRequest());
     }
 
     // ───────────── по ревью ─────────────

@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,7 +45,7 @@ public class PaymentController {
     /** Тело {@code POST /internal/payments} (схема {@code DepositPaymentRequest}). */
     public record DepositPaymentRequest(@NotNull @Positive Long reservationId,
             @NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
-            @Size(max = 32) String reservationToken) {
+            @NotBlank @Size(min = 32, max = 32) String reservationToken) {
     }
 
     @Operation(summary = "Платёж для страницы /pay/{id} (нужен ?token= заказа)")

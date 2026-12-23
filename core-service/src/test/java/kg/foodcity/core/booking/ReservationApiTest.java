@@ -86,7 +86,8 @@ class ReservationApiTest extends BookingTestBase {
                 .andExpect(jsonPath("$.deposit.amount").value("4000.00"))
                 .andExpect(jsonPath("$.deposit.paymentId").value(9001))
                 .andExpect(jsonPath("$.deposit.status").value("UNPAID"));
-        verify(orderClient).createDeposit(any(), eq(new BigDecimal("4000.00")), any());
+        verify(orderClient).createDeposit(any(), eq(new BigDecimal("4000.00")),
+                eq(reservationRepository.findAll().getFirst().getPublicToken()));
 
         Zone zone = saveZone(hallId, 20);
         create(null, zone.getId(), 2, "+996555000002")

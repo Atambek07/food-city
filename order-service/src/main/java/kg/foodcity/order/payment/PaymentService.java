@@ -158,6 +158,9 @@ public class PaymentService implements PaymentTopicAccess {
             return payment.getAccessToken() != null && MessageDigest.isEqual(
                     payment.getAccessToken().getBytes(StandardCharsets.UTF_8), orderToken.getBytes(StandardCharsets.UTF_8));
         }
+        if (payment.getOrderId() == null) {
+            return false;
+        }
         return orders.findById(payment.getOrderId())
                 .map(o -> MessageDigest.isEqual(o.getPublicToken().getBytes(StandardCharsets.UTF_8),
                         orderToken.getBytes(StandardCharsets.UTF_8)))
@@ -397,6 +400,9 @@ public class PaymentService implements PaymentTopicAccess {
         if (existing.isPresent()) {
             if (existing.get().getAmount().compareTo(amount) != 0) {
                 throw new ConflictException("По этой брони уже есть депозит на другую сумму");
+            }
+            if (existing.get().getAccessToken() == null) {
+                existing.get().setAccessToken(reservationToken); // платёж создан до V8 или первый ответ потерялся
             }
             return new DepositResult(PaymentResponse.from(existing.get()), false);
         }
