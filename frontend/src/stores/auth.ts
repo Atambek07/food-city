@@ -20,3 +20,10 @@ export const useAuth = create<AuthState>()(
     { name: 'fc-auth' },
   ),
 )
+
+// Вторая вкладка вошла, вышла или обновила токены — подхватываем, чтобы не отправить старый refresh
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'fc-auth') void useAuth.persist.rehydrate()
+  })
+}

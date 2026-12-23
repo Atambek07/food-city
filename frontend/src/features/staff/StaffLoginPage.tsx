@@ -4,6 +4,7 @@ import { Navigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, type Schemas } from '../../api/client'
 import { decodeJwt } from '../../auth/jwt'
+import { safeNext } from '../../auth/safeNext'
 import { LangSwitch } from '../../components/LangSwitch'
 import { useAuth } from '../../stores/auth'
 import { ROLE_HOME } from './roles'
@@ -23,9 +24,8 @@ export function StaffLoginPage() {
 
   const role = decodeJwt(token)?.role
   if (role) {
-    const next = params.get('next')
-    // только свой путь: защита от открытого редиректа
-    return <Navigate to={next?.startsWith('/') && !next.startsWith('//') ? next : (ROLE_HOME[role] ?? '/')} replace />
+    // только свой путь: защита от открытого редиректа и зацикливания на входе
+    return <Navigate to={safeNext(params.get('next')) ?? ROLE_HOME[role] ?? '/'} replace />
   }
 
   const error = login.error

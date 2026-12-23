@@ -22,16 +22,18 @@ export class ApiError extends Error {
 }
 
 type Service = 'core' | 'order'
+/** `auth: false` — публичный вызов (табло): без Authorization и без refresh. */
+export type ApiInit = RequestInit & { auth?: boolean }
 
 /**
  * Один вызов API. Префикс /core или /order срезают Vite-proxy и nginx.
  * Токен берётся из стора; язык ответа — по выбранному языку интерфейса.
  */
-export async function api<T>(service: Service, path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T>(service: Service, path: string, { auth = true, ...init }: ApiInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Accept-Language', i18n.language)
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const token = path.startsWith('/api/auth/') ? null : await ensureFreshToken()
+  const token = auth && !path.startsWith('/api/auth/') ? await ensureFreshToken() : null
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const response = await fetch(`/${service}${path}`, { ...init, headers })
@@ -55,29 +57,42 @@ let refreshing: Promise<string | null> | null = null
 
 /**
  * Access живёт 15 мин (ТЗ §14): за минуту до конца берём новый по refresh. Параллельные вызовы ждут один запрос.
- * Refresh не принят (истёк, сотрудник отключён) — выходим, экран персонала отправит на вход.
+ * Refresh отклонён (400/401/403: истёк, сотрудник отключён) — выходим, экран персонала отправит на вход.
+ * 5xx, 429, сеть — оставляем старый токен, попробуем при следующем вызове.
  */
-export async function ensureFreshToken(): Promise<string | null> {
+export function ensureFreshToken(): Promise<string | null> {
   const { accessToken, refreshToken } = useAuth.getState()
   const claims = decodeJwt(accessToken)
-  if (!claims || !expiresSoon(claims) || !refreshToken) return accessToken
-  refreshing ??= fetch('/core/api/auth/refresh', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
+  if (!claims || !expiresSoon(claims) || !refreshToken) return Promise.resolve(accessToken)
+  refreshing ??= refresh().finally(() => {
+    refreshing = null
   })
-    .then(async (response) => {
-      if (!response.ok) {
-        useAuth.getState().logout()
-        return null
-      }
-      const tokens = (await response.json()) as Schemas['TokenResponse']
-      useAuth.getState().setTokens(tokens.accessToken, tokens.refreshToken)
-      return tokens.accessToken
-    })
-    .catch(() => accessToken) // сеть пропала — пробуем со старым, сервер ответит 401
-    .finally(() => {
-      refreshing = null
-    })
   return refreshing
+}
+
+async function refresh(): Promise<string | null> {
+  // refresh читаем прямо перед запросом: другая вкладка могла его уже сменить (storage → rehydrate)
+  const sent = useAuth.getState().refreshToken
+  // за время запроса пользователь вышел или другая вкладка обновила пару — ответ не записываем
+  const changed = () => useAuth.getState().refreshToken !== sent
+  try {
+    const response = await fetch('/core/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: sent }),
+    })
+    if (changed()) return useAuth.getState().accessToken
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      useAuth.getState().logout()
+      return null
+    }
+    if (!response.ok) return useAuth.getState().accessToken
+    const tokens = (await response.json()) as Schemas['TokenResponse']
+    if (changed()) return useAuth.getState().accessToken
+    useAuth.getState().setTokens(tokens.accessToken, tokens.refreshToken)
+    return tokens.accessToken
+  } catch (e) {
+    console.warn('refresh не удался, повторим позже', e)
+    return useAuth.getState().accessToken
+  }
 }

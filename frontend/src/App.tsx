@@ -4,6 +4,7 @@ import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
 import { LangSwitch } from './components/LangSwitch'
 import { RequireRole } from './auth/RequireRole'
+import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
 import { KitchenPage } from './features/kitchen/KitchenPage'
 import { WaiterPage } from './features/waiter/WaiterPage'
@@ -26,6 +27,7 @@ function GuestLayout() {
 }
 
 export default function App() {
+  useClearOnLogout()
   return (
     <Routes>
       <Route element={<GuestLayout />}>

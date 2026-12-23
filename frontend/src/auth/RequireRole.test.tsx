@@ -7,7 +7,8 @@ import { useAuth } from '../stores/auth'
 import { fakeJwt, loginAs, mockFetch, renderWithProviders } from '../test/staff'
 import { StaffLoginPage } from '../features/staff/StaffLoginPage'
 import { RequireRole } from './RequireRole'
-import { ensureFreshToken } from '../api/client'
+import { api, ensureFreshToken } from '../api/client'
+import { safeNext } from './safeNext'
 
 function renderGuarded() {
   return renderWithProviders(
@@ -71,8 +72,56 @@ describe('защита маршрутов по роли', () => {
     expect(useAuth.getState().refreshToken).toBe('r2')
 
     useAuth.getState().setTokens(fakeJwt({ role: 'COOK' }, -10), 'bad')
-    mockFetch({})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 401 })))
     expect(await ensureFreshToken()).toBeNull()
     expect(useAuth.getState().accessToken).toBeNull()
+  })
+})
+
+describe('refresh и next', () => {
+  beforeEach(() => useAuth.getState().logout())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('5xx и сеть на refresh не разлогинивают, параллельные вызовы — один запрос', async () => {
+    const old = fakeJwt({ role: 'COOK' }, 30)
+    useAuth.getState().setTokens(old, 'r1')
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 503 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const [a, b] = await Promise.all([ensureFreshToken(), ensureFreshToken()])
+    expect(a).toBe(old)
+    expect(b).toBe(old)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(useAuth.getState().refreshToken).toBe('r1')
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    expect(await ensureFreshToken()).toBe(old)
+    expect(useAuth.getState().accessToken).toBe(old)
+  })
+
+  it('вышел во время refresh — ответ не записывается', async () => {
+    useAuth.getState().setTokens(fakeJwt({ role: 'COOK' }, 30), 'r1')
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      useAuth.getState().logout()
+      return new Response(JSON.stringify({ accessToken: fakeJwt({ role: 'COOK' }), refreshToken: 'r2' }), { status: 200 })
+    }))
+    await ensureFreshToken()
+    expect(useAuth.getState().accessToken).toBeNull()
+  })
+
+  it('публичный вызов без Authorization и без refresh', async () => {
+    useAuth.getState().setTokens(fakeJwt({ role: 'COOK' }, 30), 'r1')
+    const fetchMock = mockFetch({ 'GET /order/api/board': { preparing: [], ready: [] } })
+    await api('order', '/api/board', { auth: false })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(new Headers(fetchMock.mock.calls[0][1]!.headers).has('Authorization')).toBe(false)
+  })
+
+  it('next — только свой путь и не страница входа', () => {
+    expect(safeNext('/kitchen')).toBe('/kitchen')
+    expect(safeNext('//evil.com')).toBeNull()
+    expect(safeNext('/\\evil.com')).toBeNull()
+    expect(safeNext('https://evil.com')).toBeNull()
+    expect(safeNext('/staff/login?next=/x')).toBeNull()
+    expect(safeNext(null)).toBeNull()
   })
 })
