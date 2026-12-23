@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.util.Collections;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.auth.AppUserRepository;
 import kg.foodcity.core.category.Category;
@@ -181,6 +182,38 @@ class DishApiTest {
     }
 
     @Test
+    void tooLongTextsAndTooManyTagsAre400() throws Exception {
+        send(post(URL), manager(kese), dishWith("\"weight\": \"%s\"".formatted("г".repeat(51))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'weight')]").exists());
+        send(post(URL), manager(kese), dishWith("\"tags\": [%s]".formatted(tags(21, "острое"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'tags')]").exists());
+        send(post(URL), manager(kese), dishWith("\"tags\": [\"%s\"]".formatted("т".repeat(51))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'tags[0]')]").exists());
+        send(post(URL), manager(kese), dishWith("\"tags\": [\"острое\", \" \"]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'tags[1]')]").exists());
+        send(post(URL), manager(kese), """
+                {"categoryId": %d, "name": {"kg": "%s", "ru": "Манты"}, "price": "100", "prepMinutes": 10}
+                """.formatted(keseHot, "а".repeat(1001)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'name.kg')]").exists());
+        assertThat(dishRepository.count()).isZero();
+    }
+
+    @Test
+    void textsAndTagsExactlyAtLimitAreAccepted() throws Exception {
+        send(post(URL), manager(kese), """
+                {"categoryId": %d, "name": {"kg": "%s", "ru": "Манты"}, "price": "100", "prepMinutes": 10,
+                 "weight": "%s", "tags": [%s]}
+                """.formatted(keseHot, "а".repeat(1000), "г".repeat(50), tags(20, "т".repeat(50))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tags.length()").value(20));
+    }
+
+    @Test
     void badTimeFormatIs400() throws Exception {
         send(post(URL), manager(kese), """
                 {"categoryId": %d, "name": {"kg": "Каша", "ru": "Каша"}, "price": "100", "prepMinutes": 10,
@@ -310,6 +343,17 @@ class DishApiTest {
         return """
                 {"categoryId": %d, "name": {"kg": "Лагман", "ru": "Лагман"}, "price": "%s", "prepMinutes": 20}
                 """.formatted(categoryId, price);
+    }
+
+    /** Блюдо с ценой 100 и ещё одним полем, например {@code "weight": "300 г"}. */
+    private String dishWith(String extraField) {
+        return """
+                {"categoryId": %d, "name": {"kg": "Манты", "ru": "Манты"}, "price": "100", "prepMinutes": 10, %s}
+                """.formatted(keseHot, extraField);
+    }
+
+    private static String tags(int count, String tag) {
+        return String.join(", ", Collections.nCopies(count, "\"" + tag + "\""));
     }
 
     private static String withVersion(String json, long version) {

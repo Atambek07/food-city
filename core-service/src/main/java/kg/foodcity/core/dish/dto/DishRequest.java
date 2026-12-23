@@ -5,7 +5,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
@@ -29,14 +31,17 @@ public record DishRequest(
         @Digits(integer = 8, fraction = 2, message = "Цена — до 99999999.99, не больше 2 знаков после точки")
         BigDecimal price,
 
-        String weight,
+        // «325/30 г», «0,5 л» — строка без разбора; длину ограничиваем, чтобы не прислали мегабайт текста
+        @Size(max = 50, message = "Вес или объём — не длиннее 50 символов") String weight,
 
         @NotNull(message = "Укажите время готовки")
         @Min(value = 1, message = "Время готовки — от 1 минуты")
         Integer prepMinutes,
 
-        // null или не пришло → пустой список
-        List<String> tags,
+        // null или не пришло → пустой список; «острое», «вегетарианское» — до 20 тегов по 50 символов
+        @Size(max = 20, message = "Не больше 20 тегов")
+        List<@NotBlank(message = "Тег не может быть пустым")
+             @Size(max = 50, message = "Тег — не длиннее 50 символов") String> tags,
 
         // null или не пришло → true (блюдо доступно)
         Boolean available,
