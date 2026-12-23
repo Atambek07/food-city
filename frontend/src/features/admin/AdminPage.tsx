@@ -174,7 +174,7 @@ function TablesSection() {
         toRequest={(x) => ({ hallId: x.hallId, number: x.number, capacity: x.capacity, bookable: x.bookable, zoneId: x.zoneId, active: x.active })}
         form={(x, set) => (
           <>
-            <SelectField label={t('admin.hall')} value={x.hallId || ''} onChange={(s) => set({ hallId: Number(s) })} required>
+            <SelectField label={t('admin.hall')} value={x.hallId || ''} onChange={(s) => set({ hallId: Number(s), zoneId: null })} required>
               <option value="">{t('admin.choose')}</option>
               {halls.map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
             </SelectField>

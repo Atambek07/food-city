@@ -56,4 +56,20 @@ describe('MePage', () => {
     expect(await screen.findByRole('heading', { name: 'Айбек' })).toBeInTheDocument()
     expect(await screen.findAllByText('Заказов пока нет')).not.toHaveLength(0)
   })
+
+  it('брони: 404 — пустой список; не клиент (кассир) — раздела и запроса нет', async () => {
+    loginAs({ role: 'CUSTOMER' })
+    mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [] })
+    const view = renderMe()
+    expect(await screen.findByText('Броней пока нет')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    view.unmount()
+
+    loginAs({ role: 'CASHIER' })
+    const fetchMock = mockFetch({ 'GET /core/api/me': user })
+    renderMe()
+    expect(await screen.findByRole('heading', { name: 'Айбек' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Мои брони' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/core/api/me/reservations')).toBe(false)
+  })
 })

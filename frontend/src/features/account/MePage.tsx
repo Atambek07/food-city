@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { api, type OrderSchemas, type Schemas } from '../../api/client'
+import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client'
 import { bishkekParts } from '../../components/bishkekTime'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
+import { decodeJwt } from '../../auth/jwt'
 import { useAuth } from '../../stores/auth'
 import { useMyOrders } from '../../stores/myOrders'
 
@@ -30,10 +31,15 @@ export function MePage() {
     enabled: !!accessToken,
     retry: false,
   })
+  const customer = decodeJwt(accessToken)?.role === 'CUSTOMER'
   const reservations = useQuery({
     queryKey: ['me', 'reservations'],
-    queryFn: () => api<Schemas['Reservation'][]>('core', '/api/me/reservations'),
-    enabled: !!accessToken,
+    // 404 — API ещё не выкачен: просто пустой список
+    queryFn: () => api<Schemas['Reservation'][]>('core', '/api/me/reservations').catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return []
+      throw e
+    }),
+    enabled: customer,
   })
 
   return (
@@ -77,7 +83,7 @@ export function MePage() {
         </section>
       )}
 
-      {accessToken && (
+      {customer && (
         <section aria-label={t('account.reservations')}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold">{t('account.reservations')}</h2>

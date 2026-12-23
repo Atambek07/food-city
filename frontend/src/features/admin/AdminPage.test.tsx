@@ -63,7 +63,7 @@ describe('AdminPage', () => {
     const tables = [{ id: 11, hallId: 3, number: '1-07', capacity: 6, bookable: true, zoneId: 5, active: true, qrToken: 'q' }]
     const fetchMock = mockFetch({
       'GET /core/api/admin/zones': [zone],
-      'GET /core/api/admin/halls': halls,
+      'GET /core/api/admin/halls': [...halls, { id: 4, name: { kg: '2-кабат', ru: '2 этаж' }, floor: 2, bookable: true }],
       'GET /core/api/admin/tables': tables,
       'POST /core/api/admin/zones': { ...zone, id: 6 },
       'PUT /core/api/admin/tables/11': tables[0],
@@ -83,9 +83,13 @@ describe('AdminPage', () => {
 
     await user.click(screen.getByRole('link', { name: 'Столы' }))
     await user.click(await screen.findByRole('button', { name: 'Изменить' }))
-    await user.selectOptions(screen.getByLabelText('Зона'), '')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(bodyOf(fetchMock, 'PUT /core/api/admin/tables/11')).toMatchObject({ zoneId: null })
+    const tableForm = screen.getByRole('form', { name: 'Изменить' })
+    expect(within(tableForm).getByLabelText('Зона')).toHaveValue('5')
+    // другой зал — зона прежнего зала не годится
+    await user.selectOptions(within(tableForm).getByLabelText('Зал'), '4')
+    expect(within(tableForm).getByLabelText('Зона')).toHaveValue('')
+    await user.click(within(tableForm).getByRole('button', { name: 'Сохранить' }))
+    expect(bodyOf(fetchMock, 'PUT /core/api/admin/tables/11')).toMatchObject({ hallId: 4, zoneId: null })
   })
 
   it('ссылка QR стола', () => {
