@@ -11,7 +11,7 @@ import { AdminCrud } from './AdminCrud'
 import { CheckField, SelectField, TextField } from './Fields'
 import { QrDialog } from './QrDialog'
 
-const SECTIONS = ['venues', 'users', 'halls', 'tables'] as const
+const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables'] as const
 
 /** Справочники для выпадающих списков — тот же ключ, что у списка раздела, поэтому обновляются вместе. */
 function useAdminList<T>(path: string) {
@@ -19,7 +19,8 @@ function useAdminList<T>(path: string) {
 }
 
 /**
- * Админка /admin/* (ТЗ §6.13, дизайн V2-Admin, V2-AdminTables): точки, сотрудники, залы, столы + QR стола.
+ * Админка /admin/* (ТЗ §6.13, дизайн V2-Admin, V2-AdminTables): точки, сотрудники, залы, зоны брони, столы + QR стола.
+ * ⚠ Редактор схемы зала из V2-AdminTables (сетка, ориентиры, тип места) — нет полей и операций в API.
  * Остальные разделы (курьеры, промо, баннеры, настройки…) — в своих задачах.
  */
 export function AdminPage() {
@@ -40,6 +41,7 @@ export function AdminPage() {
             <Route path="venues" element={<VenuesSection />} />
             <Route path="users" element={<UsersSection />} />
             <Route path="halls" element={<HallsSection />} />
+            <Route path="zones" element={<ZonesSection />} />
             <Route path="tables" element={<TablesSection />} />
           </Routes>
         </div>
@@ -104,10 +106,47 @@ function HallsSection() {
   )
 }
 
+/** Зона брони (AT-10): бронируется целиком; столы входят в зону через поле «Зона» стола. */
+function ZonesSection() {
+  const { t } = useTranslation()
+  const l = useLocalized()
+  const halls = useAdminList<Schemas['Hall']>('/api/admin/halls')
+  const tables = useAdminList<Schemas['Table']>('/api/admin/tables')
+  return (
+    <>
+      <AdminCrud<Schemas['Zone'], Schemas['ZoneRequest']>
+        title={t('admin.zones')}
+        path="/api/admin/zones"
+        columns={[
+          { header: t('admin.name'), cell: (z) => <span className="font-bold">{l(z.name)}</span> },
+          { header: t('admin.hall'), cell: (z) => l(halls.find((h) => h.id === z.hallId)?.name) || `#${z.hallId}` },
+          { header: t('admin.capacity'), cell: (z) => z.capacity },
+          { header: t('admin.tables'), cell: (z) => z.tableIds.map((id) => tables.find((x) => x.id === id)?.number ?? `#${id}`).join(', ') || '—' },
+        ]}
+        empty={{ hallId: 0, name: { kg: '', ru: '' }, capacity: 10 }}
+        toRequest={(z) => ({ hallId: z.hallId, name: z.name, capacity: z.capacity })}
+        form={(z, set) => (
+          <>
+            <SelectField label={t('admin.hall')} value={z.hallId || ''} onChange={(s) => set({ hallId: Number(s) })} required>
+              <option value="">{t('admin.choose')}</option>
+              {halls.map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
+            </SelectField>
+            <TextField label={t('admin.capacity')} type="number" min={1} value={z.capacity} onChange={(s) => set({ capacity: Number(s) })} required />
+            <TextField label={t('admin.nameKg')} value={z.name.kg} onChange={(kg) => set({ name: { ...z.name, kg } })} required />
+            <TextField label={t('admin.nameRu')} value={z.name.ru} onChange={(ru) => set({ name: { ...z.name, ru } })} required />
+          </>
+        )}
+      />
+      <p className="mt-3 text-sm text-muted">{t('admin.zonesRules')}</p>
+    </>
+  )
+}
+
 function TablesSection() {
   const { t } = useTranslation()
   const l = useLocalized()
   const halls = useAdminList<Schemas['Hall']>('/api/admin/halls')
+  const zones = useAdminList<Schemas['Zone']>('/api/admin/zones')
   const [hallId, setHallId] = useState('')
   const [qr, setQr] = useState<Schemas['Table'] | null>(null)
   const hallName = (id: number) => l(halls.find((h) => h.id === id)?.name) || `#${id}`
@@ -128,6 +167,7 @@ function TablesSection() {
           { header: t('admin.hall'), cell: (x) => hallName(x.hallId) },
           { header: t('admin.capacity'), cell: (x) => x.capacity },
           { header: t('admin.bookable'), cell: (x) => yesNo(t, x.bookable) },
+          { header: t('admin.zone'), cell: (x) => l(zones.find((z) => z.id === x.zoneId)?.name) || '—' },
           { header: t('admin.active'), cell: (x) => yesNo(t, x.active) },
         ]}
         empty={{ hallId: Number(hallId) || 0, number: '', capacity: 4, bookable: true, active: true }}
@@ -140,6 +180,10 @@ function TablesSection() {
             </SelectField>
             <TextField label={t('admin.number')} value={x.number} onChange={(number) => set({ number })} required placeholder="1-07" />
             <TextField label={t('admin.capacity')} type="number" min={1} value={x.capacity} onChange={(s) => set({ capacity: Number(s) })} required />
+            <SelectField label={t('admin.zone')} value={x.zoneId ?? ''} onChange={(s) => set({ zoneId: Number(s) || null })}>
+              <option value="">{t('admin.noZone')}</option>
+              {zones.filter((z) => z.hallId === x.hallId).map((z) => <option key={z.id} value={z.id}>{l(z.name)}</option>)}
+            </SelectField>
             <CheckField label={t('admin.bookable')} checked={x.bookable} onChange={(bookable) => set({ bookable })} />
             <CheckField label={t('admin.active')} checked={x.active} onChange={(active) => set({ active })} />
           </>
