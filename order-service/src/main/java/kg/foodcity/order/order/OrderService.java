@@ -1,0 +1,249 @@
+package kg.foodcity.order.order;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import kg.foodcity.order.common.error.BadRequestException;
+import kg.foodcity.order.common.error.ConflictException;
+import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.order.QuoteResult.VenueQuote;
+import kg.foodcity.order.order.dto.CreateOrderRequest;
+import kg.foodcity.order.order.dto.DeliveryAddress;
+import kg.foodcity.order.order.dto.OrderResponse;
+import kg.foodcity.order.setting.SettingKey;
+import kg.foodcity.order.setting.SettingService;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Оформление и просмотр заказа гостя (ТЗ §6.3–6.4, flows.md поток 1).
+ * <p>
+ * Создание: повторная проверка корзины в core (вне транзакции — пока ждём core, БД не держим), затем в одной
+ * транзакции под блокировками — снимок цен и названий (ADR 0005), подзаказы по точкам, номер F-NNNN, токен.
+ * {@code Idempotency-Key}: повтор с тем же телом → тот же заказ (200), с другим → 409.
+ */
+@Service
+public class OrderService {
+
+    /** Кто создал заказ без входа — в журнале статусов. */
+    static final String GUEST = "GUEST";
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    static final BigDecimal MAX_MONEY = new BigDecimal("99999999.99");
+
+    private final QuoteService quoteService;
+    private final OrderStatusService statusService;
+    private final OrderRepository orderRepository;
+    private final StatusHistoryRepository historyRepository;
+    private final OrderNumberService numbers;
+    private final DbLock dbLock;
+    private final SettingService settings;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final TransactionTemplate tx;
+
+    public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
+            StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
+            SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager) {
+        this.quoteService = quoteService;
+        this.statusService = statusService;
+        this.orderRepository = orderRepository;
+        this.historyRepository = historyRepository;
+        this.numbers = numbers;
+        this.dbLock = dbLock;
+        this.settings = settings;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.tx = new TransactionTemplate(txManager);
+    }
+
+    /** Результат оформления: заказ и признак «создан сейчас» (201) или «повтор ключа» (200). */
+    public record CreateResult(OrderResponse order, boolean created) {
+    }
+
+    public CreateResult create(CreateOrderRequest request, String idempotencyKey, Lang headerLang, Jwt caller) {
+        requireUuid(idempotencyKey);
+        String hash = hash(request);
+        CreateResult replay = tx.execute(status -> orderRepository.findByIdempotencyKey(idempotencyKey)
+                .map(existing -> replay(existing, hash))
+                .orElse(null));
+        if (replay != null) {
+            return replay;
+        }
+        boolean waiter = caller != null && "WAITER".equals(caller.getClaimAsString("role"));
+        if (waiter && request.type() != OrderType.DINE_IN) {
+            throw new BadRequestException("Официант оформляет только заказ за столом");
+        }
+        QuoteResult quote = quoteService.quote(request);
+        if (!quote.errors().isEmpty()) {
+            throw new BadRequestException("Корзину нужно поправить", quote.errors());
+        }
+        // numeric(10,2) вмещает до 99 999 999.99: больше — ошибка гостю (400), а не падение INSERT (500)
+        if (quote.subtotal().compareTo(MAX_MONEY) > 0 || quote.total().compareTo(MAX_MONEY) > 0) {
+            throw new BadRequestException("Сумма заказа слишком большая");
+        }
+        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, waiter, quote));
+    }
+
+    private CreateResult persist(CreateOrderRequest request, String idempotencyKey, String hash, Lang headerLang,
+            Jwt caller, boolean waiter, QuoteResult quote) {
+        // Второй запрос с тем же ключом ждёт здесь, пока первый не закоммитит, и затем видит его заказ
+        dbLock.lock("idempotency:" + idempotencyKey);
+        var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return replay(existing.get(), hash);
+        }
+        String tableNumber = request.type() == OrderType.DINE_IN ? quote.table().number() : null;
+        Long hallId = tableNumber != null ? quote.table().hallId() : null;
+        if (request.paymentMethod() == PaymentMethod.CASH) {
+            checkUnpaidLimits(request.phone(), hallId, tableNumber, waiter);
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Order order = new Order();
+        order.setBusinessDate(numbers.businessDate(now));
+        order.setNumber(numbers.next(order.getBusinessDate()));
+        order.setPublicToken(newPublicToken());
+        order.setCustomerId(customerId(caller));
+        order.setCustomerName(request.customerName().strip());
+        order.setPhone(request.phone());
+        order.setType(request.type());
+        order.setTableNumber(tableNumber);
+        order.setHallId(hallId);
+        order.setServeToTable(request.type() == OrderType.DINE_IN && !Boolean.FALSE.equals(request.serveToTable()));
+        order.setScheduledAt(request.type() == OrderType.PREORDER ? request.scheduledAt() : null);
+        order.setPaymentMethod(request.paymentMethod());
+        order.setPaymentStatus(PaymentStatus.UNPAID);
+        order.setMoney(quote.subtotal(), quote.discount(), quote.pointsUsed(), BigDecimal.ZERO.setScale(2),
+                quote.deliveryFee(), quote.total());
+        order.setComment(request.comment());
+        order.setLang(request.lang() != null ? request.lang() : headerLang);
+        order.setIdempotencyKey(idempotencyKey);
+        order.setRequestHash(hash);
+        order.setConsentAt(now);
+        order.setCreatedAt(now);
+
+        VenueOrderStatus first = firstStatus(request);
+        for (VenueQuote venue : quote.venues()) {
+            VenueOrder venueOrder = new VenueOrder(venue.venueId(), venue.name().kg(), venue.name().ru(), first,
+                    venue.prepMinutes());
+            venue.items().forEach(venueOrder::addItem);
+            order.addVenueOrder(venueOrder);
+        }
+        order.setStatus(OrderStatus.derive(order.getType(), null, false, List.of(first)));
+        if (request.type() == OrderType.DELIVERY) {
+            DeliveryAddress a = request.delivery();
+            order.setDelivery(new Delivery(a.address(), a.landmark(), a.entrance(), a.floor(), a.apartment(),
+                    a.comment()));
+        }
+        orderRepository.saveAndFlush(order);
+
+        String by = caller != null ? caller.getSubject() : GUEST;
+        historyRepository.save(new StatusHistory(order.getId(), null, null, order.getStatus().name(), by, now));
+        order.getVenueOrders().forEach(v -> historyRepository.save(
+                new StatusHistory(order.getId(), v.getId(), null, first.name(), by, now)));
+        return new CreateResult(toResponse(order), true);
+    }
+
+    /**
+     * Онлайн — ждёт оплаты; на месте — сразу на кухню (кассовый заказ с меткой «не оплачено», ТЗ §3),
+     * предзаказ — ждёт своего времени.
+     */
+    private static VenueOrderStatus firstStatus(CreateOrderRequest request) {
+        if (request.paymentMethod() == PaymentMethod.ONLINE) {
+            return VenueOrderStatus.AWAITING_PAYMENT;
+        }
+        return request.type() == OrderType.PREORDER ? VenueOrderStatus.SCHEDULED : VenueOrderStatus.NEW;
+    }
+
+    /**
+     * Не больше ⚠ {@code cashier.unpaid_per_phone} активных неоплаченных заказов «на месте» на телефон (ТЗ §3) и
+     * не больше одного на стол (решение 2026-12-22: QR на столе статичен, его фото позволяет заказать из дома).
+     * Официант стоит у стола — для него лимит стола не действует. Блокировка — чтобы два заказа не проскочили разом.
+     */
+    private void checkUnpaidLimits(String phone, Long hallId, String tableNumber, boolean waiter) {
+        dbLock.lock("phone:" + phone);
+        if (orderRepository.countUnpaidByPhone(phone) >= settings.getInt(SettingKey.CASHIER_UNPAID_PER_PHONE)) {
+            throw new ConflictException("На этот телефон уже есть неоплаченный заказ: оплатите его или выберите онлайн-оплату");
+        }
+        if (tableNumber != null && !waiter) {
+            dbLock.lock("table:" + hallId + ":" + tableNumber);
+            if (orderRepository.countUnpaidByTable(hallId, tableNumber) >= 1) {
+                throw new ConflictException("За этим столом уже есть неоплаченный заказ: позовите официанта");
+            }
+        }
+    }
+
+    private CreateResult replay(Order existing, String hash) {
+        if (!existing.getRequestHash().equals(hash)) {
+            throw new ConflictException("Этот Idempotency-Key уже использован для другого заказа");
+        }
+        return new CreateResult(toResponse(existing), false);
+    }
+
+    public OrderResponse getByToken(String token) {
+        return tx.execute(status -> toResponse(findByToken(token)));
+    }
+
+    /** Отмена гостем по секретной ссылке; правила — в {@link OrderStatusService#cancelByGuest}. */
+    public OrderResponse cancelByGuest(String token) {
+        return tx.execute(status -> {
+            // только id: сам заказ и подзаказы читаются уже под блокировкой в OrderStatusService
+            Long orderId = orderRepository.findIdByPublicToken(token)
+                    .orElseThrow(() -> new NotFoundException("Заказ не найден"));
+            return toResponse(statusService.cancelByGuest(orderId));
+        });
+    }
+
+    Order findByToken(String token) {
+        return orderRepository.findByPublicToken(token)
+                .orElseThrow(() -> new NotFoundException("Заказ не найден"));
+    }
+
+    OrderResponse toResponse(Order order) {
+        return OrderResponse.from(order, numbers.format(order.getNumber()));
+    }
+
+    private static Long customerId(Jwt caller) {
+        return caller != null && "CUSTOMER".equals(caller.getClaimAsString("role"))
+                ? Long.valueOf(caller.getSubject())
+                : null;
+    }
+
+    /** Секрет ссылки {@code /o/{token}}: 24 случайных байта в base64url → 32 символа (common.yaml {@code Token}). */
+    static String newPublicToken() {
+        byte[] bytes = new byte[24];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static void requireUuid(String idempotencyKey) {
+        try {
+            UUID.fromString(idempotencyKey);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Idempotency-Key должен быть UUID");
+        }
+    }
+
+    /** SHA-256 тела запроса: тот же ключ с другим телом — это другой заказ, его нельзя молча подменить. */
+    private String hash(CreateOrderRequest request) {
+        try {
+            byte[] json = objectMapper.writeValueAsBytes(request);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));
+        } catch (JsonProcessingException | NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Не удалось посчитать хэш запроса", e);
+        }
+    }
+}

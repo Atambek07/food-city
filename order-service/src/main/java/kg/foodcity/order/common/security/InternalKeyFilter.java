@@ -19,7 +19,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  */
 public class InternalKeyFilter extends OncePerRequestFilter {
 
-    static final String HEADER = "X-Internal-Key";
+    public static final String HEADER = "X-Internal-Key";
     private static final RequestMatcher INTERNAL = PathPatternRequestMatcher.withDefaults().matcher("/internal/**");
 
     private final byte[] key;

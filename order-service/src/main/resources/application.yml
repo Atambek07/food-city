@@ -25,6 +25,8 @@ app:
   jwt-secret: ${JWT_SECRET}
   # Ключ межсервисных вызовов /internal/** (заголовок X-Internal-Key)
   internal-key: ${INTERNAL_KEY}
+  # Адрес core-service для /internal/quote (ТЗ §8)
+  core-url: ${CORE_URL}
 
 management:
   endpoints:
