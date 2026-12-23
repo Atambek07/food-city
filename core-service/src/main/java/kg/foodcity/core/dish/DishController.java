@@ -36,26 +36,26 @@ public class DishController {
         this.dishService = dishService;
     }
 
-    @Operation(summary = "Блюда своей точки, все (и в стоп-листе, и скрытые по расписанию); фильтр по категории")
+    @Operation(operationId = "listDishes", summary = "Блюда своей точки, все (и в стоп-листе, и скрытые по расписанию); фильтр по категории")
     @GetMapping
     public List<DishResponse> list(@RequestParam(required = false) Long categoryId) {
         return dishService.findAll(categoryId);
     }
 
-    @Operation(summary = "Блюдо по id (чужая точка → 403)")
+    @Operation(operationId = "getDish", summary = "Блюдо по id (чужая точка → 403)")
     @GetMapping("/{id}")
     public DishResponse get(@PathVariable Long id) {
         return dishService.findById(id);
     }
 
-    @Operation(summary = "Создать блюдо в своей точке (категория — той же точки)")
+    @Operation(operationId = "createDish", summary = "Создать блюдо в своей точке (категория — той же точки)")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public DishResponse create(@Valid @RequestBody DishRequest request) {
         return dishService.create(request);
     }
 
-    @Operation(summary = "Изменить блюдо (нужна текущая version; устарела → 409)")
+    @Operation(operationId = "updateDish", summary = "Изменить блюдо (нужна текущая version; устарела → 409)")
     @PutMapping("/{id}")
     public DishResponse update(@PathVariable Long id, @Valid @RequestBody DishRequest request) {
         return dishService.update(id, request);
@@ -74,7 +74,7 @@ public class DishController {
         return dishService.uploadImage(id, file);
     }
 
-    @Operation(summary = "Удалить блюдо")
+    @Operation(operationId = "deleteDish", summary = "Удалить блюдо")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

@@ -282,6 +282,18 @@ class CategoryApiTest {
         throw new AssertionError("DELETE категории так и не стал ждать блокировку");
     }
 
+    /** Имена операций — как в контракте фронта (frontend/src/api/core.d.ts): по ним фронт зовёт API. */
+    @Test
+    void operationIdsMatchFrontendContract() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/manage/categories'].get.operationId").value("listCategories"))
+                .andExpect(jsonPath("$.paths['/api/manage/categories'].post.operationId").value("createCategory"))
+                .andExpect(jsonPath("$.paths['/api/manage/categories/{id}'].get.operationId").value("getCategory"))
+                .andExpect(jsonPath("$.paths['/api/manage/categories/{id}'].put.operationId").value("updateCategory"))
+                .andExpect(jsonPath("$.paths['/api/manage/categories/{id}'].delete.operationId").value("deleteCategory"));
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, RequestPostProcessor auth, String json)
             throws Exception {
         request.contentType(MediaType.APPLICATION_JSON).content(json);

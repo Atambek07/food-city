@@ -32,32 +32,32 @@ public class CategoryController {
         this.categoryService = categoryService;
     }
 
-    @Operation(summary = "Категории своей точки (в порядке меню)")
+    @Operation(operationId = "listCategories", summary = "Категории своей точки (в порядке меню)")
     @GetMapping
     public List<CategoryResponse> list() {
         return categoryService.findAll();
     }
 
-    @Operation(summary = "Категория по id (чужая точка → 403)")
+    @Operation(operationId = "getCategory", summary = "Категория по id (чужая точка → 403)")
     @GetMapping("/{id}")
     public CategoryResponse get(@PathVariable Long id) {
         return categoryService.findById(id);
     }
 
-    @Operation(summary = "Создать категорию в своей точке (точка — из токена)")
+    @Operation(operationId = "createCategory", summary = "Создать категорию в своей точке (точка — из токена)")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CategoryResponse create(@Valid @RequestBody CategoryRequest request) {
         return categoryService.create(request);
     }
 
-    @Operation(summary = "Изменить категорию")
+    @Operation(operationId = "updateCategory", summary = "Изменить категорию")
     @PutMapping("/{id}")
     public CategoryResponse update(@PathVariable Long id, @Valid @RequestBody CategoryRequest request) {
         return categoryService.update(id, request);
     }
 
-    @Operation(summary = "Удалить категорию (есть блюда → 409)")
+    @Operation(operationId = "deleteCategory", summary = "Удалить категорию (есть блюда → 409)")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

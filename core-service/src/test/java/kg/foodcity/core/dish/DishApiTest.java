@@ -360,6 +360,19 @@ class DishApiTest {
         return json.trim().replaceFirst("}$", ", \"version\": " + version + "}");
     }
 
+    /** Имена операций — как в контракте фронта (frontend/src/api/core.d.ts): по ним фронт зовёт API. */
+    @Test
+    void operationIdsMatchFrontendContract() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/manage/dishes'].get.operationId").value("listDishes"))
+                .andExpect(jsonPath("$.paths['/api/manage/dishes'].post.operationId").value("createDish"))
+                .andExpect(jsonPath("$.paths['/api/manage/dishes/{id}'].get.operationId").value("getDish"))
+                .andExpect(jsonPath("$.paths['/api/manage/dishes/{id}'].put.operationId").value("updateDish"))
+                .andExpect(jsonPath("$.paths['/api/manage/dishes/{id}'].delete.operationId").value("deleteDish"))
+                .andExpect(jsonPath("$.paths['/api/manage/dishes/{id}/image'].post.operationId").value("uploadDishImage"));
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, RequestPostProcessor auth, String json)
             throws Exception {
         request.contentType(MediaType.APPLICATION_JSON).content(json);
