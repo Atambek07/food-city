@@ -138,11 +138,22 @@ class CoreClientTest {
     }
 
     @Test
-    void depositPaidConflictMeansRejected() {
-        server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withStatus(HttpStatus.CONFLICT)
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body("{\"detail\":\"Бронь отменена\"}"));
+    void depositPaidConflictWithKnownTypeMeansRejected() {
+        for (String type : new String[] {"/problems/reservation-cancelled", "https://core.test/problems/payment-mismatch"}) {
+            server.reset();
+            server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withStatus(HttpStatus.CONFLICT)
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .body("{\"type\":\"" + type + "\",\"detail\":\"Бронь отменена\"}"));
+            assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.REJECTED);
+        }
+    }
 
-        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.REJECTED);
+    @Test
+    void otherConflictMeansRetry() {
+        server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withStatus(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body("{\"type\":\"/problems/conflict\",\"detail\":\"Версия изменилась\"}"));
+        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.RETRY);
     }
 
     @Test

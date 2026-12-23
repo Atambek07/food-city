@@ -26,7 +26,10 @@ import kg.foodcity.order.payment.PaymentRepository;
 import kg.foodcity.order.payment.PaymentService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,6 +49,8 @@ public class OrderService {
     static final String GUEST = "GUEST";
 
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     static final BigDecimal MAX_MONEY = new BigDecimal("99999999.99");
 
@@ -112,15 +117,15 @@ public class OrderService {
     }
 
     /**
-     * Предзаказ к брони от core (AT-10b): тот же расчёт и снимок, что у заказа гостя. {@code Idempotency-Key} —
-     * любой до 36 символов (core шлёт {@code reservation-<id>}); без заголовка ключ тот же {@code reservation-<id>}:
-     * на бронь один предзаказ, повтор core после таймаута не создаёт второй. Лимиты неоплаченных «на месте» не
-     * действуют: у брони свой лимит в core (2 активные на телефон).
+     * Предзаказ к брони от core (AT-10b): тот же расчёт и снимок, что у заказа гостя. {@code Idempotency-Key} — только
+     * {@code reservation-<reservationId>} этой брони (иначе 400), без заголовка — он же: на бронь один живой предзаказ
+     * (ещё и частичный UNIQUE {@code orders(reservation_id)}, V7). Повтор с тем же телом → тот же заказ, с другим → 409.
+     * Лимиты неоплаченных «на месте» не действуют: у брони свой лимит в core (2 активные на телефон).
      */
     public CreateResult createPreorder(PreorderRequest preorder, String idempotencyKey) {
-        String key = idempotencyKey != null ? idempotencyKey : "reservation-" + preorder.reservationId();
-        if (key.isBlank() || key.length() > 36) {
-            throw new BadRequestException("Idempotency-Key — от 1 до 36 символов");
+        String key = "reservation-" + preorder.reservationId();
+        if (idempotencyKey != null && !idempotencyKey.equals(key)) {
+            throw new BadRequestException("Idempotency-Key должен быть " + key);
         }
         String hash = hash(preorder);
         CreateResult replay = tx.execute(status -> orderRepository.findByIdempotencyKey(key)
@@ -131,27 +136,61 @@ public class OrderService {
         }
         CreateOrderRequest request = preorder.toCart();
         QuoteResult quote = validQuote(request);
-        return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder));
+        try {
+            return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder));
+        } catch (DataIntegrityViolationException e) {
+            // UNIQUE живого предзаказа брони: он уже есть — тот же (по телу) или 409
+            return tx.execute(status -> orderRepository.findFirstByReservationIdOrderByIdDesc(preorder.reservationId())
+                    .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
+                    .map(existing -> replay(existing, hash))
+                    .orElseThrow(() -> e));
+        }
     }
 
     /**
      * core отменил бронь (AT-10b): неначатые подзаказы её предзаказа ({@code AWAITING_PAYMENT}, {@code SCHEDULED},
      * {@code NEW}) отменяются через state machine с причиной; деньги за оплаченные возвращает модуль оплаты по
-     * {@link VenueOrdersCancelled}, как при отмене кассой. Повтор — без изменений. Не предзаказ брони — 409.
+     * {@link VenueOrdersCancelled}, как при отмене кассой. Повтор — без изменений. Не предзаказ этой брони — 409.
+     *
+     * @return id подзаказов, которые остались неотменёнными (уже готовятся или выданы); пусто — отменено всё
      */
-    public void cancelPreorder(Long orderId, String reason) {
-        tx.executeWithoutResult(status -> {
+    public List<Long> cancelPreorder(Long orderId, Long reservationId, String reason) {
+        return tx.execute(status -> {
             Order order = orderRepository.findByIdForUpdate(orderId)
                     .orElseThrow(() -> new NotFoundException("Заказ не найден"));
-            if (order.getType() != OrderType.PREORDER || order.getReservationId() == null) {
-                throw new ConflictException("Это не предзаказ брони");
+            if (order.getType() != OrderType.PREORDER || !Objects.equals(order.getReservationId(), reservationId)) {
+                throw new ConflictException("Это не предзаказ брони " + reservationId);
             }
-            order.getVenueOrders().stream()
-                    .filter(v -> VenueOrderStatus.GUEST_CANCELLABLE.contains(v.getStatus()))
-                    .map(VenueOrder::getId)
-                    .toList()
-                    .forEach(id -> statusService.cancel(id, reason, OrderStatusService.SYSTEM));
+            return cancelLocked(order, reason);
         });
+    }
+
+    /**
+     * То же по id брони — когда ответ на preorder потерялся и id заказа в брони нет. Нет предзаказа — 404
+     * (core считает отмену выполненной).
+     */
+    public List<Long> cancelPreorderByReservation(Long reservationId, String reason) {
+        Long orderId = tx.execute(status -> orderRepository.findFirstByReservationIdOrderByIdDesc(reservationId)
+                .map(Order::getId)
+                .orElseThrow(() -> new NotFoundException("Предзаказа брони нет")));
+        return cancelPreorder(orderId, reservationId, reason);
+    }
+
+    private List<Long> cancelLocked(Order order, String reason) {
+        order.getVenueOrders().stream()
+                .filter(v -> VenueOrderStatus.GUEST_CANCELLABLE.contains(v.getStatus()))
+                .map(VenueOrder::getId)
+                .toList()
+                .forEach(id -> statusService.cancel(id, reason, OrderStatusService.SYSTEM));
+        List<Long> notCancelled = order.getVenueOrders().stream()
+                .filter(v -> v.getStatus() != VenueOrderStatus.CANCELLED)
+                .map(VenueOrder::getId)
+                .toList();
+        if (!notCancelled.isEmpty()) {
+            log.warn("Предзаказ {} брони {} отменён частично: подзаказы {} уже готовятся или выданы", order.getId(),
+                    order.getReservationId(), notCancelled);
+        }
+        return notCancelled;
     }
 
     /** Расчёт без ошибок в корзине и в пределах numeric(10,2). */
@@ -179,6 +218,7 @@ public class OrderService {
         String tableNumber = request.type() == OrderType.DINE_IN ? quote.table().number() : null;
         Long hallId = tableNumber != null ? quote.table().hallId() : null;
         if (preorder != null) {
+            // стол брони — только для показа (касса, кухня); зала нет (hallId null): официант и лимит стола не при чём
             tableNumber = preorder.tableNumber();
         } else if (request.paymentMethod() == PaymentMethod.CASH) {
             checkUnpaidLimits(request.phone(), hallId, tableNumber, staff);

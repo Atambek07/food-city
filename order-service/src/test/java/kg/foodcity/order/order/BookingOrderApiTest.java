@@ -19,7 +19,14 @@ import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 import kg.foodcity.order.order.client.CoreClient.DepositPaidResult;
 import kg.foodcity.order.payment.DepositNotifier;
@@ -52,49 +59,88 @@ class BookingOrderApiTest extends OrderApiTestBase {
     // ───────────── deposit-paid ─────────────
 
     @Test
-    void paidDepositIsReportedToCoreOnce() throws Exception {
+    void paidDepositIsReportedToCoreBySchedulerOnce() throws Exception {
         int id = createDeposit();
         when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.ACCEPTED);
 
         confirmInBank(id);
+        // поток callback банка core не ждёт: отправляет планировщик
+        verify(coreClient, never()).depositPaid(anyLong(), anyLong());
 
-        verify(coreClient).depositPaid(42L, (long) id);
+        depositNotifier.sendDue();
         assertThat(notified(id)).isTrue();
-        depositNotifier.retryUnnotified();
+        depositNotifier.sendDue();
         verify(coreClient, times(1)).depositPaid(anyLong(), anyLong());
     }
 
     @Test
-    void coreUnavailableIsRetriedBySchedulerUntilAccepted() throws Exception {
+    void coreUnavailableIsRetriedWithBackoffUntilAccepted() throws Exception {
         int id = createDeposit();
         when(coreClient.depositPaid(42L, (long) id))
-                .thenReturn(DepositPaidResult.RETRY, DepositPaidResult.RETRY, DepositPaidResult.ACCEPTED);
-
+                .thenReturn(DepositPaidResult.RETRY, DepositPaidResult.ACCEPTED);
         confirmInBank(id);
-        assertThat(notified(id)).isFalse();
-        assertThat(paymentStatus(id)).isEqualTo("PAID");
 
-        depositNotifier.retryUnnotified();
+        depositNotifier.sendDue();
         assertThat(notified(id)).isFalse();
-        depositNotifier.retryUnnotified();
+        assertThat(jdbc.queryForObject("SELECT deposit_notify_attempts FROM payment", Integer.class)).isEqualTo(1);
+        // срок повтора (через 1 мин) не подошёл — core не зовём
+        depositNotifier.sendDue();
+        verify(coreClient, times(1)).depositPaid(anyLong(), anyLong());
+
+        jdbc.update("UPDATE payment SET deposit_next_retry_at = now() - interval '1 second'");
+        depositNotifier.sendDue();
         assertThat(notified(id)).isTrue();
         assertThat(paymentStatus(id)).isEqualTo("PAID");
+    }
+
+    @Test
+    void retriesStopAfter60AttemptsForHuman() throws Exception {
+        int id = createDeposit();
+        when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.RETRY);
+        confirmInBank(id);
+        jdbc.update("UPDATE payment SET deposit_notify_attempts = 59");
+
+        depositNotifier.sendDue();
+
+        assertThat(jdbc.queryForObject("SELECT deposit_notify_failed_at IS NOT NULL FROM payment", Boolean.class))
+                .isTrue();
+        jdbc.update("UPDATE payment SET deposit_next_retry_at = NULL");
+        depositNotifier.sendDue();
+        verify(coreClient, times(1)).depositPaid(anyLong(), anyLong());
     }
 
     @Test
     void coreConflictRefundsDeposit() throws Exception {
         int id = createDeposit();
         when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.REJECTED);
-
         confirmInBank(id);
+
+        depositNotifier.sendDue();
 
         assertThat(paymentStatus(id)).isEqualTo("REFUNDED");
         assertThat(notified(id)).isTrue();
         assertThat(jdbc.queryForObject("SELECT refunded_amount FROM bank_payment", BigDecimal.class))
                 .isEqualByComparingTo("6000.00");
-        // повторный запуск не возвращает второй раз и core больше не зовёт
-        depositNotifier.retryUnnotified();
+        depositNotifier.sendDue();
         verify(coreClient, times(1)).depositPaid(anyLong(), anyLong());
+    }
+
+    @Test
+    void parallelConflictsRefundOnce() throws Exception {
+        int id = createDeposit();
+        when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.REJECTED);
+        confirmInBank(id);
+
+        parallel(() -> {
+            depositNotifier.sendDue();
+            return null;
+        });
+
+        verify(coreClient, times(2)).depositPaid(anyLong(), anyLong());
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM payment", BigDecimal.class))
+                .isEqualByComparingTo("6000.00");
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM bank_payment", BigDecimal.class))
+                .isEqualByComparingTo("6000.00");
     }
 
     // ───────────── аннулирование депозита ─────────────
@@ -121,9 +167,9 @@ class BookingOrderApiTest extends OrderApiTestBase {
     @Test
     void paidDepositCannotBeCancelled() throws Exception {
         int id = createDeposit();
-        when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.ACCEPTED);
         confirmInBank(id);
 
+        // оплаченный не аннулируется: деньги вернутся через deposit-paid → 409 отмены брони → возврат
         internal(post("/internal/payments/{id}/cancel", id)).andExpect(status().isConflict());
         assertThat(paymentStatus(id)).isEqualTo("PAID");
     }
@@ -153,6 +199,20 @@ class BookingOrderApiTest extends OrderApiTestBase {
         createPreorder(body, null).andExpect(status().isOk()).andExpect(jsonPath("$.orderId").value(orderId));
         createPreorder(preorder(7, "ONLINE"), "reservation-7").andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isEqualTo(1);
+
+        // ключ потерян (другой ключ в БД) — живой предзаказ брони всё равно один: UNIQUE → тот же заказ или 409
+        jdbc.update("UPDATE orders SET idempotency_key = 'legacy'");
+        createPreorder(body, null).andExpect(status().isOk()).andExpect(jsonPath("$.orderId").value(orderId));
+        createPreorder(preorder(7, "ONLINE"), null).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void parallelPreordersWithOneKeyCreateOneOrder() throws Exception {
+        String body = preorder(7, "CASH");
+        List<Integer> codes = parallel(() -> createPreorder(body, "reservation-7").andReturn().getResponse().getStatus());
+        assertThat(codes).containsExactlyInAnyOrder(201, 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isEqualTo(1);
     }
 
     @Test
@@ -166,6 +226,8 @@ class BookingOrderApiTest extends OrderApiTestBase {
     void invalidPreorderIs400() throws Exception {
         createPreorder("{\"reservationId\":7}", null).andExpect(status().isBadRequest());
         createPreorder(preorder(7, "CASH"), "x".repeat(37)).andExpect(status().isBadRequest());
+        createPreorder(preorder(7, "CASH"), UUID.randomUUID().toString()).andExpect(status().isBadRequest());
+        createPreorder(preorder(7, "CASH"), "reservation-8").andExpect(status().isBadRequest());
     }
 
     // ───────────── отмена предзаказа ─────────────
@@ -174,34 +236,54 @@ class BookingOrderApiTest extends OrderApiTestBase {
     void cancelPreorderCancelsNotStartedVenueOrders() throws Exception {
         long orderId = preorderId(preorder(7, "CASH"));
         long first = jdbc.queryForObject("SELECT min(id) FROM venue_order", Long.class);
-        // одна точка уже готовит — её подзаказ не трогаем
+        // одна точка уже готовит — её подзаказ не трогаем и называем в ответе
         jdbc.update("UPDATE venue_order SET status = 'COOKING' WHERE id = ?", first);
 
-        cancel(orderId, "{\"reason\":\"Отменена гостем\"}").andExpect(status().isNoContent());
+        cancel(orderId, 7, "Отменена гостем").andExpect(status().isOk())
+                .andExpect(jsonPath("$.notCancelled.length()").value(1))
+                .andExpect(jsonPath("$.notCancelled[0]").value(first));
 
         assertThat(jdbc.queryForList("SELECT status FROM venue_order ORDER BY id", String.class))
                 .containsExactly("COOKING", "CANCELLED");
         assertThat(jdbc.queryForObject("SELECT cancel_reason FROM venue_order WHERE id <> ?", String.class, first))
                 .isEqualTo("Отменена гостем");
         int history = jdbc.queryForObject("SELECT count(*) FROM status_history", Integer.class);
-        cancel(orderId, "{\"reason\":\"Отменена гостем\"}").andExpect(status().isNoContent());
+        cancel(orderId, 7, "Отменена гостем").andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM status_history", Integer.class)).isEqualTo(history);
+    }
+
+    @Test
+    void cancelByReservationWhenOrderIdIsUnknown() throws Exception {
+        preorderId(preorder(7, "CASH"));
+
+        cancelByReservation(7, "Ответ на preorder потерян").andExpect(status().isOk())
+                .andExpect(jsonPath("$.notCancelled").isEmpty());
+        assertThat(jdbc.queryForList("SELECT status FROM venue_order", String.class)).containsOnly("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT status FROM orders", String.class)).isEqualTo("CANCELLED");
+        cancelByReservation(7, "повтор").andExpect(status().isOk()).andExpect(jsonPath("$.notCancelled").isEmpty());
+        cancelByReservation(8, "нет предзаказа").andExpect(status().isNotFound());
+        mvc.perform(post("/internal/orders/cancel-by-reservation").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reservationId\":7,\"reason\":\"x\"}")).andExpect(status().isForbidden());
     }
 
     @Test
     void cancelPreorderErrors() throws Exception {
         long orderId = preorderId(preorder(7, "CASH"));
         mvc.perform(post("/internal/orders/{id}/cancel", orderId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reason\":\"x\"}")).andExpect(status().isForbidden());
-        cancel(orderId, "{\"reason\":\" \"}").andExpect(status().isBadRequest());
-        cancel(999_999, "{\"reason\":\"x\"}").andExpect(status().isNotFound());
+                .content("{\"reservationId\":7,\"reason\":\"x\"}")).andExpect(status().isForbidden());
+        cancel(orderId, 7, " ").andExpect(status().isBadRequest());
+        internal(post("/internal/orders/{id}/cancel", orderId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"x\"}")).andExpect(status().isBadRequest());
+        cancel(999_999, 7, "x").andExpect(status().isNotFound());
+        // бронь не та — 409, ничего не отменено
+        cancel(orderId, 8, "x").andExpect(status().isConflict());
+        assertThat(jdbc.queryForList("SELECT status FROM venue_order", String.class)).containsOnly("SCHEDULED");
 
         String guestOrder = mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .content(CreateOrderApiTest.dineIn("CASH", "+996555700001")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        cancel(((Integer) JsonPath.read(guestOrder, "$.id")).longValue(), "{\"reason\":\"x\"}")
-                .andExpect(status().isConflict());
+        cancel(((Integer) JsonPath.read(guestOrder, "$.id")).longValue(), 7, "x").andExpect(status().isConflict());
     }
 
     @Test
@@ -213,7 +295,7 @@ class BookingOrderApiTest extends OrderApiTestBase {
         confirmInBank(paymentId);
         assertThat(paymentStatus(paymentId)).isEqualTo("PAID");
 
-        cancel(orderId, "{\"reason\":\"Бронь отменена\"}").andExpect(status().isNoContent());
+        cancel(orderId, 9, "Бронь отменена").andExpect(status().isOk());
 
         assertThat(paymentStatus(paymentId)).isEqualTo("REFUNDED");
         assertThat(jdbc.queryForObject("SELECT payment_status FROM orders", String.class)).isEqualTo("REFUNDED");
@@ -241,9 +323,41 @@ class BookingOrderApiTest extends OrderApiTestBase {
         return ((Integer) JsonPath.read(created, "$.orderId")).longValue();
     }
 
-    private ResultActions cancel(long orderId, String body) throws Exception {
+    private ResultActions cancel(long orderId, long reservationId, String reason) throws Exception {
         return internal(post("/internal/orders/{id}/cancel", orderId).contentType(MediaType.APPLICATION_JSON)
-                .content(body));
+                .content(cancelBody(reservationId, reason)));
+    }
+
+    private ResultActions cancelByReservation(long reservationId, String reason) throws Exception {
+        return internal(post("/internal/orders/cancel-by-reservation").contentType(MediaType.APPLICATION_JSON)
+                .content(cancelBody(reservationId, reason)));
+    }
+
+    private static String cancelBody(long reservationId, String reason) {
+        return "{\"reservationId\":" + reservationId + ",\"reason\":\"" + reason + "\"}";
+    }
+
+    /** Два одновременных вызова (старт по защёлке); результаты обоих. */
+    private <T> List<T> parallel(Callable<T> call) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<T>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return call.call();
+                }));
+            }
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> f : futures) {
+                results.add(f.get(30, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private int createDeposit() throws Exception {

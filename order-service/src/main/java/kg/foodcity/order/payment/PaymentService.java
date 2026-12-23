@@ -431,7 +431,7 @@ public class PaymentService implements PaymentTopicAccess {
         return PaymentResponse.from(payment);
     }
 
-    /** core принял оплату депозита (204): больше не сообщать. Своя транзакция — вызов идёт после коммита callback. */
+    /** core принял оплату депозита (204): больше не сообщать. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markDepositNotified(Long paymentId) {
         lockDeposit(paymentId).setDepositNotifiedAt(now());
@@ -449,6 +449,32 @@ public class PaymentService implements PaymentTopicAccess {
             log.warn("Депозит {} брони {} отклонён core: деньги возвращены", paymentId, payment.getReservationId());
         }
         payment.setDepositNotifiedAt(now());
+    }
+
+    /** Попыток deposit-paid до остановки (дальше — человек). */
+    static final int DEPOSIT_NOTIFY_MAX_ATTEMPTS = 60;
+
+    /** Пауза перед следующей попыткой после {@code attempts} неудачных: 1, 2, 5, 10, 30 мин, далее 60. */
+    static Duration depositNotifyBackoff(int attempts) {
+        int[] minutes = {1, 2, 5, 10, 30};
+        return Duration.ofMinutes(attempts <= minutes.length ? minutes[attempts - 1] : 60);
+    }
+
+    /** core не ответил или ответил не так: следующая попытка по бэкоффу, после 60 — стоп и громкий лог. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordDepositNotifyFailure(Long paymentId) {
+        Payment payment = lockDeposit(paymentId);
+        if (payment.getDepositNotifiedAt() != null) {
+            return;
+        }
+        int attempts = payment.getDepositNotifyAttempts() + 1;
+        if (attempts >= DEPOSIT_NOTIFY_MAX_ATTEMPTS) {
+            payment.recordDepositNotifyFailure(null, now());
+            log.error("Депозит {} брони {}: core не принял deposit-paid за {} попыток — нужен человек", paymentId,
+                    payment.getReservationId(), attempts);
+        } else {
+            payment.recordDepositNotifyFailure(now().plus(depositNotifyBackoff(attempts)), null);
+        }
     }
 
     private Payment lockDeposit(Long paymentId) {

@@ -15,6 +15,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdempotencyKey(String idempotencyKey);
 
+    /** Последний предзаказ брони (AT-10b): живой, а если все отменены — последний отменённый. */
+    Optional<Order> findFirstByReservationIdOrderByIdDesc(Long reservationId);
+
     @Query("select o.id from Order o where o.publicToken = :token")
     Optional<Long> findIdByPublicToken(String token);
 
