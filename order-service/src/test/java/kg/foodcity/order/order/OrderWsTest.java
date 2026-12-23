@@ -238,6 +238,11 @@ class OrderWsTest {
     /** Подписка и ожидание, пока брокер её зарегистрирует: иначе событие могло бы уйти раньше подписки. */
     private BlockingQueue<JsonNode> subscribe(StompSession session, String destination) throws Exception {
         BlockingQueue<JsonNode> queue = new LinkedBlockingQueue<>();
+        SimpMessageHeaderAccessor probe = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        probe.setDestination(destination);
+        var message = MessageBuilder.createMessage(new byte[0], probe.getMessageHeaders());
+        // счёт до SUBSCRIBE: иначе брокер мог успеть зарегистрировать подписку раньше и ожидание висело бы 5 с
+        int before = broker.getSubscriptionRegistry().findSubscriptions(message).size();
         session.subscribe(destination, new StompFrameHandler() {
             @Override
             public Type getPayloadType(StompHeaders headers) {
@@ -249,11 +254,7 @@ class OrderWsTest {
                 queue.add((JsonNode) payload);
             }
         });
-        SimpMessageHeaderAccessor probe = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-        probe.setDestination(destination);
-        var message = MessageBuilder.createMessage(new byte[0], probe.getMessageHeaders());
         long deadline = System.currentTimeMillis() + 5000;
-        int before = broker.getSubscriptionRegistry().findSubscriptions(message).size();
         while (broker.getSubscriptionRegistry().findSubscriptions(message).size() == before) {
             assertThat(System.currentTimeMillis()).as("подписка не зарегистрирована").isLessThan(deadline);
             Thread.sleep(20);
