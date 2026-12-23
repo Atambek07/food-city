@@ -108,7 +108,16 @@ class DishImageApiTest {
         mvc.perform(get(imageUrl))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/png"))
+                // имя не меняется никогда — браузер хранит фото год и не спрашивает сервер снова
+                .andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"))
                 .andExpect(content().bytes(TestImages.png()));
+    }
+
+    @Test
+    void unknownPhotoIs404WithoutLogin() throws Exception {
+        mvc.perform(get("/files/dishes/00000000-0000-0000-0000-000000000000.png"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/files/no-such-folder/x.png")).andExpect(status().isNotFound());
     }
 
     @Test

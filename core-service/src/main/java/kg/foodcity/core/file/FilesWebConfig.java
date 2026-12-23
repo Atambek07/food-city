@@ -1,6 +1,8 @@
 package kg.foodcity.core.file;
 
+import java.time.Duration;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -24,6 +26,8 @@ public class FilesWebConfig implements WebMvcConfigurer {
         if (!location.endsWith("/")) {
             location += "/";
         }
-        registry.addResourceHandler(FileStorage.URL_PREFIX + "**").addResourceLocations(location);
+        // имя файла — UUID и никогда не меняется (новое фото = новое имя), поэтому браузер может хранить его год
+        registry.addResourceHandler(FileStorage.URL_PREFIX + "**").addResourceLocations(location)
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
     }
 }
