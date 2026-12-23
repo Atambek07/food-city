@@ -43,7 +43,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query(value = """
             SELECT id FROM payment
             WHERE reservation_id IS NOT NULL AND status = 'PAID'
-              AND deposit_notified_at IS NULL AND deposit_notify_failed_at IS NULL
+              AND deposit_notified_at IS NULL
               AND (deposit_next_retry_at IS NULL OR deposit_next_retry_at <= :now)
             ORDER BY id
             LIMIT 20""", nativeQuery = true)

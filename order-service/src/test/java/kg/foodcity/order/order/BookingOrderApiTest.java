@@ -32,6 +32,9 @@ import kg.foodcity.order.order.client.CoreClient.DepositPaidResult;
 import kg.foodcity.order.payment.DepositNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,6 +43,7 @@ import org.springframework.test.web.servlet.ResultActions;
  * Бронь на стороне order (AT-10b): deposit-paid в core после оплаты депозита (повтор, 409 → возврат), аннулирование
  * депозита, предзаказ брони с Idempotency-Key, отмена предзаказа вместе с бронью.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class BookingOrderApiTest extends OrderApiTestBase {
 
     private static final String INTERNAL_KEY = "test-only-internal-key-at-least-32-chars";
@@ -94,19 +98,32 @@ class BookingOrderApiTest extends OrderApiTestBase {
     }
 
     @Test
-    void retriesStopAfter60AttemptsForHuman() throws Exception {
+    void after60AttemptsRetriesContinueAndErrorIsLoggedOnce(CapturedOutput output) throws Exception {
         int id = createDeposit();
-        when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.RETRY);
+        when(coreClient.depositPaid(42L, (long) id)).thenReturn(DepositPaidResult.RETRY, DepositPaidResult.RETRY,
+                DepositPaidResult.ACCEPTED);
         confirmInBank(id);
         jdbc.update("UPDATE payment SET deposit_notify_attempts = 59");
 
         depositNotifier.sendDue();
+        OffsetDateTime failedAt = jdbc.queryForObject("SELECT deposit_notify_failed_at FROM payment",
+                OffsetDateTime.class);
+        assertThat(failedAt).isNotNull();
+        // повторы продолжаются раз в час
+        assertThat(jdbc.queryForObject("SELECT deposit_next_retry_at > now() + interval '59 minutes' FROM payment",
+                Boolean.class)).isTrue();
 
-        assertThat(jdbc.queryForObject("SELECT deposit_notify_failed_at IS NOT NULL FROM payment", Boolean.class))
-                .isTrue();
-        jdbc.update("UPDATE payment SET deposit_next_retry_at = NULL");
+        jdbc.update("UPDATE payment SET deposit_next_retry_at = now() - interval '1 second'");
         depositNotifier.sendDue();
-        verify(coreClient, times(1)).depositPaid(anyLong(), anyLong());
+        assertThat(jdbc.queryForObject("SELECT deposit_notify_attempts FROM payment", Integer.class)).isEqualTo(61);
+        assertThat(jdbc.queryForObject("SELECT deposit_notify_failed_at FROM payment", OffsetDateTime.class))
+                .isEqualTo(failedAt);
+
+        jdbc.update("UPDATE payment SET deposit_next_retry_at = now() - interval '1 second'");
+        depositNotifier.sendDue();
+        assertThat(notified(id)).isTrue();
+        verify(coreClient, times(3)).depositPaid(anyLong(), anyLong());
+        assertThat(output.getAll().split("нужен человек", -1)).hasSize(2);
     }
 
     @Test

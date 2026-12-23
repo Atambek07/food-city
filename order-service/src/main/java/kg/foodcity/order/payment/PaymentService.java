@@ -451,7 +451,7 @@ public class PaymentService implements PaymentTopicAccess {
         payment.setDepositNotifiedAt(now());
     }
 
-    /** Попыток deposit-paid до остановки (дальше — человек). */
+    /** После стольких неудачных попыток deposit-paid — один громкий лог «нужен человек»; повторы не прекращаются. */
     static final int DEPOSIT_NOTIFY_MAX_ATTEMPTS = 60;
 
     /** Пауза перед следующей попыткой после {@code attempts} неудачных: 1, 2, 5, 10, 30 мин, далее 60. */
@@ -460,7 +460,10 @@ public class PaymentService implements PaymentTopicAccess {
         return Duration.ofMinutes(attempts <= minutes.length ? minutes[attempts - 1] : 60);
     }
 
-    /** core не ответил или ответил не так: следующая попытка по бэкоффу, после 60 — стоп и громкий лог. */
+    /**
+     * core не ответил или ответил не так: следующая попытка по бэкоффу, бесконечно (деньги важнее, решение
+     * оркестратора). На 60-й попытке — {@code deposit_notify_failed_at} и единственный {@code log.error}.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordDepositNotifyFailure(Long paymentId) {
         Payment payment = lockDeposit(paymentId);
@@ -468,12 +471,11 @@ public class PaymentService implements PaymentTopicAccess {
             return;
         }
         int attempts = payment.getDepositNotifyAttempts() + 1;
-        if (attempts >= DEPOSIT_NOTIFY_MAX_ATTEMPTS) {
-            payment.recordDepositNotifyFailure(null, now());
-            log.error("Депозит {} брони {}: core не принял deposit-paid за {} попыток — нужен человек", paymentId,
-                    payment.getReservationId(), attempts);
-        } else {
-            payment.recordDepositNotifyFailure(now().plus(depositNotifyBackoff(attempts)), null);
+        payment.recordDepositNotifyFailure(now().plus(depositNotifyBackoff(attempts)));
+        if (attempts >= DEPOSIT_NOTIFY_MAX_ATTEMPTS && payment.getDepositNotifyFailedAt() == null) {
+            payment.markDepositNotifyFailed(now());
+            log.error("Депозит {} брони {}: core не принял deposit-paid за {} попыток — нужен человек (повторы раз в час "
+                    + "продолжаются)", paymentId, payment.getReservationId(), attempts);
         }
     }
 

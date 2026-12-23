@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * Депозит брони оплачен → core {@code POST /internal/reservations/{id}/deposit-paid} (AT-10b, architecture.md §4
  * вызов 6). Отправляет только планировщик (раз в ⚠ {@code app.payment.deposit-notify-delay}, по умолчанию 10 с):
  * callback банка лишь ставит {@code PAID}, поток банка core не ждёт. Пачка до 20; неудача — бэкофф
- * ({@link PaymentService#recordDepositNotifyFailure}), 409 отмены брони — возврат депозита.
+ * ({@link PaymentService#recordDepositNotifyFailure}, бесконечно, далее раз в час), 409 отмены брони — возврат депозита.
  */
 @Component
 public class DepositNotifier {

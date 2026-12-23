@@ -167,10 +167,18 @@ public class Payment {
         return depositNotifyAttempts;
     }
 
-    /** Неудачная попытка deposit-paid: следующая — в {@code nextRetryAt}, или стоп ({@code failedAt} не null). */
-    void recordDepositNotifyFailure(OffsetDateTime nextRetryAt, OffsetDateTime failedAt) {
+    public OffsetDateTime getDepositNotifyFailedAt() {
+        return depositNotifyFailedAt;
+    }
+
+    /** Неудачная попытка deposit-paid: следующая — в {@code nextRetryAt}. */
+    void recordDepositNotifyFailure(OffsetDateTime nextRetryAt) {
         depositNotifyAttempts++;
         depositNextRetryAt = nextRetryAt;
+    }
+
+    /** Попытки исчерпаны — нужен человек (ставится один раз, повторы продолжаются). */
+    void markDepositNotifyFailed(OffsetDateTime failedAt) {
         depositNotifyFailedAt = failedAt;
     }
 }
