@@ -75,7 +75,7 @@ class CashierReservationApiTest extends BookingTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancelReason").value("Банкет на весь этаж"));
-        verify(orderClient, timeout(2000)).cancelPreorder(eq(5012L), eq("Банкет на весь этаж"));
+        verify(orderClient, timeout(2000)).cancelPreorder(eq(5012L), eq(r.getId()), eq("Банкет на весь этаж"));
         verify(orderClient, timeout(2000)).notify(argThat(n -> n.event().equals("STATUS_CHANGED")
                 && n.reservationStatus().equals("CANCELLED")));
     }

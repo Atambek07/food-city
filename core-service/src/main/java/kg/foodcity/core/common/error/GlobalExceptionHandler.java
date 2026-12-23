@@ -104,12 +104,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleUnexpected(ex, request);
     }
 
-    /** Строку держит другая транзакция дольше {@code lock_timeout} (бронь): 409 «повторите», а не 500. */
+    /**
+     * Строку держит другая транзакция дольше {@code lock_timeout} (бронь): 409 «повторите», а не 500. Свой type
+     * {@code conflict-retry}: order повторяет такой deposit-paid, а не возвращает деньги (контракт AT-10b).
+     */
     @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
     ProblemDetail handleLockTimeout(org.springframework.dao.PessimisticLockingFailureException ex,
             HttpServletRequest request) {
         log.info("Блокировка не получена: {}", ex.getMessage());
-        return problem(HttpStatus.CONFLICT, "conflict",
+        return problem(HttpStatus.CONFLICT, "conflict-retry",
                 "Эту бронь сейчас меняют, повторите через несколько секунд", request.getRequestURI());
     }
 

@@ -94,7 +94,7 @@ class BookingSchedulerTest extends BookingTestBase {
         assertThat(reload(a).getDepositAction()).isEqualTo(Reservation.DepositAction.REFUND);
         assertThat(reload(a).getDepositActionAttempts()).isEqualTo(1);
         assertThat(status(b)).isEqualTo(ReservationStatus.CANCELLED);
-        verify(orderClient, never()).cancelPreorder(any(), any());
+        verify(orderClient, never()).cancelPreorder(any(), any(), any());
     }
 
     /** H3: снимаем PENDING, только если она стала PENDING раньше «начало − 1 ч»; граница — не снимаем. */

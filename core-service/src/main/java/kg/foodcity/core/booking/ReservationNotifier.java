@@ -24,7 +24,7 @@ public class ReservationNotifier {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(ReservationChanged e) {
         if (e.preorderToCancel() != null) {
-            orderClient.cancelPreorder(e.preorderToCancel(), e.cancelReason());
+            orderClient.cancelPreorder(e.preorderToCancel(), e.reservationId(), e.cancelReason());
         }
         orderClient.notify(new OrderClient.NotifyRequest(e.token(), e.customerId(), e.event(), e.status().name(),
                 e.lang()));

@@ -262,7 +262,8 @@ class ReservationApiTest extends BookingTestBase {
 
         mvc.perform(post(url, id).contentType(MediaType.APPLICATION_JSON).content("{\"paymentId\": 9001}"))
                 .andExpect(status().isForbidden());
-        depositPaid(id, 1L).andExpect(status().isConflict());
+        depositPaid(id, 1L).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/payment-mismatch"));
         depositPaid(id, 9001L).andExpect(status().isNoContent());
         depositPaid(id, 9001L).andExpect(status().isNoContent());
         Reservation r = reservationRepository.findById(id).orElseThrow();
@@ -278,7 +279,8 @@ class ReservationApiTest extends BookingTestBase {
         r.setDepositAmount(new BigDecimal("4000.00"));
         r.setDepositPaymentId(77L);
         reservationRepository.save(r);
-        depositPaid(r.getId(), 77L).andExpect(status().isConflict());
+        depositPaid(r.getId(), 77L).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/reservation-cancelled"));
     }
 
     /** Критерий AT-10: возврат депозита по сроку ⚠ — раньше чем за 24 ч возвращается, позже — нет. */

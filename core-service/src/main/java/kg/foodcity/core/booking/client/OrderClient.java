@@ -68,7 +68,12 @@ public class OrderClient {
             String lang) {
     }
 
-    public record CancelRequest(String reason) {
+    public record CancelRequest(String reason, Long reservationId) {
+    }
+
+    /** Ответ отмены предзаказа: подзаказы, которые кухня уже готовит и отменить нельзя. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CancelResult(List<Object> notCancelled) {
     }
 
     /** Платёж депозита в учебном банке → id платежа (страница {@code /pay/{id}}). */
@@ -142,17 +147,22 @@ public class OrderClient {
     }
 
     /**
-     * Отмена предзаказа вместе с бронью (ТЗ §6.6): {@code POST /internal/orders/{id}/cancel {reason}} (делает AT-10b).
-     * Сбой только в лог.
+     * Отмена предзаказа вместе с бронью (ТЗ §6.6): {@code POST /internal/orders/{id}/cancel {reason, reservationId}}
+     * (AT-10b) → {@code {"notCancelled": [...]}}. Непустой список — кухня уже готовит, предзаказ отменён частично:
+     * warn в лог (⚠ кто платит за приготовленное — решает владелец). Сбой только в лог.
      */
-    public void cancelPreorder(Long orderId, String reason) {
+    public void cancelPreorder(Long orderId, Long reservationId, String reason) {
         try {
-            restClient.post()
+            CancelResult result = restClient.post()
                     .uri("/internal/orders/{id}/cancel", orderId)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new CancelRequest(reason))
+                    .body(new CancelRequest(reason, reservationId))
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(CancelResult.class);
+            if (result != null && result.notCancelled() != null && !result.notCancelled().isEmpty()) {
+                log.warn("Бронь {}: предзаказ {} отменён частично, кухня уже готовит: {}", reservationId, orderId,
+                        result.notCancelled());
+            }
         } catch (RuntimeException e) {
             log.warn("order не отменил предзаказ {} отменённой брони: {}", orderId, e.getMessage());
         }

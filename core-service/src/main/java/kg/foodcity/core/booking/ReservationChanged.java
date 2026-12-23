@@ -5,12 +5,12 @@ package kg.foodcity.core.booking;
  * CONFIRMED, REMINDER или STATUS_CHANGED (NotifyRequest в order.yaml); {@code preorderToCancel} — id предзаказа,
  * который надо отменить вместе с бронью, иначе null.
  */
-public record ReservationChanged(String token, Long customerId, String event, ReservationStatus status, String lang,
+public record ReservationChanged(Long reservationId, String token, Long customerId, String event, ReservationStatus status, String lang,
         Long preorderToCancel, String cancelReason) {
 
     static ReservationChanged of(Reservation r, String event) {
         Long preorder = r.getStatus() == ReservationStatus.CANCELLED ? r.getPreorderOrderId() : null;
-        return new ReservationChanged(r.getPublicToken(), r.getCustomerId(), event, r.getStatus(), r.getLang(),
+        return new ReservationChanged(r.getId(), r.getPublicToken(), r.getCustomerId(), event, r.getStatus(), r.getLang(),
                 preorder, r.getCancelReason());
     }
 }

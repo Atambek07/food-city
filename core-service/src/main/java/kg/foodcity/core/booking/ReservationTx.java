@@ -215,21 +215,23 @@ public class ReservationTx {
     }
 
     /**
-     * Депозит оплачен: {@code AWAITING_DEPOSIT → PENDING}. Повтор с тем же платежом — без изменений. Другой платёж
-     * или бронь уже отменена → 409: по 409 order возвращает деньги сам (контракт AT-10/AT-10b).
+     * Депозит оплачен: {@code AWAITING_DEPOSIT → PENDING}. Повтор с тем же платежом — без изменений. 409 с type
+     * {@code payment-mismatch} (другой платёж) или {@code reservation-cancelled} (бронь отменена/истекла) — order
+     * возвращает деньги только по этим двум type; прочие 409 ({@code conflict-retry}) он повторяет (AT-10b).
      */
     @Transactional
     public void depositPaid(Long id, Long paymentId) {
         dbLock.lockTimeout();
         Reservation r = lock(id);
         if (!paymentId.equals(r.getDepositPaymentId())) {
-            throw new ConflictException("Платёж " + paymentId + " не является депозитом этой брони");
+            throw new ConflictException("payment-mismatch", "Платёж " + paymentId + " не является депозитом этой брони");
         }
         if (r.getDepositPaidAt() != null) {
             return;
         }
         if (r.getStatus() != AWAITING_DEPOSIT) {
-            throw new ConflictException("Бронь в статусе " + r.getStatus() + ": депозит нужно вернуть гостю");
+            throw new ConflictException("reservation-cancelled",
+                    "Бронь в статусе " + r.getStatus() + ": депозит нужно вернуть гостю");
         }
         OffsetDateTime now = OffsetDateTime.now(clock);
         r.setDepositPaidAt(now);

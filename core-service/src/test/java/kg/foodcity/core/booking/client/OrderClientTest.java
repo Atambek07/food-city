@@ -173,10 +173,15 @@ class OrderClientTest {
         server.expect(once(), requestTo(BASE + "/internal/notify")).andRespond(withServerError());
         server.expect(once(), requestTo(BASE + "/internal/orders/5012/cancel"))
                 .andExpect(jsonPath("$.reason").value("Отменена гостем"))
+                .andExpect(jsonPath("$.reservationId").value(7))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(once(), requestTo(BASE + "/internal/orders/5013/cancel"))
+                .andRespond(withSuccess("{\"notCancelled\": [{\"venueOrderId\": 1, \"status\": \"COOKING\"}]}",
+                        MediaType.APPLICATION_JSON));
         assertThatCode(() -> {
             client.notify(new OrderClient.NotifyRequest("tok", null, "REMINDER", "CONFIRMED", "ru"));
-            client.cancelPreorder(5012L, "Отменена гостем");
+            client.cancelPreorder(5012L, 7L, "Отменена гостем");
+            client.cancelPreorder(5013L, 7L, "Отменена гостем");
         }).doesNotThrowAnyException();
         server.verify();
     }
