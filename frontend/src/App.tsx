@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
 import { LangSwitch } from './components/LangSwitch'
+import { RequireRole } from './auth/RequireRole'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
+import { KitchenPage } from './features/kitchen/KitchenPage'
 
 /** Гостевые экраны: узкая колонка и шапка бренда. Экраны персонала — на всю ширину, со своей шапкой. */
 function GuestLayout() {
@@ -27,6 +29,7 @@ export default function App() {
         <Route path="/v/:slug" element={<MenuPage />} />
       </Route>
       <Route path="/staff/login" element={<StaffLoginPage />} />
+      <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />
     </Routes>
   )
 }
