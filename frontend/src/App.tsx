@@ -1,8 +1,8 @@
-import { Outlet, Route, Routes, Link } from 'react-router'
-import { useTranslation } from 'react-i18next'
+import { Route, Routes } from 'react-router'
 import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
-import { LangSwitch } from './components/LangSwitch'
+import { GuestLayout } from './features/guest/GuestLayout'
+import { TablePage } from './features/table/TablePage'
 import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
@@ -12,20 +12,6 @@ import { CashierPage } from './features/cashier/CashierPage'
 import { AdminPage } from './features/admin/AdminPage'
 import { BoardPage } from './features/board/BoardPage'
 
-/** Гостевые экраны: узкая колонка и шапка бренда. Экраны персонала — на всю ширину, со своей шапкой. */
-function GuestLayout() {
-  const { t } = useTranslation()
-  return (
-    <div className="mx-auto min-h-dvh max-w-3xl">
-      <header className="flex items-center justify-between bg-brand px-4 py-3 text-cream">
-        <Link to="/" className="text-lg font-bold">{t('app.title')}</Link>
-        <LangSwitch />
-      </header>
-      <Outlet />
-    </div>
-  )
-}
-
 export default function App() {
   useClearOnLogout()
   return (
@@ -33,6 +19,7 @@ export default function App() {
       <Route element={<GuestLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/v/:slug" element={<MenuPage />} />
+        <Route path="/t/:tableToken" element={<TablePage />} />
       </Route>
       <Route path="/staff/login" element={<StaffLoginPage />} />
       <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />
