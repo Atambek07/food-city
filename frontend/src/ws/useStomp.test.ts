@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useAuth } from '../stores/auth'
 import { useStomp } from './useStomp'
 
@@ -46,5 +46,25 @@ describe('useStomp', () => {
     expect(stomp.client).toBe(first)
     stomp.config!.onConnect()
     expect(stomp.client!.subscribe).toHaveBeenCalledWith('/topic/payments/9001', expect.any(Function), { token: 'tok' })
+  })
+
+  it('maxFailures: после 3 обрывов подряд — стоп и failed, reconnect подключает заново; успешное подключение сбрасывает счёт', () => {
+    const { result } = renderHook(() => useStomp('/topic/orders/tok', vi.fn(), { auth: false, maxFailures: 3 }))
+    const first = stomp.client!
+    act(() => {
+      stomp.config!.onWebSocketClose()
+      stomp.config!.onWebSocketClose()
+      stomp.config!.onConnect()
+      stomp.config!.onWebSocketClose()
+      stomp.config!.onWebSocketClose()
+    })
+    expect(result.current.failed).toBe(false)
+    act(() => stomp.config!.onStompError())
+    expect(result.current.failed).toBe(true)
+    expect(first.deactivate).toHaveBeenCalled()
+    act(() => result.current.reconnect())
+    expect(result.current.failed).toBe(false)
+    expect(stomp.client).not.toBe(first)
+    expect(stomp.client!.activate).toHaveBeenCalled()
   })
 })

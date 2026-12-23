@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client'
 import { problemText } from '../../api/problem'
+import { QueryState } from '../../components/QueryState'
 import { hhmm, bishkekIso } from '../../components/bishkekTime'
 import { isFullPhone, PhoneField } from '../../components/PhoneField'
 import { useLocalized } from '../../components/useLocalized'
@@ -11,11 +12,13 @@ import { useMoney } from '../../components/useMoney'
 import { useOnline } from '../../components/useOnline'
 import { useAuth } from '../../stores/auth'
 import { useCart } from '../../stores/cart'
+import { saveCartBackup } from '../../stores/cartBackup'
 import { useMyOrders } from '../../stores/myOrders'
 import { useCurrentTable } from '../../stores/table'
 import { toCents } from '../menu/money'
 import { cartItems, splitErrors } from '../cart/quote'
 import { preorderDays, preorderSlots } from './slots'
+import { attemptKey, finishAttempt } from './attempt'
 
 type OrderType = OrderSchemas['OrderType']
 const TYPES: OrderType[] = ['DINE_IN', 'PICKUP', 'PREORDER', 'DELIVERY']
@@ -41,6 +44,10 @@ export function CheckoutPage() {
   const wanted = params.get('type') as OrderType | null
   const types = TYPES.filter((x) => x !== 'DINE_IN' || table)
   const [type, setType] = useState<OrderType>(wanted && types.includes(wanted) ? wanted : table ? 'DINE_IN' : 'PICKUP')
+  // визит за столом истёк, пока страница открыта (4 ч) — заказ уже не «За столом»
+  useEffect(() => {
+    if (type === 'DINE_IN' && !table) setType('PICKUP')
+  }, [type, table])
   const [serveToTable, setServeToTable] = useState(true)
   const days = preorderDays()
   const [dayIndex, setDayIndex] = useState(0)
@@ -57,8 +64,9 @@ export function CheckoutPage() {
     if (me.data) setContact((c) => ({ ...c, name: c.name || me.data.name, phone: isFullPhone(c.phone) ? c.phone : me.data.phone }))
   }, [me.data])
 
-  const cartVenues = venues.data?.filter((v) => lines.some((line) => line.venueSlug === v.slug)) ?? []
-  const slots = type === 'PREORDER' ? preorderSlots(days[dayIndex], cartVenues) : []
+  // часы нужны у КАЖДОЙ точки корзины: не загрузились или точки нет в списке — слотов нет (иначе every([]) открыл бы любое время)
+  const cartVenues = venues.data ? [...new Set(lines.map((line) => line.venueSlug))].map((slug) => venues.data.find((v) => v.slug === slug)) : []
+  const slots = type === 'PREORDER' && cartVenues.length > 0 && cartVenues.every((v) => !!v) ? preorderSlots(days[dayIndex], cartVenues as Schemas['Venue'][]) : []
 
   const delivery = type === 'DELIVERY' && address.address.trim()
     ? {
@@ -69,7 +77,15 @@ export function CheckoutPage() {
         landmark: address.landmark.trim() || null,
       }
     : null
-  const quoteBody: OrderSchemas['QuoteRequest'] = {
+  // quote доставки — по полному адресу: через 600 мс после ввода или сразу при уходе из поля, а не на каждую букву
+  const [quotedDelivery, setQuotedDelivery] = useState(delivery)
+  const deliveryJson = JSON.stringify(delivery)
+  useEffect(() => {
+    const timer = setTimeout(() => setQuotedDelivery(JSON.parse(deliveryJson) as typeof delivery), 600)
+    return () => clearTimeout(timer)
+  }, [deliveryJson])
+  const commitAddress = () => setQuotedDelivery(delivery)
+  const orderBody: OrderSchemas['QuoteRequest'] = {
     type,
     serveToTable: type === 'DINE_IN' ? serveToTable : true,
     tableQrToken: type === 'DINE_IN' ? table?.qrToken : null,
@@ -78,22 +94,21 @@ export function CheckoutPage() {
     items: cartItems(lines),
     promoCode: promo,
   }
+  const quoteBody = { ...orderBody, delivery: type === 'DELIVERY' ? quotedDelivery : null }
   // доставке нужен адрес, предзаказу — время: без них сервер ответит 400, считаем после ввода
-  const ready = lines.length > 0 && (type !== 'DELIVERY' || !!delivery) && (type !== 'PREORDER' || slot !== null)
+  const ready = lines.length > 0 && (type !== 'DELIVERY' || !!quotedDelivery) && (type !== 'PREORDER' || slot !== null)
   const quote = useQuery({
-    // адрес в ключе — только «есть/нет»: стоимость доставки от улицы не зависит, лишних запросов на каждую букву не шлём
-    queryKey: ['quote', { ...quoteBody, delivery: !!delivery }],
+    queryKey: ['quote', quoteBody],
     queryFn: () => api<OrderSchemas['Quote']>('order', '/api/orders/quote', { method: 'POST', body: JSON.stringify(quoteBody) }),
     enabled: ready,
     placeholderData: keepPreviousData,
   })
   const quoteErrors = splitErrors(quote.data?.errors)
 
-  const attempt = useRef<{ key: string; body: string } | null>(null)
   const submit = useMutation({
     mutationFn: () => {
       const body = JSON.stringify({
-        ...quoteBody,
+        ...orderBody,
         customerName: contact.name.trim(),
         phone: contact.phone,
         paymentMethod: payment,
@@ -101,19 +116,21 @@ export function CheckoutPage() {
         comment: contact.comment.trim() || null,
         consent: true,
       } satisfies OrderSchemas['CreateOrderRequest'])
-      // тот же ключ на повтор того же тела (двойной клик, обрыв сети), новый — если гость что-то поменял (иначе 409)
-      if (attempt.current?.body !== body) attempt.current = { key: crypto.randomUUID(), body }
-      return api<OrderSchemas['PublicOrder']>('order', '/api/orders', { method: 'POST', headers: { 'Idempotency-Key': attempt.current.key }, body })
+      return api<OrderSchemas['PublicOrder']>('order', '/api/orders', { method: 'POST', headers: { 'Idempotency-Key': attemptKey(body) }, body })
     },
     onSuccess: (order) => {
+      finishAttempt()
       addOrder({ token: order.publicToken, number: order.number, createdAt: order.createdAt })
-      if (order.paymentMethod === 'ONLINE' && order.paymentId) {
-        // корзину чистим после оплаты: отказ банка или таймаут не должны её терять (дизайн V2-Pay)
-        navigate(`/pay/${order.paymentId}?token=${encodeURIComponent(order.publicToken)}`)
-      } else {
-        clear()
-        navigate(`/o/${encodeURIComponent(order.publicToken)}`)
-      }
+      // корзину чистим сразу: «Назад» или новая вкладка не оформят второй заказ; копия — для «Вернуть корзину» на /pay
+      if (order.paymentMethod === 'ONLINE') saveCartBackup(order.publicToken, lines)
+      clear()
+      // replace: «Назад» с оплаты или статуса не возвращает на оформление
+      navigate(
+        order.paymentMethod === 'ONLINE' && order.paymentId
+          ? `/pay/${order.paymentId}?token=${encodeURIComponent(order.publicToken)}`
+          : `/o/${encodeURIComponent(order.publicToken)}`,
+        { replace: true },
+      )
     },
   })
 
@@ -128,14 +145,16 @@ export function CheckoutPage() {
 
   const submitErrors = submit.error instanceof ApiError ? splitErrors(submit.error.problem.errors) : null
   const blockingQuote = quoteErrors.byLine.size > 0 || quoteErrors.byField.size > 0
-  const canSubmit = consent && ready && online && !submit.isPending && !!quote.data && !quote.isPlaceholderData && !blockingQuote
+  // адрес поменяли после расчёта — ждём новый quote, чтобы гость видел верную доставку
+  const addressQuoted = type !== 'DELIVERY' || deliveryJson === JSON.stringify(quotedDelivery)
+  const canSubmit = consent && ready && addressQuoted && online && !submit.isPending && !!quote.data && !quote.isPlaceholderData && !blockingQuote
   const set = (patch: Partial<typeof contact>) => setContact((c) => ({ ...c, ...patch }))
   const setAddr = (patch: Partial<typeof address>) => setAddress((a) => ({ ...a, ...patch }))
 
   return (
     <main className="p-4 pb-36">
       <div className="flex items-center gap-2">
-        <Link to="/cart" aria-label={t('checkout.backToCart')} className="flex h-11 w-11 items-center justify-center rounded-full text-xl">←</Link>
+        <Link to="/cart" aria-label={t('checkout.backToCart')} className="flex h-11 w-11 items-center justify-center rounded-full text-xl"><span aria-hidden="true">←</span></Link>
         <h1 className="text-2xl font-extrabold">{t('checkout.title')}</h1>
       </div>
 
@@ -190,7 +209,9 @@ export function CheckoutPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-muted">{venues.isLoading ? t('app.loading') : t('checkout.noSlots')}</p>
+              venues.error
+                ? <QueryState isLoading={false} error={venues.error} onRetry={() => void venues.refetch()} />
+                : <p className="text-muted">{venues.isLoading ? t('app.loading') : t('checkout.noSlots')}</p>
             )}
             <p className="text-sm text-muted">{t('checkout.preorderHint')}</p>
             {quoteErrors.byField.has('scheduledAt') && <p role="alert" className="text-sm font-semibold text-st-cancel-ink">{quoteErrors.byField.get('scheduledAt')}</p>}
@@ -201,23 +222,23 @@ export function CheckoutPage() {
           <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
             <legend className="float-left font-bold">{t('checkout.address')}</legend>
             <label className="clear-both block font-medium">{t('checkout.street')}
-              <input value={address.address} onChange={(e) => setAddr({ address: e.target.value })} required maxLength={300} autoComplete="street-address" className="field mt-1" />
+              <input value={address.address} onChange={(e) => setAddr({ address: e.target.value })} onBlur={commitAddress} required maxLength={300} autoComplete="street-address" className="field mt-1" />
             </label>
             <div className="grid grid-cols-3 gap-2">
               <label className="block font-medium">{t('checkout.entrance')}
-                <input value={address.entrance} onChange={(e) => setAddr({ entrance: e.target.value })} inputMode="numeric" maxLength={20} className="field mt-1" />
+                <input value={address.entrance} onChange={(e) => setAddr({ entrance: e.target.value })} onBlur={commitAddress} inputMode="numeric" maxLength={20} className="field mt-1" />
               </label>
               <label className="block font-medium">{t('checkout.floor')}
-                <input value={address.floor} onChange={(e) => setAddr({ floor: e.target.value })} inputMode="numeric" maxLength={20} className="field mt-1" />
+                <input value={address.floor} onChange={(e) => setAddr({ floor: e.target.value })} onBlur={commitAddress} inputMode="numeric" maxLength={20} className="field mt-1" />
               </label>
               <label className="block font-medium">{t('checkout.apartment')}
-                <input value={address.apartment} onChange={(e) => setAddr({ apartment: e.target.value })} inputMode="numeric" maxLength={20} className="field mt-1" />
+                <input value={address.apartment} onChange={(e) => setAddr({ apartment: e.target.value })} onBlur={commitAddress} inputMode="numeric" maxLength={20} className="field mt-1" />
               </label>
             </div>
             <label className="block font-medium">{t('checkout.landmark')}
-              <input value={address.landmark} onChange={(e) => setAddr({ landmark: e.target.value })} maxLength={200} className="field mt-1" />
+              <input value={address.landmark} onChange={(e) => setAddr({ landmark: e.target.value })} onBlur={commitAddress} maxLength={200} className="field mt-1" />
             </label>
-            {!delivery && <p className="text-sm text-muted">{t('checkout.addressFirst')}</p>}
+            {!quotedDelivery && <p className="text-sm text-muted">{t('checkout.addressFirst')}</p>}
           </fieldset>
         )}
 

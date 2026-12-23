@@ -1,3 +1,4 @@
+import { useEffect, useReducer } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
@@ -30,7 +31,15 @@ export const useTable = create<TableState>()(
   ),
 )
 
+/** Стол текущего визита; по истечении 4 ч открытая страница перерисуется без стола. */
 export function useCurrentTable(): GuestTable | null {
   const { table, savedAt } = useTable()
+  const [, tick] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const left = savedAt + TABLE_TTL_MS - Date.now()
+    if (!table || left <= 0) return
+    const timer = setTimeout(tick, left)
+    return () => clearTimeout(timer)
+  }, [table, savedAt])
   return table && Date.now() - savedAt < TABLE_TTL_MS ? table : null
 }

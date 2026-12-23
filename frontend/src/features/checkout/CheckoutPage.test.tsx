@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { bodyOf, mockFetch, renderWithProviders } from '../../test/staff'
 import { useCart } from '../../stores/cart'
+import { readCartBackup } from '../../stores/cartBackup'
 import { useMyOrders } from '../../stores/myOrders'
 import { useTable } from '../../stores/table'
 import { CheckoutPage } from './CheckoutPage'
@@ -33,6 +34,7 @@ async function fillContacts() {
 
 describe('CheckoutPage', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     useCart.getState().clear()
     useTable.getState().clearTable()
     useCart.getState().add({ venueSlug: 'kese', dishId: 101, name: { kg: 'Палоо', ru: 'Плов' }, optionIds: [11], optionNames: [], unitCents: 35000 })
@@ -60,8 +62,10 @@ describe('CheckoutPage', () => {
     const call = fetch.mock.calls.find(([url, init]) => url === '/order/api/orders' && init?.method === 'POST')
     expect(new Headers(call?.[1]?.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/)
     expect(useMyOrders.getState().orders[0]).toMatchObject({ token: 'tok123', number: 'F-0142' })
-    // онлайн-оплата: корзина ждёт результата банка
-    expect(useCart.getState().lines).toHaveLength(1)
+    // корзина очищена сразу, копия — для «Вернуть корзину» на /pay
+    expect(useCart.getState().lines).toHaveLength(0)
+    expect(readCartBackup('tok123')).toHaveLength(1)
+    expect(sessionStorage.getItem('fc-checkout-attempt')).toBeNull()
   })
 
   it('за столом из QR, оплата официанту — стол в заказе, корзина очищена, переход на статус', async () => {
@@ -90,9 +94,43 @@ describe('CheckoutPage', () => {
     await userEvent.type(screen.getByLabelText('Улица и дом'), 'Токтогула 112')
     expect(await screen.findByText('Минимальная сумма заказа на доставку — 500.00 сом')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Итог' })).toHaveTextContent('Доставка150 сом')
-    await waitFor(() => expect(bodyOf(fetch, 'POST /order/api/orders/quote')).toMatchObject({ type: 'DELIVERY', delivery: { address: 'Т' } }))
+    // quote ушёл один раз и с полным адресом (debounce 600 мс), а не на первую букву
+    const quotes = fetch.mock.calls.filter(([url]) => url === '/order/api/orders/quote')
+    expect(quotes).toHaveLength(1)
+    expect(bodyOf(fetch, 'POST /order/api/orders/quote')).toMatchObject({ type: 'DELIVERY', delivery: { address: 'Токтогула 112' } })
     await fillContacts()
     await userEvent.click(screen.getByRole('checkbox', { name: /согласен/ }))
     expect(screen.getByRole('button', { name: /Оплатить/ })).toBeDisabled()
+  })
+
+  it('Idempotency-Key: повтор того же тела после сбоя — тот же ключ, изменили форму — новый; после успеха повторного заказа нет', async () => {
+    const answers = [new Response(JSON.stringify({ type: 'about:blank', title: 'x', status: 503 }), { status: 503 }), new Response(JSON.stringify({ type: 'about:blank', title: 'x', status: 503 }), { status: 503 })]
+    const keys: string[] = []
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/core/api/venues') return new Response(JSON.stringify(venues))
+      if (url === '/order/api/orders/quote') return new Response(JSON.stringify(quote()))
+      keys.push(new Headers(init?.headers).get('Idempotency-Key')!)
+      return answers.shift() ?? new Response(JSON.stringify(order('CASH', null)), { status: 201 })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const view = renderCheckout()
+    await fillContacts()
+    await userEvent.click(screen.getByRole('checkbox', { name: /согласен/ }))
+    await userEvent.click(screen.getByRole('radio', { name: 'На кассе' }))
+    const submit = await screen.findByRole('button', { name: 'Оформить · 350 сом' })
+    await userEvent.click(submit)
+    await screen.findByRole('alert')
+    await userEvent.click(submit)
+    await screen.findByRole('alert')
+    expect(keys[1]).toBe(keys[0])
+    await userEvent.type(screen.getByLabelText('Имя'), 'а')
+    await userEvent.click(submit)
+    expect(await screen.findByText('статус')).toBeInTheDocument()
+    expect(keys[2]).not.toBe(keys[0])
+
+    view.unmount()
+    renderCheckout()
+    expect(screen.getByRole('heading', { name: 'Корзина пуста' })).toBeInTheDocument()
+    expect(keys).toHaveLength(3)
   })
 })
