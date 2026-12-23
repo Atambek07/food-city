@@ -57,6 +57,7 @@ public class BookingScheduler {
                 tx::remind);
         // возвраты и закрытия депозитов, которые не прошли сразу (и только что поставленные отменами выше)
         each(reservationRepository.idsWithDepositAction(), reservationService::runDepositAction);
+        each(reservationRepository.idsWithPreorderCancel(), reservationService::runPreorderCancel);
     }
 
     private static void each(List<Long> ids, Consumer<Long> action) {

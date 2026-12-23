@@ -150,36 +150,52 @@ public class ReservationTx {
         return new Created(r.getId(), deposit, tableNumber);
     }
 
-    /**
-     * Ссылки на платёж и предзаказ после вызовов order. Если бронь успели отменить, пока шли вызовы, — депозит
-     * закрываем, предзаказ отменяем (те же действия, что при отмене).
-     */
+    /** Платёж депозита — сразу после ответа order (L6). Бронь успели отменить — платёж закрываем. */
     @Transactional
-    public Reservation attachOrderRefs(Long id, Long paymentId, OrderClient.PreorderCreated preorder) {
+    public void attachDepositPayment(Long id, Long paymentId) {
         dbLock.lockTimeout();
         Reservation r = lock(id);
         r.setDepositPaymentId(paymentId);
+        if (r.getStatus() == CANCELLED) {
+            scheduleDepositAction(r, Refund.ALWAYS);
+        }
+    }
+
+    /** Ссылки на предзаказ. Бронь успели отменить, пока шёл вызов, — предзаказ отменяем (повторит планировщик). */
+    @Transactional
+    public Reservation attachPreorder(Long id, OrderClient.PreorderCreated preorder) {
+        dbLock.lockTimeout();
+        Reservation r = lock(id);
         if (preorder != null) {
             r.setPreorderOrderId(preorder.orderId());
             r.setPreorderOrderToken(preorder.publicToken());
-        }
-        if (r.getStatus() == CANCELLED) {
-            scheduleDepositAction(r, Refund.ALWAYS);
-            events.publishEvent(ReservationChanged.of(r, "STATUS_CHANGED"));
+            if (r.getStatus() == CANCELLED) {
+                r.setPreorderCancelPending(true);
+                events.publishEvent(ReservationChanged.of(r, "STATUS_CHANGED"));
+            }
         }
         return r;
     }
 
-    /** Компенсация: order не создал депозит или предзаказ — бронь отменяется, созданный платёж закрывается (H1). */
+    /**
+     * Компенсация: order не создал депозит или предзаказ — бронь отменяется, созданный платёж закрывается (H1), а
+     * если вызов предзаказа был — предзаказ отменяется по id брони (ответ мог потеряться, M2). Уже отменённой брони
+     * действие с депозитом всё равно ставится (M1).
+     */
     @Transactional
-    public void compensate(Long id, Long paymentId, String reason) {
+    public void compensate(Long id, Long paymentId, String reason, boolean preorderAttempted) {
         dbLock.lockTimeout();
         Reservation r = lock(id);
         if (paymentId != null) {
             r.setDepositPaymentId(paymentId);
         }
+        if (preorderAttempted) {
+            r.setPreorderCancelPending(true);
+        }
         if (r.getStatus() != CANCELLED) {
             cancel(r, reason, Refund.ALWAYS);
+        } else {
+            scheduleDepositAction(r, Refund.ALWAYS);
         }
     }
 
@@ -309,35 +325,41 @@ public class ReservationTx {
         r.setDepositAction(null);
     }
 
-    /** order недоступен: ещё попытка; кончились — ставим отметку «нужен человек». */
+    /** order недоступен: ещё попытка (условный UPDATE, L8); кончились — отметка «нужен человек». */
     @Transactional
     public void depositActionRetry(Long id, int maxAttempts) {
-        dbLock.lockTimeout();
-        Reservation r = lock(id);
-        r.setDepositActionAttempts(r.getDepositActionAttempts() + 1);
-        if (r.getDepositActionAttempts() >= maxAttempts) {
-            r.setDepositActionFailedAt(OffsetDateTime.now(clock));
-        }
+        reservationRepository.countDepositAttempt(id, maxAttempts, false, OffsetDateTime.now(clock));
+    }
+
+    /** order отказал (400/404): без повторов, отметка «нужен человек». */
+    @Transactional
+    public void depositActionFailed(Long id) {
+        reservationRepository.countDepositAttempt(id, Integer.MAX_VALUE, true, OffsetDateTime.now(clock));
     }
 
     @Transactional
-    public void depositActionFailed(Long id) {
-        dbLock.lockTimeout();
-        Reservation r = lock(id);
-        r.setDepositActionAttempts(r.getDepositActionAttempts() + 1);
-        r.setDepositActionFailedAt(OffsetDateTime.now(clock));
+    public void preorderCancelDone(Long id) {
+        reservationRepository.preorderCancelDone(id);
+    }
+
+    @Transactional
+    public void preorderCancelRetry(Long id, int maxAttempts, boolean giveUp) {
+        reservationRepository.countPreorderCancelAttempt(id, maxAttempts, giveUp, OffsetDateTime.now(clock));
     }
 
     // ───────────── общее ─────────────
 
     /**
-     * Отмена: статус, причина, действие с депозитом (выполнит ReservationService после коммита) и событие для
-     * уведомления и отмены предзаказа.
+     * Отмена: статус, причина, действие с депозитом и флаг отмены предзаказа (выполняет ReservationService после
+     * коммита, повторяет планировщик) и событие для уведомления.
      */
     private void cancel(Reservation r, String reason, Refund refund) {
         r.moveTo(CANCELLED, OffsetDateTime.now(clock));
         r.setCancelReason(reason);
         scheduleDepositAction(r, refund);
+        if (r.getPreorderOrderId() != null) {
+            r.setPreorderCancelPending(true);
+        }
         events.publishEvent(ReservationChanged.of(r, "STATUS_CHANGED"));
     }
 

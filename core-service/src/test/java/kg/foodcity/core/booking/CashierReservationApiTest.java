@@ -1,5 +1,7 @@
 package kg.foodcity.core.booking;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -76,9 +78,35 @@ class CashierReservationApiTest extends BookingTestBase {
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancelReason").value("Банкет на весь этаж"));
         verify(orderClient, timeout(2000)).cancelPreorder(eq(5012L), eq(r.getId()), eq("Банкет на весь этаж"));
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(2)).until(() ->
+                !reservationRepository.findById(r.getId()).orElseThrow().isPreorderCancelPending());
         verify(orderClient, timeout(2000)).notify(argThat(n -> n.event().equals("STATUS_CHANGED")
                 && n.reservationStatus().equals("CANCELLED")));
     }
+
+    /** M3: order недоступен — отмена предзаказа остаётся флагом и повторяется планировщиком. */
+    @Test
+    void preorderCancelIsRetriedByScheduler() throws Exception {
+        Reservation r = saveReservation(t1.getId(), null, tomorrowAt(19), tomorrowAt(21),
+                ReservationStatus.CONFIRMED, "+996555000001");
+        r.setPreorderOrderId(5020L);
+        reservationRepository.save(r);
+        org.mockito.Mockito.doThrow(new kg.foodcity.core.common.error.ServiceUnavailableException("нет"))
+                .when(orderClient).cancelPreorder(any(), any(), any());
+
+        mvc.perform(post(URL + "/{id}/cancel", r.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"Нет мест\"}")).andExpect(status().isOk());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(2)).until(() ->
+                reservationRepository.findById(r.getId()).orElseThrow().getPreorderCancelAttempts() == 1);
+        assertThat(reservationRepository.findById(r.getId()).orElseThrow().isPreorderCancelPending()).isTrue();
+
+        org.mockito.Mockito.doNothing().when(orderClient).cancelPreorder(any(), any(), any());
+        scheduler.run();
+        assertThat(reservationRepository.findById(r.getId()).orElseThrow().isPreorderCancelPending()).isFalse();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    BookingScheduler scheduler;
 
     /** M4: отмена кассой — решение заведения, депозит возвращается даже позже срока ⚠. */
     @Test

@@ -78,6 +78,21 @@ class ZoneApiTest extends BookingTestBase {
                 .andExpect(status().isOk());
     }
 
+    /** L10: состав зоны с активной бронью не меняется — ни перенос стола в неё, ни новый стол. */
+    @Test
+    void zoneWithActiveBookingKeepsItsTables() throws Exception {
+        Zone zone = saveZone(hallId, 10);
+        var free = saveTable(hallId, "2-02", 4, null);
+        saveReservation(null, zone.getId(), tomorrowAt(19), tomorrowAt(21), ReservationStatus.CONFIRMED,
+                "+996555000001");
+        mvc.perform(put("/api/admin/tables/{id}", free.getId()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"hallId": %d, "number": "2-02", "capacity": 4, "zoneId": %d}""".formatted(hallId, zone.getId())))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/admin/tables").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"hallId": %d, "number": "2-03", "capacity": 4, "zoneId": %d}""".formatted(hallId, zone.getId())))
+                .andExpect(status().isConflict());
+    }
+
     @Test
     void customerCannotManageZones() throws Exception {
         mvc.perform(get("/api/admin/zones").with(r -> {

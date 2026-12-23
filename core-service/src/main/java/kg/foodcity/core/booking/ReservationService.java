@@ -54,11 +54,15 @@ public class ReservationService {
         ReservationTx.Created created = tx.insert(request, customerId);
         Long paymentId = null;
         OrderClient.PreorderCreated preorder = null;
+        boolean preorderAttempted = false;
         try {
             if (created.deposit() != null) {
                 paymentId = orderClient.createDeposit(created.id(), created.deposit());
+                // id платежа — сразу в БД (L6): упадёт дальше — компенсация уже знает, что закрывать
+                tx.attachDepositPayment(created.id(), paymentId);
             }
             if (request.preorder() != null) {
+                preorderAttempted = true;
                 Reservation r = reservationRepository.findById(created.id()).orElseThrow();
                 preorder = orderClient.createPreorder(new OrderClient.PreorderRequest(r.getId(), r.getStartsAt(),
                         customerId, r.getName(), r.getPhone(), r.getLang(), request.preorder().paymentMethod().name(),
@@ -66,11 +70,11 @@ public class ReservationService {
             }
         } catch (RuntimeException e) {
             tx.compensate(created.id(), paymentId, e instanceof BadRequestException
-                    ? "Предзаказ не прошёл проверку" : "Сервис заказов недоступен");
+                    ? "Предзаказ не прошёл проверку" : "Сервис заказов недоступен", preorderAttempted);
             runDepositAction(created.id());
             throw e;
         }
-        Reservation r = tx.attachOrderRefs(created.id(), paymentId, preorder);
+        Reservation r = tx.attachPreorder(created.id(), preorder);
         runDepositAction(r.getId());
         return ReservationResponse.forGuest(reload(r.getId()), clock.getZone());
     }
@@ -166,6 +170,33 @@ public class ReservationService {
         } catch (ApiException e) {
             log.error("Депозит брони {} ({}): order отказал — {}. Нужна ручная проверка", id, action, e.getMessage());
             tx.depositActionFailed(id);
+        }
+    }
+
+    /**
+     * Отменить предзаказ отменённой брони в order (M3): по id заказа, а если он неизвестен (ответ preorder
+     * потерялся) — по id брони (M2). Недоступность — попытка засчитана, повторит планировщик; отказ 400/409 —
+     * отметка «нужен человек». Ошибки наружу не бросает.
+     */
+    public void runPreorderCancel(Long id) {
+        Reservation r = reservationRepository.findById(id).orElse(null);
+        if (r == null || !r.isPreorderCancelPending() || r.getPreorderCancelFailedAt() != null) {
+            return;
+        }
+        String reason = r.getCancelReason() != null ? r.getCancelReason() : "Бронь отменена";
+        try {
+            if (r.getPreorderOrderId() != null) {
+                orderClient.cancelPreorder(r.getPreorderOrderId(), id, reason);
+            } else {
+                orderClient.cancelPreorderByReservation(id, reason);
+            }
+            tx.preorderCancelDone(id);
+        } catch (ServiceUnavailableException e) {
+            log.warn("Предзаказ брони {}: order недоступен, повторим", id);
+            tx.preorderCancelRetry(id, MAX_DEPOSIT_ATTEMPTS, false);
+        } catch (ApiException e) {
+            log.error("Предзаказ брони {}: order отказал — {}. Нужна ручная проверка", id, e.getMessage());
+            tx.preorderCancelRetry(id, MAX_DEPOSIT_ATTEMPTS, true);
         }
     }
 

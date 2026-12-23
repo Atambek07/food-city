@@ -159,6 +159,24 @@ class OrderClientTest {
         server.verify();
     }
 
+    /** M2: отмена по id брони; 404 «нет предзаказа» — ок; 5xx — 1 повтор и 503 (повторит планировщик). */
+    @Test
+    void cancelByReservation() {
+        server.expect(once(), requestTo(BASE + "/internal/orders/cancel-by-reservation"))
+                .andExpect(jsonPath("$.reservationId").value(7))
+                .andExpect(jsonPath("$.reason").value("Сервис заказов недоступен"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        client.cancelPreorderByReservation(7L, "Сервис заказов недоступен");
+        server.verify();
+
+        server.reset();
+        server.expect(times(2), requestTo(BASE + "/internal/orders/cancel-by-reservation"))
+                .andRespond(withServerError());
+        assertThatThrownBy(() -> client.cancelPreorderByReservation(7L, "x"))
+                .isInstanceOf(ServiceUnavailableException.class);
+        server.verify();
+    }
+
     @Test
     void notifyAndPreorderCancelNeverThrow() {
         server.expect(once(), requestTo(BASE + "/internal/notify"))

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /**
@@ -72,6 +73,40 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             where r.status = kg.foodcity.core.booking.ReservationStatus.CONFIRMED
               and r.remindedAt is null and r.startsAt > :now and r.startsAt <= :before""")
     List<Long> idsToRemind(OffsetDateTime now, OffsetDateTime before);
+
+    /** Брони, чей предзаказ ещё надо отменить в order. */
+    @Query("select r.id from Reservation r where r.preorderCancelPending = true and r.preorderCancelFailedAt is null")
+    List<Long> idsWithPreorderCancel();
+
+    /**
+     * Ещё одна неудачная попытка с депозитом — условным UPDATE: если действие уже выполнил другой запуск
+     * ({@code deposit_action} сброшен), попытка не считается (L8). Кончились — отметка «нужен человек».
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update Reservation r set r.depositActionAttempts = r.depositActionAttempts + 1,
+              r.depositActionFailedAt = case when r.depositActionAttempts + 1 >= :max or :giveUp = true
+                                             then :now else r.depositActionFailedAt end,
+              r.version = r.version + 1
+            where r.id = :id and r.depositAction is not null and r.depositActionFailedAt is null""")
+    int countDepositAttempt(Long id, int max, boolean giveUp, OffsetDateTime now);
+
+    /** То же для отмены предзаказа. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update Reservation r set r.preorderCancelAttempts = r.preorderCancelAttempts + 1,
+              r.preorderCancelFailedAt = case when r.preorderCancelAttempts + 1 >= :max or :giveUp = true
+                                              then :now else r.preorderCancelFailedAt end,
+              r.version = r.version + 1
+            where r.id = :id and r.preorderCancelPending = true and r.preorderCancelFailedAt is null""")
+    int countPreorderCancelAttempt(Long id, int max, boolean giveUp, OffsetDateTime now);
+
+    /** Предзаказ отменён (или его нет): снять флаг. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update Reservation r set r.preorderCancelPending = false, r.version = r.version + 1
+            where r.id = :id and r.preorderCancelPending = true""")
+    int preorderCancelDone(Long id);
 
     /** Брони с невыполненным действием по депозиту (order не ответил) — для повтора планировщиком. */
     @Query("select r.id from Reservation r where r.depositAction is not null and r.depositActionFailedAt is null")

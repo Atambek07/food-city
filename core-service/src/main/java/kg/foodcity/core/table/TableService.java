@@ -75,6 +75,9 @@ public class TableService {
     public TableResponse create(TableRequest request) {
         requireHall(request.hallId());
         requireZone(request);
+        if (zoneBooked(request.zoneId())) {
+            throw new ConflictException("У зоны есть активные брони: состав зоны сейчас менять нельзя");
+        }
         // Проверяем заранее ради понятного текста; от гонки двух запросов защищает UNIQUE в БД (→ тоже 409)
         if (tableRepository.existsByHallIdAndNumber(request.hallId(), request.number())) {
             throw numberTaken(request.number());
@@ -96,6 +99,11 @@ public class TableService {
         if (moved && reservationRepository.existsByTableIdAndStatusIn(id,
                 kg.foodcity.core.booking.ReservationStatus.ACTIVE)) {
             throw new ConflictException("У стола есть активные брони: зал и зону сейчас менять нельзя");
+        }
+        // перенос в зону / из зоны меняет и её «свободна ли»: старая и новая зона не должны иметь активных броней (L10)
+        if (!java.util.Objects.equals(table.getZoneId(), request.zoneId())
+                && (zoneBooked(table.getZoneId()) || zoneBooked(request.zoneId()))) {
+            throw new ConflictException("У зоны есть активные брони: состав зоны сейчас менять нельзя");
         }
         if (tableRepository.existsByHallIdAndNumberAndIdNot(request.hallId(), request.number(), id)) {
             throw numberTaken(request.number());
@@ -125,6 +133,11 @@ public class TableService {
         if (!hallRepository.existsById(hallId)) {
             throw new BadRequestException("Зал с id " + hallId + " не найден");
         }
+    }
+
+    private boolean zoneBooked(Long zoneId) {
+        return zoneId != null && reservationRepository.existsByZoneIdAndStatusIn(zoneId,
+                kg.foodcity.core.booking.ReservationStatus.ACTIVE);
     }
 
     /** Зона из запроса есть и стоит в том же зале, что и стол. */

@@ -203,6 +203,23 @@ class ReservationApiTest extends BookingTestBase {
         assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(r.getDepositPaymentId()).isEqualTo(9001L);
         assertThat(r.getDepositAction()).isNull();
+        // M2: ответ preorder мог потеряться — предзаказ отменяется по id брони
+        verify(orderClient, org.mockito.Mockito.timeout(2000))
+                .cancelPreorderByReservation(r.getId(), "Сервис заказов недоступен");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ReservationTx reservationTx;
+
+    /** M1: компенсация уже отменённой брони всё равно закрывает созданный платёж. */
+    @Test
+    void compensationOfCancelledBookingStillVoidsPayment() {
+        Reservation r = saveReservation(big.getId(), null, tomorrowAt(19), tomorrowAt(21),
+                ReservationStatus.CANCELLED, "+996555000001");
+        reservationTx.compensate(r.getId(), 9005L, "Сервис заказов недоступен", false);
+        Reservation after = reservationRepository.findById(r.getId()).orElseThrow();
+        assertThat(after.getDepositPaymentId()).isEqualTo(9005L);
+        assertThat(after.getDepositAction()).isEqualTo(Reservation.DepositAction.VOID);
     }
 
     @Test

@@ -106,6 +106,16 @@ public class Reservation {
     @Column(name = "deposit_action_failed_at")
     private OffsetDateTime depositActionFailedAt;
 
+    /** Предзаказ отменённой брони ещё не отменён в order. */
+    @Column(name = "preorder_cancel_pending", nullable = false)
+    private boolean preorderCancelPending;
+
+    @Column(name = "preorder_cancel_attempts", nullable = false)
+    private int preorderCancelAttempts;
+
+    @Column(name = "preorder_cancel_failed_at")
+    private OffsetDateTime preorderCancelFailedAt;
+
     /** Что сделать с депозитом в order после коммита (повторяет планировщик). */
     public enum DepositAction {
         /** Вернуть оплаченный депозит гостю. */
@@ -356,6 +366,22 @@ public class Reservation {
 
     public void setDepositActionFailedAt(OffsetDateTime depositActionFailedAt) {
         this.depositActionFailedAt = depositActionFailedAt;
+    }
+
+    public boolean isPreorderCancelPending() {
+        return preorderCancelPending;
+    }
+
+    public void setPreorderCancelPending(boolean preorderCancelPending) {
+        this.preorderCancelPending = preorderCancelPending;
+    }
+
+    public int getPreorderCancelAttempts() {
+        return preorderCancelAttempts;
+    }
+
+    public OffsetDateTime getPreorderCancelFailedAt() {
+        return preorderCancelFailedAt;
     }
 
     public OffsetDateTime getCreatedAt() {

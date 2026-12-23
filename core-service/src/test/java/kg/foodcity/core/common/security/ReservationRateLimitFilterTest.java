@@ -66,6 +66,10 @@ class ReservationRateLimitFilterTest {
                 .isEqualTo("203.0.113.5");
         // прямой запрос из интернета: заголовок клиента игнорируем
         assertThat(ReservationRateLimitFilter.clientIp(request("198.51.100.7", "1.2.3.4"))).isEqualTo("198.51.100.7");
+        // L7: хопы-не-IP пропускаются
+        assertThat(ReservationRateLimitFilter.clientIp(request("172.18.0.5", "203.0.113.5, unknown, garbage")))
+                .isEqualTo("203.0.113.5");
+        assertThat(ReservationRateLimitFilter.clientIp(request("172.18.0.5", "unknown"))).isEqualTo("172.18.0.5");
         // локальная разработка без заголовка
         assertThat(ReservationRateLimitFilter.clientIp(request("127.0.0.1", null))).isEqualTo("127.0.0.1");
     }

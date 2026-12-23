@@ -77,22 +77,26 @@ public class ReservationRateLimitFilter extends OncePerRequestFilter {
         if (forwarded == null || !isPrivate(remote)) {
             return remote;
         }
-        String[] hops = forwarded.split(",");
-        for (int i = hops.length - 1; i >= 0; i--) {
-            String hop = hops[i].strip();
-            if (!hop.isEmpty() && !isPrivate(hop)) {
-                return hop;
+        // хопы, которые не IP-литерал (мусор, «unknown», имя хоста), пропускаем (L7)
+        java.util.List<String> hops = java.util.Arrays.stream(forwarded.split(","))
+                .map(String::strip).filter(ReservationRateLimitFilter::isIpLiteral).toList();
+        for (int i = hops.size() - 1; i >= 0; i--) {
+            if (!isPrivate(hops.get(i))) {
+                return hops.get(i);
             }
         }
         // все адреса частные (локальная сеть, разработка) — ближайший к клиенту
-        String first = hops[0].strip();
-        return first.isEmpty() ? remote : first;
+        return hops.isEmpty() ? remote : hops.getFirst();
+    }
+
+    /** Только литерал IP: getByName с именем хоста пошёл бы в DNS. */
+    private static boolean isIpLiteral(String ip) {
+        return ip.matches("\\d{1,3}(\\.\\d{1,3}){3}") || ip.matches("[0-9a-fA-F:.]*:[0-9a-fA-F:.]*");
     }
 
     private static boolean isPrivate(String ip) {
         try {
-            // только литерал IP: getByName с именем хоста пошёл бы в DNS
-            if (!ip.matches("\\d{1,3}(\\.\\d{1,3}){3}") && !ip.matches("[0-9a-fA-F:.]*:[0-9a-fA-F:.]*")) {
+            if (!isIpLiteral(ip)) {
                 return false;
             }
             InetAddress a = InetAddress.getByName(ip);

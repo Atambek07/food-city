@@ -8,8 +8,13 @@ ALTER TABLE reservation
     ADD COLUMN deposit_action_attempts   int NOT NULL DEFAULT 0,
     -- order отказал (4xx) или попытки кончились: нужен человек
     ADD COLUMN deposit_action_failed_at  timestamptz,
+    -- предзаказ отменённой брони ещё не отменён в order (повторяет планировщик, как депозит)
+    ADD COLUMN preorder_cancel_pending   boolean NOT NULL DEFAULT false,
+    ADD COLUMN preorder_cancel_attempts  int NOT NULL DEFAULT 0,
+    ADD COLUMN preorder_cancel_failed_at timestamptz,
     ADD CONSTRAINT reservation_deposit_action_ck CHECK (deposit_action IN ('REFUND', 'VOID'));
 
 UPDATE reservation SET pending_since = created_at WHERE status = 'PENDING';
 
 CREATE INDEX reservation_deposit_action_idx ON reservation (deposit_action) WHERE deposit_action IS NOT NULL;
+CREATE INDEX reservation_preorder_cancel_idx ON reservation (id) WHERE preorder_cancel_pending;

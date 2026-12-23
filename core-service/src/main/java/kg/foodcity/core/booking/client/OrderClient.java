@@ -30,7 +30,7 @@ import org.springframework.web.client.RestClientException;
  * Все вызовы с телом-результатом идемпотентны на стороне order (депозит — по брони, предзаказ — по
  * {@code Idempotency-Key: reservation-<id>}, возврат и закрытие — по платежу), поэтому 1 повтор при таймауте или 5xx
  * (ТЗ §8). 400/404/409 order — осмысленный ответ, а не «сервис недоступен»: та же ошибка с текстом order.
- * Уведомление и отмена предзаказа — «выстрелил и забыл»: сбой только в лог.
+ * Уведомление — «выстрелил и забыл»: сбой только в лог. Отмена предзаказа повторяется планировщиком (флаг в брони).
  */
 @Component
 public class OrderClient {
@@ -68,6 +68,7 @@ public class OrderClient {
             String lang) {
     }
 
+    /** Тело отмены предзаказа (оба вызова AT-10b). */
     public record CancelRequest(String reason, Long reservationId) {
     }
 
@@ -147,24 +148,37 @@ public class OrderClient {
     }
 
     /**
-     * Отмена предзаказа вместе с бронью (ТЗ §6.6): {@code POST /internal/orders/{id}/cancel {reason, reservationId}}
-     * (AT-10b) → {@code {"notCancelled": [...]}}. Непустой список — кухня уже готовит, предзаказ отменён частично:
-     * warn в лог (⚠ кто платит за приготовленное — решает владелец). Сбой только в лог.
+     * Отмена предзаказа вместе с бронью (ТЗ §6.6, AT-10b): {@code POST /internal/orders/{id}/cancel
+     * {reason, reservationId}} → {@code {"notCancelled": [...]}}. Непустой список — кухня уже готовит, предзаказ
+     * отменён частично: warn в лог (⚠ кто платит за приготовленное — решает владелец). 404 — предзаказа нет, отменять
+     * нечего. Недоступность → 503 (повторит планировщик).
      */
     public void cancelPreorder(Long orderId, Long reservationId, String reason) {
+        cancelOrders("/internal/orders/" + orderId + "/cancel", new CancelRequest(reason, reservationId), reservationId);
+    }
+
+    /**
+     * Отмена предзаказа по id брони, когда id заказа неизвестен — ответ preorder потерялся (AT-10b):
+     * {@code POST /internal/orders/cancel-by-reservation {reservationId, reason}}; 404 «нет предзаказа» — ок.
+     */
+    public void cancelPreorderByReservation(Long reservationId, String reason) {
+        cancelOrders("/internal/orders/cancel-by-reservation", new CancelRequest(reason, reservationId), reservationId);
+    }
+
+    private void cancelOrders(String path, CancelRequest body, Long reservationId) {
         try {
-            CancelResult result = restClient.post()
-                    .uri("/internal/orders/{id}/cancel", orderId)
+            CancelResult result = withRetry(path, () -> restClient.post()
+                    .uri(path)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new CancelRequest(reason, reservationId))
+                    .body(body)
                     .retrieve()
-                    .body(CancelResult.class);
+                    .toEntity(CancelResult.class)).getBody();
             if (result != null && result.notCancelled() != null && !result.notCancelled().isEmpty()) {
-                log.warn("Бронь {}: предзаказ {} отменён частично, кухня уже готовит: {}", reservationId, orderId,
+                log.warn("Бронь {}: предзаказ отменён частично, кухня уже готовит: {}", reservationId,
                         result.notCancelled());
             }
-        } catch (RuntimeException e) {
-            log.warn("order не отменил предзаказ {} отменённой брони: {}", orderId, e.getMessage());
+        } catch (NotFoundException e) {
+            log.info("Бронь {}: предзаказа в order нет — отменять нечего", reservationId);
         }
     }
 
