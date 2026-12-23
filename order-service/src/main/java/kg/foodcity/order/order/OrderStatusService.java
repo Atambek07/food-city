@@ -184,6 +184,7 @@ public class OrderStatusService {
                 kitchenSawIt || target != VenueOrderStatus.CANCELLED ? List.of(venueOrder.getId()) : List.of()));
         historyRepository.save(new StatusHistory(venueOrder.getOrder().getId(), venueOrder.getId(), from.name(),
                 target.name(), changedBy, now()));
+        events.publishEvent(new StatusChangedEvent(venueOrder.getOrder().getId(), venueOrder.getId(), target.name()));
     }
 
     /**
@@ -196,6 +197,7 @@ public class OrderStatusService {
         if (to != from) {
             order.setStatus(to);
             historyRepository.save(new StatusHistory(order.getId(), null, from.name(), to.name(), changedBy, now()));
+            events.publishEvent(new StatusChangedEvent(order.getId(), null, to.name()));
         }
     }
 

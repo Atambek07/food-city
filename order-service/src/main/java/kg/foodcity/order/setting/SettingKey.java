@@ -16,7 +16,8 @@ public enum SettingKey {
     ORDER_NUMBER_PREFIX("order.number.prefix"),
     ORDER_NUMBER_DIGITS("order.number.digits"),
     LOYALTY_EARN_RATE("loyalty.earn_rate"),
-    LOYALTY_MAX_SPEND_SHARE("loyalty.max_spend_share");
+    LOYALTY_MAX_SPEND_SHARE("loyalty.max_spend_share"),
+    TELEGRAM_SUBSCRIPTION_RETENTION("telegram.subscription.retention");
 
     private final String key;
 

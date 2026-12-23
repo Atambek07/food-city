@@ -1,0 +1,76 @@
+package kg.foodcity.order.notify;
+
+import java.time.Duration;
+import okhttp3.OkHttpClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
+import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
+import org.telegram.telegrambots.meta.generics.TelegramClient;
+
+/**
+ * Telegram-бот включается только с токеном из env ({@link TelegramEnabled}); без него бина клиента и long polling
+ * нет, сервис работает без бота ({@link TelegramSender} молчит).
+ * <p>
+ * Long polling — только один экземпляр order-service на токен: второй получит от Telegram 409 Conflict. Для
+ * второго экземпляра (или отладки рядом с продом) — {@code app.telegram.polling.enabled=false}: отправка работает,
+ * {@code /start} не принимается.
+ */
+@Configuration
+@EnableAsync
+class TelegramConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(TelegramConfig.class);
+
+    /**
+     * Свой ограниченный пул отправки: медленный Telegram не съест общий пул и память. Очередь переполнена —
+     * сообщение выбрасывается с warn (уведомление не критично, статус уже сохранён).
+     */
+    @Bean
+    ThreadPoolTaskExecutor telegramExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(500);
+        executor.setThreadNamePrefix("telegram-");
+        executor.setRejectedExecutionHandler((task, pool) ->
+                log.warn("Telegram: очередь отправки переполнена (500), сообщение выброшено"));
+        return executor;
+    }
+
+    /** Отправка с явными таймаутами: подключение 5 с, ответ 10 с. */
+    @Bean
+    @Conditional(TelegramEnabled.class)
+    TelegramClient telegramClient(@Value("${app.telegram.token}") String token) {
+        OkHttpClient http = new OkHttpClient.Builder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .readTimeout(Duration.ofSeconds(10))
+                .build();
+        return new OkHttpTelegramClient(http, token);
+    }
+
+    /**
+     * Long polling: поток библиотеки забирает обновления и отдаёт их {@link TelegramBot}; закрывается со Spring.
+     * Ошибка регистрации не роняет сервис: лог и работа без приёма команд.
+     */
+    @Bean(destroyMethod = "close")
+    @Conditional(TelegramEnabled.class)
+    @ConditionalOnProperty(name = "app.telegram.polling.enabled", havingValue = "true", matchIfMissing = true)
+    TelegramBotsLongPollingApplication telegramLongPolling(@Value("${app.telegram.token}") String token,
+            TelegramBot bot) {
+        TelegramBotsLongPollingApplication application = new TelegramBotsLongPollingApplication();
+        try {
+            application.registerBot(token, bot);
+        } catch (Exception e) {
+            log.error("Telegram: бот не запущен, работаем без него: {}", TelegramSender.describe(e, token));
+        }
+        return application;
+    }
+}

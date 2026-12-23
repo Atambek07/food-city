@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -51,4 +52,15 @@ public interface VenueOrderRepository extends JpaRepository<VenueOrder, Long> {
               and v.status = kg.foodcity.order.order.VenueOrderStatus.READY
             order by v.readyAt, v.id""")
     List<VenueOrder> findReadyToServe(Long hallId);
+
+    /** Табло: живые подзаказы рабочего дня, кроме доставки (её забирает курьер). */
+    @Query("""
+            select v from VenueOrder v join fetch v.order o
+            where o.businessDate = :businessDate
+              and o.type <> kg.foodcity.order.order.OrderType.DELIVERY
+              and v.status in (kg.foodcity.order.order.VenueOrderStatus.NEW,
+                               kg.foodcity.order.order.VenueOrderStatus.COOKING,
+                               kg.foodcity.order.order.VenueOrderStatus.READY)
+            order by o.number, v.id""")
+    List<VenueOrder> findForBoard(LocalDate businessDate);
 }
