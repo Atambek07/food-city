@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
+import i18n from '../../i18n'
+import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
+import { AdminPage } from './AdminPage'
+import { tableUrl } from './QrDialog'
+
+const venues = [{ id: 1, slug: 'kese', name: { kg: 'KESE Чайканасы', ru: 'KESE Чайкана' }, isPaused: false, isOpenNow: true, sortOrder: 1, ratingAvg: 0, ratingCount: 0, hours: [], logoUrl: '/kese.png' }]
+const halls = [{ id: 3, name: { kg: '1-кабат', ru: '1 этаж' }, floor: 1, bookable: true }]
+const users = [
+  { id: 7, phone: '+996700000001', name: 'Админ', role: 'ADMIN', active: true, lang: 'ru' },
+  { id: 8, phone: '+996700000002', name: 'Бакыт', role: 'COOK', venueId: 1, active: true, lang: 'kg' },
+]
+const page = (path: string) => renderWithProviders(<Routes><Route path="/admin/*" element={<AdminPage />} /></Routes>, path)
+
+describe('AdminPage', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('ru')
+    loginAs({ role: 'ADMIN', sub: '7' })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('сотрудники: «это вы» без удаления, новый официант с залом', async () => {
+    const fetchMock = mockFetch({
+      'GET /core/api/admin/users': users,
+      'GET /core/api/admin/venues': venues,
+      'GET /core/api/admin/halls': halls,
+      'POST /core/api/admin/users': { ...users[1], id: 9 },
+    })
+    const user = userEvent.setup()
+    page('/admin/users')
+    const self = (await screen.findByText('это вы')).closest('tr')!
+    expect(within(self).queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument()
+    expect(await screen.findByText('KESE Чайкана')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Добавить' }))
+    const form = screen.getByRole('form', { name: 'Добавить' })
+    await user.type(within(form).getByLabelText('Имя'), 'Нурлан')
+    await user.type(within(form).getByLabelText('Телефон'), '700000003')
+    await user.type(within(form).getByLabelText('Пароль'), 'secret123')
+    await user.selectOptions(within(form).getByLabelText('Роль'), 'WAITER')
+    await user.selectOptions(within(form).getByLabelText('Зал'), '3')
+    await user.click(within(form).getByRole('button', { name: 'Сохранить' }))
+    expect(bodyOf(fetchMock, 'POST /core/api/admin/users')).toEqual({
+      name: 'Нурлан', phone: '+996700000003', email: null, password: 'secret123', role: 'WAITER', venueId: null, hallId: 3, active: true, lang: 'ru',
+    })
+  })
+
+  it('точки: изменение сохраняет поля, которых нет в форме (PUT целиком)', async () => {
+    const fetchMock = mockFetch({ 'GET /core/api/admin/venues': venues, 'PUT /core/api/admin/venues/1': venues[0] })
+    const user = userEvent.setup()
+    page('/admin/venues')
+    await user.click(await screen.findByRole('button', { name: 'Изменить' }))
+    await user.click(screen.getByLabelText('Временно закрыто'))
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(bodyOf(fetchMock, 'PUT /core/api/admin/venues/1')).toMatchObject({ slug: 'kese', isPaused: true, logoUrl: '/kese.png' })
+  })
+
+  it('ссылка QR стола', () => {
+    expect(tableUrl('ab c', 'https://foodcity.kg')).toBe('https://foodcity.kg/t/ab%20c')
+  })
+})

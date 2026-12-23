@@ -8,6 +8,7 @@ import { StaffLoginPage } from './features/staff/StaffLoginPage'
 import { KitchenPage } from './features/kitchen/KitchenPage'
 import { WaiterPage } from './features/waiter/WaiterPage'
 import { CashierPage } from './features/cashier/CashierPage'
+import { AdminPage } from './features/admin/AdminPage'
 
 /** Гостевые экраны: узкая колонка и шапка бренда. Экраны персонала — на всю ширину, со своей шапкой. */
 function GuestLayout() {
@@ -34,6 +35,7 @@ export default function App() {
       <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
+      <Route path="/admin/*" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
     </Routes>
   )
 }
