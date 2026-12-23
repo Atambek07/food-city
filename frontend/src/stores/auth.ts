@@ -8,7 +8,7 @@ interface AuthState {
   logout: () => void
 }
 
-/** Токены входа. shortcut: обновление по refresh при 401 не сделано — добавить вместе с экраном входа (AT-12b/AT-13). */
+/** Токены входа. Обновление access по refresh — `ensureFreshToken` в api/client (AT-13a). */
 export const useAuth = create<AuthState>()(
   persist(
     (set) => ({
@@ -20,3 +20,10 @@ export const useAuth = create<AuthState>()(
     { name: 'fc-auth' },
   ),
 )
+
+// Вторая вкладка вошла, вышла или обновила токены — подхватываем, чтобы не отправить старый refresh
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'fc-auth') void useAuth.persist.rehydrate()
+  })
+}
