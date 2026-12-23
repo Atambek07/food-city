@@ -96,7 +96,7 @@ class OrderSecurityTest {
         mvc.perform(post("/internal/notify")).andExpect(status().isForbidden());
         mvc.perform(post(URI.create("/%69nternal/notify"))).andExpect(status().isForbidden());
         mvc.perform(post("/internal/notify").with(as("ADMIN"))).andExpect(status().isForbidden());
-        mvc.perform(post("/internal/notify").header("X-Internal-Key", "test-only-internal-key"))
+        mvc.perform(post("/internal/notify").header("X-Internal-Key", "test-only-internal-key-at-least-32-chars"))
                 .andExpect(passesSecurity());
     }
 

@@ -48,6 +48,8 @@ services:
     environment:
       ORDER_DB_URL: jdbc:postgresql://order-db:5432/order_db
       CORE_URL: http://core-service:8081
+      # Учебный банк включён по умолчанию (решение 2026-12-22)
+      SPRING_PROFILES_ACTIVE: training-bank
     ports:
       - "8082:8082"
     depends_on:

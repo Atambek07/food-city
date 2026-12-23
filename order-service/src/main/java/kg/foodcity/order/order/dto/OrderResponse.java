@@ -66,10 +66,13 @@ public record OrderResponse(
         }
     }
 
-    /** {@code number} — уже отформатированный номер ({@code F-0142}), формат зависит от настроек. */
-    public static OrderResponse from(Order order, String number) {
+    /**
+     * {@code number} — уже отформатированный номер ({@code F-0142}), формат зависит от настроек;
+     * {@code paymentId} — текущий (последний) платёж заказа или null.
+     */
+    public static OrderResponse from(Order order, String number, Long paymentId) {
         return new OrderResponse(order.getId(), number, order.getPublicToken(), order.getType(), order.getStatus(),
-                order.getPaymentMethod(), order.getPaymentStatus(), null, maskPhone(order.getPhone()), order.getTableNumber(), order.isServeToTable(), order.getScheduledAt(),
+                order.getPaymentMethod(), order.getPaymentStatus(), paymentId, maskPhone(order.getPhone()), order.getTableNumber(), order.isServeToTable(), order.getScheduledAt(),
                 order.getReservationId(), order.getSubtotal(), order.getDiscount(), order.getPointsUsed(),
                 order.getDeliveryFee(), order.getTotal(), order.getPromoCode(), order.getComment(), order.getLang(),
                 order.getCreatedAt(), DeliveryInfo.from(order.getDelivery()),

@@ -15,7 +15,8 @@ import org.springframework.test.web.servlet.MockMvc;
  * Общая основа API-тестов заказов: настоящий PostgreSQL (Testcontainers), core подменён mock-клиентом
  * (core /internal/quote сделают в AT-04b). Один Spring-контекст на все наследники — контейнер БД один.
  */
-@SpringBootTest
+// настоящий порт: учебный банк шлёт callback по HTTP, как внешний сервис
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 abstract class OrderApiTestBase {
@@ -32,6 +33,6 @@ abstract class OrderApiTestBase {
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE orders, order_counter RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE orders, order_counter, payment, bank_payment RESTART IDENTITY CASCADE");
     }
 }

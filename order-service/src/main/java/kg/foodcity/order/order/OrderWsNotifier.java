@@ -7,6 +7,7 @@ import java.util.Set;
 import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.kitchen.dto.KitchenTicket;
 import kg.foodcity.order.order.dto.OrderResponse;
+import kg.foodcity.order.payment.PaymentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,11 +34,14 @@ class OrderWsNotifier {
     private final OrderRepository orderRepository;
     private final OrderNumberService numbers;
     private final ApplicationEventPublisher events;
+    private final PaymentRepository paymentRepository;
 
-    OrderWsNotifier(OrderRepository orderRepository, OrderNumberService numbers, ApplicationEventPublisher events) {
+    OrderWsNotifier(OrderRepository orderRepository, OrderNumberService numbers, ApplicationEventPublisher events,
+            PaymentRepository paymentRepository) {
         this.orderRepository = orderRepository;
         this.numbers = numbers;
         this.events = events;
+        this.paymentRepository = paymentRepository;
     }
 
     @EventListener
@@ -70,7 +74,8 @@ class OrderWsNotifier {
         try {
             Order order = orderRepository.findById(orderId).orElseThrow();
             String number = numbers.format(order.getNumber());
-            events.publishEvent(new WsEvent("/topic/orders/" + order.getPublicToken(), OrderResponse.from(order, number)));
+            events.publishEvent(new WsEvent("/topic/orders/" + order.getPublicToken(), OrderResponse.from(order, number,
+                    paymentRepository.findLastIdByOrderId(orderId))));
             for (VenueOrder venueOrder : order.getVenueOrders()) {
                 // неоплаченный онлайн-заказ кухня не видит: он ещё может не состояться
                 if (venueOrderIds.contains(venueOrder.getId())

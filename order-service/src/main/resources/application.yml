@@ -31,6 +31,10 @@ app:
   internal-key: ${INTERNAL_KEY}
   # Адрес core-service для /internal/quote (ТЗ §8)
   core-url: ${CORE_URL}
+  # Учебный банк (профиль training-bank, ADR 0003): ключ подписи callback и адрес, куда банк его шлёт
+  bank:
+    hmac-secret: ${BANK_HMAC_SECRET}
+    callback-url: ${BANK_CALLBACK_URL:http://localhost:${server.port}/api/payments/callback}
 
 management:
   endpoints:

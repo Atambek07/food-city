@@ -35,16 +35,22 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     // id без ведущих нулей: /topic/kitchen/01 — другой адрес брокера, сообщения точки 1 туда не придут
     private static final Pattern KITCHEN = Pattern.compile("/topic/kitchen/([1-9]\\d{0,17})");
     private static final Pattern WAITER = Pattern.compile("/topic/waiter/([1-9]\\d{0,17})");
+    private static final Pattern PAYMENT = Pattern.compile("/topic/payments/([1-9]\\d{0,17})");
+
+    /** Заголовок SUBSCRIBE с секретным токеном заказа для {@code /topic/payments/{id}} (решение AT-03 №13). */
+    public static final String TOKEN_HEADER = "token";
 
     private final JwtDecoder jwtDecoder;
     private final JwtAuthenticationConverter authenticationConverter;
     private final Clock clock;
+    private final PaymentTopicAccess paymentAccess;
 
     public StompAuthInterceptor(JwtDecoder jwtDecoder, JwtAuthenticationConverter authenticationConverter,
-            Clock clock) {
+            Clock clock, PaymentTopicAccess paymentAccess) {
         this.jwtDecoder = jwtDecoder;
         this.authenticationConverter = authenticationConverter;
         this.clock = clock;
+        this.paymentAccess = paymentAccess;
     }
 
     @Override
@@ -57,7 +63,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
             authenticate(accessor);
         } else if (command == StompCommand.SUBSCRIBE) {
-            checkSubscribe(accessor.getDestination(), accessor.getUser());
+            checkSubscribe(accessor.getDestination(), accessor.getUser(), accessor.getFirstNativeHeader(TOKEN_HEADER));
         } else if (command == StompCommand.SEND) {
             throw new AccessDeniedException("Клиент не отправляет сообщения, только подписывается");
         }
@@ -76,8 +82,15 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         accessor.setUser(authenticationConverter.convert(jwt));
     }
 
-    /** Правила топиков ТЗ §11. {@code /topic/payments/{id}} откроет AT-06 вместе с проверкой {@code token} (AT-03 №13). */
     void checkSubscribe(String destination, Principal user) {
+        checkSubscribe(destination, user, null);
+    }
+
+    /**
+     * Правила топиков ТЗ §11. {@code /topic/payments/{id}} — только с заголовком {@code token} = publicToken заказа
+     * этого платежа (решение AT-03 №13): id платежа последовательный, без токена чужие платежи перебирались бы.
+     */
+    void checkSubscribe(String destination, Principal user, String token) {
         if (destination == null) {
             throw new AccessDeniedException("Не указан топик");
         }
@@ -92,6 +105,13 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         Matcher waiter = WAITER.matcher(destination);
         if (waiter.matches()) {
             requireClaim(staff(user, "WAITER"), "hallId", waiter.group(1));
+            return;
+        }
+        Matcher payment = PAYMENT.matcher(destination);
+        if (payment.matches()) {
+            if (token == null || !paymentAccess.canSubscribe(Long.parseLong(payment.group(1)), token)) {
+                throw new AccessDeniedException("Нужен token заказа этого платежа");
+            }
             return;
         }
         if (destination.equals("/topic/cashier")) {
