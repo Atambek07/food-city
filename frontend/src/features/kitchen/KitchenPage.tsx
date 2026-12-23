@@ -67,6 +67,17 @@ export function KitchenPage() {
     else queryClient.setQueryData<Ticket[]>(queryKey, (list = []) => upsertById(list, ticket))
   }, { onConnect: () => void queryClient.invalidateQueries({ queryKey: ['kitchen'] }) })
 
+  // ошибка прошлого действия не должна всплывать в новом окне
+  const openAccept = (ticket: Ticket | null) => {
+    action.reset()
+    setAccepting(ticket)
+  }
+  const openCancel = (ticket: Ticket | null) => {
+    action.reset()
+    setCancelling(ticket)
+  }
+  const dialogOpen = !!accepting || !!cancelling
+
   const hasNew = tickets.data?.some((x) => x.status === 'NEW') ?? false
   useEffect(() => {
     const timer = setInterval(() => {
@@ -107,7 +118,7 @@ export function KitchenPage() {
     >
       {!venueId && <p role="alert" className="p-4">{t('kitchen.noVenue')}</p>}
       <QueryState isLoading={tickets.isLoading} error={tickets.error} onRetry={() => void tickets.refetch()} />
-      {action.error && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
+      {action.error && !dialogOpen && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
       <div className="grid gap-4 p-4 md:grid-cols-3">
         {COLUMNS.map((column) => {
           const list = (tickets.data ?? []).filter((x) => x.status === column.status).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -136,7 +147,7 @@ export function KitchenPage() {
                       <TicketItems items={ticket.items} />
                       {ticket.comment && <p className="mt-2 rounded-lg bg-black/30 p-2 italic">«{ticket.comment}»</p>}
                       <div className="mt-3 flex gap-2">
-                        {ticket.status === 'NEW' && <button type="button" onClick={() => setAccepting(ticket)} className="btn btn-primary min-h-12 flex-1">{t('kitchen.accept')}</button>}
+                        {ticket.status === 'NEW' && <button type="button" onClick={() => openAccept(ticket)} className="btn btn-primary min-h-12 flex-1">{t('kitchen.accept')}</button>}
                         {ticket.status === 'COOKING' && (
                           <button type="button" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/kitchen/orders/${ticket.id}/ready${stationQuery}` })} className="btn btn-ok min-h-12 flex-1">
                             {t('kitchen.ready')}
@@ -147,7 +158,7 @@ export function KitchenPage() {
                             {t('kitchen.handed')}
                           </button>
                         )}
-                        <button type="button" onClick={() => setCancelling(ticket)} className="btn min-h-12 border border-cream/40">{t('staff.cancel')}</button>
+                        <button type="button" onClick={() => openCancel(ticket)} className="btn min-h-12 border border-cream/40">{t('staff.cancel')}</button>
                       </div>
                     </li>
                   )
@@ -162,8 +173,9 @@ export function KitchenPage() {
         <AcceptDialog
           ticket={accepting}
           busy={action.isPending}
+          error={action.error}
           onAccept={(etaMinutes) => action.mutate({ path: `/api/kitchen/orders/${accepting.id}/accept`, body: { etaMinutes } })}
-          onClose={() => setAccepting(null)}
+          onClose={() => openAccept(null)}
         />
       )}
       {cancelling && (
@@ -171,8 +183,9 @@ export function KitchenPage() {
           title={t('kitchen.cancelTitle', { number: cancelling.orderNumber })}
           required
           busy={action.isPending}
+          error={action.error}
           onSubmit={(reason) => action.mutate({ path: `/api/kitchen/orders/${cancelling.id}/cancel`, body: { reason } })}
-          onClose={() => setCancelling(null)}
+          onClose={() => openCancel(null)}
         />
       )}
     </StaffShell>
@@ -182,11 +195,11 @@ export function KitchenPage() {
 const clampEta = (n: number) => Math.min(240, Math.max(1, n)) // AcceptRequest: 1…240
 
 /** Принять с ETA (дизайн V2-KitchenAccept): по умолчанию подсказка сервера, 5/10/15 и −5/+5/+10. */
-function AcceptDialog({ ticket, busy, onAccept, onClose }: { ticket: Ticket; busy: boolean; onAccept: (eta: number) => void; onClose: () => void }) {
+function AcceptDialog({ ticket, busy, error, onAccept, onClose }: { ticket: Ticket; busy: boolean; error: Error | null; onAccept: (eta: number) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const [eta, setEta] = useState(clampEta(ticket.suggestedEtaMinutes || 10))
   return (
-    <Dialog title={t('kitchen.acceptTitle', { number: ticket.orderNumber })} onClose={onClose}>
+    <Dialog title={t('kitchen.acceptTitle', { number: ticket.orderNumber })} onClose={onClose} error={error}>
       <p className="font-medium">{t('kitchen.eta')}</p>
       <div role="group" aria-label={t('kitchen.eta')} className="mt-2 grid grid-cols-3 gap-2">
         {[5, 10, 15].map((n) => (

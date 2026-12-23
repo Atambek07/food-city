@@ -101,7 +101,7 @@ export function CashierPage() {
               />
             </>
           ) : selected ? (
-            <OrderDetail order={selected} />
+            <OrderDetail key={selected.id} order={selected} />
           ) : (
             <p className="text-muted">{t('cashier.select')}</p>
           )}
@@ -124,6 +124,10 @@ function OrderDetail({ order }: { order: Order }) {
       return queryClient.invalidateQueries({ queryKey: ['cashier'] })
     },
   })
+  const openDialog = (next: 'cancel' | 'refund' | null) => {
+    action.reset()
+    setDialog(next)
+  }
   const closed = order.status === 'CANCELLED' || order.status === 'COMPLETED'
   const unpaid = order.paymentStatus === 'UNPAID' || order.paymentStatus === 'PENDING'
   const base = `/api/cashier/orders/${order.id}`
@@ -156,7 +160,7 @@ function OrderDetail({ order }: { order: Order }) {
       <p className="mt-4 flex justify-between border-t pt-3 text-xl font-bold"><span>{t('staff.total')}</span><span className="tabular-nums">{money(order.total)}</span></p>
       <p className={`mt-1 font-semibold ${order.paymentStatus === 'PAID' ? 'text-st-ready-ink' : 'text-st-cooking-ink'}`}>{t(`payStatus.${order.paymentStatus}`)}</p>
 
-      {action.error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
+      {action.error && !dialog && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
       {!closed && unpaid && (
         <div role="group" aria-label={t('staff.paid')} className="mt-4 grid grid-cols-3 gap-2">
           {PAY_METHODS.map((method) => (
@@ -167,17 +171,18 @@ function OrderDetail({ order }: { order: Order }) {
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        {!closed && unpaid && <button type="button" onClick={() => setDialog('cancel')} className="btn btn-secondary">{t('cashier.cancel')}</button>}
-        {order.status !== 'CANCELLED' && order.paymentStatus === 'PAID' && <button type="button" onClick={() => setDialog('refund')} className="btn btn-secondary">{t('cashier.refund')}</button>}
+        {!closed && unpaid && <button type="button" onClick={() => openDialog('cancel')} className="btn btn-secondary">{t('cashier.cancel')}</button>}
+        {order.status !== 'CANCELLED' && order.paymentStatus === 'PAID' && <button type="button" onClick={() => openDialog('refund')} className="btn btn-secondary">{t('cashier.refund')}</button>}
       </div>
       {dialog && (
         <ReasonDialog
           title={t(dialog === 'cancel' ? 'cashier.cancelTitle' : 'cashier.refundTitle', { number: order.number })}
           required={dialog === 'cancel'}
           busy={action.isPending}
+          error={action.error}
           // у возврата причина необязательна: пусто → сервер пишет «Возврат на кассе»
           onSubmit={(reason) => action.mutate({ path: `${base}/${dialog}`, body: reason ? { reason } : undefined })}
-          onClose={() => setDialog(null)}
+          onClose={() => openDialog(null)}
         />
       )}
     </article>
