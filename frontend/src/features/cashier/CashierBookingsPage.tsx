@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
+import { problemText } from '../../api/problem'
+import { useClaims } from '../../auth/RequireRole'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
 import { ReasonDialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
@@ -15,7 +17,6 @@ import { formatDate, lateMinutes, maskPhone, minutesOf, NO_SHOW_AFTER_MIN, type 
 const bookingsQuery = (date: string) => ({
   queryKey: ['cashier-bookings', date],
   queryFn: () => api<Reservation[]>('core', `/api/cashier/reservations?date=${date}`),
-  refetchInterval: 30_000, // страховка от потерянных событий WS и для «опаздывают N мин»
 })
 
 const tab = ({ isActive }: { isActive: boolean }) => `btn ${isActive ? 'bg-peach text-brand-dark' : 'text-cream'}`
@@ -23,11 +24,13 @@ const tab = ({ isActive }: { isActive: boolean }) => `btn ${isActive ? 'bg-peach
 /** Вкладки кассы «Заказы | Брони · N» (эталон V2-CashierBookings): N — заявки на сегодня, ждущие подтверждения. */
 export function CashierTabs() {
   const { t } = useTranslation()
+  const { role } = useClaims()
   const today = useQuery(bookingsQuery(bishkekParts().date))
   const pending = today.data?.filter((r) => r.status === 'PENDING').length ?? 0
   return (
     <nav aria-label={t('cashier.sections')} className="flex gap-1">
-      <NavLink to="/cashier" end className={tab}>{t('cashier.orders')}</NavLink>
+      {/* /cashier — только CASHIER; ADMIN видит лишь брони */}
+      {role === 'CASHIER' && <NavLink to="/cashier" end className={tab}>{t('cashier.orders')}</NavLink>}
       <NavLink to="/cashier/bookings" className={tab}>{t('cashier.bookings')}{pending > 0 && ` · ${pending}`}</NavLink>
     </nav>
   )
@@ -68,7 +71,8 @@ export function CashierBookingsPage() {
   const queryClient = useQueryClient()
   const [date, setDate] = useState(() => bishkekParts().date)
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const list = useQuery(bookingsQuery(date))
+  // страховка от потерянных событий WS и для «опаздывают N мин»; счётчик вкладки берёт тот же кэш
+  const list = useQuery({ ...bookingsQuery(date), refetchInterval: 30_000 })
   const resync = () => void queryClient.invalidateQueries({ queryKey: ['cashier-bookings'] })
   // новая бронь приходит в общий топик кассы (core → order /internal/notify)
   useStomp('/topic/cashier', resync, { onConnect: resync })
@@ -146,10 +150,9 @@ function BookingDetail({ r }: { r: Reservation }) {
   const action = useMutation({
     mutationFn: ({ op, reason }: { op: 'confirm' | 'seat' | 'no-show' | 'cancel'; reason?: string }) =>
       api<Reservation>('core', `/api/cashier/reservations/${r.id}/${op}`, { method: 'POST', body: reason ? JSON.stringify({ reason }) : undefined }),
-    onSuccess: () => {
-      setRejecting(false)
-      return queryClient.invalidateQueries({ queryKey: ['cashier-bookings'] })
-    },
+    onSuccess: () => setRejecting(false),
+    // и после ошибки: 409 «статус уже другой» — список устарел
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cashier-bookings'] }),
   })
   const started = Date.now() >= Date.parse(r.startsAt)
   const open = r.status === 'AWAITING_DEPOSIT' || r.status === 'PENDING' || r.status === 'CONFIRMED'
@@ -171,7 +174,7 @@ function BookingDetail({ r }: { r: Reservation }) {
       {r.comment && <p className="mt-3 italic">{t('cashier.comment')}: «{r.comment}»</p>}
       {r.cancelReason && <p className="mt-3">{t('booking.reason', { reason: r.cancelReason })}</p>}
 
-      {action.error && !rejecting && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
+      {action.error && !rejecting && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(action.error, t)}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         {r.status === 'PENDING' && <button type="button" disabled={action.isPending} onClick={() => action.mutate({ op: 'confirm' })} className="btn btn-primary min-h-12">{t('cashier.confirm')}</button>}
         {r.status === 'CONFIRMED' && <button type="button" disabled={action.isPending} onClick={() => action.mutate({ op: 'seat' })} className="btn btn-ok min-h-12">{t('cashier.seat')}</button>}
@@ -185,7 +188,7 @@ function BookingDetail({ r }: { r: Reservation }) {
           title={t('cashier.rejectTitle', { name: r.name })}
           required
           busy={action.isPending}
-          error={action.error}
+          error={action.error ? new Error(problemText(action.error, t)) : null}
           onSubmit={(reason) => action.mutate({ op: 'cancel', reason })}
           onClose={() => setRejecting(false)}
         />

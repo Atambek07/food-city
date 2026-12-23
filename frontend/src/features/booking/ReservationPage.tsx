@@ -46,6 +46,8 @@ export function ReservationPage() {
       queryClient.setQueryData(key, r)
       setConfirmCancel(false)
     },
+    // 409 — статус уже сменился (кассир, планировщик): показываем свежую бронь
+    onError: () => queryClient.invalidateQueries({ queryKey: key }),
   })
 
   const r = reservation.data
