@@ -10,6 +10,7 @@ import { BankPage } from './features/bank/BankPage'
 import { StatusPage } from './features/status/StatusPage'
 import { LoginPage } from './features/account/LoginPage'
 import { RegisterPage } from './features/account/RegisterPage'
+import { MePage } from './features/account/MePage'
 import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/o/:token" element={<StatusPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/me" element={<MePage />} />
       </Route>
       <Route path="/bank/pay/:id" element={<BankPage />} />
       <Route path="/staff/login" element={<StaffLoginPage />} />
