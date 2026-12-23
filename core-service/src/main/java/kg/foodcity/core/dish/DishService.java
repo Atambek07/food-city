@@ -1,0 +1,120 @@
+package kg.foodcity.core.dish;
+
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.common.error.BadRequestException;
+import kg.foodcity.core.common.error.ConflictException;
+import kg.foodcity.core.common.error.NotFoundException;
+import kg.foodcity.core.common.security.OwnershipGuard;
+import kg.foodcity.core.dish.dto.DishRequest;
+import kg.foodcity.core.dish.dto.DishResponse;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Вся логика блюд. Менеджер работает только с блюдами своей точки (ТЗ §4), категория блюда — той же точки.
+ * <p>
+ * Изменение защищено версией: клиент присылает {@code version}, которую получил в GET. Если с тех пор блюдо
+ * кто-то изменил, версии не совпадут → 409, и чужие правки не затрутся молча.
+ */
+@Service
+@Transactional(readOnly = true)
+public class DishService {
+
+    private final DishRepository dishRepository;
+    private final CategoryRepository categoryRepository;
+    private final OwnershipGuard ownershipGuard;
+
+    public DishService(DishRepository dishRepository, CategoryRepository categoryRepository,
+            OwnershipGuard ownershipGuard) {
+        this.dishRepository = dishRepository;
+        this.categoryRepository = categoryRepository;
+        this.ownershipGuard = ownershipGuard;
+    }
+
+    /**
+     * Блюда своей точки, все — и в стоп-листе, и скрытые по расписанию (это админка, не меню гостя).
+     * categoryId чужой точки вернёт пустой список: фильтр всегда идёт и по точке из токена.
+     */
+    public List<DishResponse> findAll(Long categoryId) {
+        Long venueId = ownershipGuard.currentVenueId();
+        List<Dish> dishes = categoryId == null
+                ? dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(venueId)
+                : dishRepository.findAllByVenueIdAndCategoryIdOrderByIdAsc(venueId, categoryId);
+        return dishes.stream().map(DishResponse::from).toList();
+    }
+
+    public DishResponse findById(Long id) {
+        return DishResponse.from(getOwnDish(id));
+    }
+
+    @Transactional
+    public DishResponse create(DishRequest request) {
+        Long venueId = ownershipGuard.currentVenueId();
+        requireOwnCategory(request.categoryId(), venueId);
+        Dish dish = new Dish();
+        // точка — из токена, не из запроса; version в POST не нужна — её выдаст Hibernate (0)
+        dish.setVenueId(venueId);
+        apply(request, dish);
+        return DishResponse.from(dishRepository.save(dish));
+    }
+
+    @Transactional
+    public DishResponse update(Long id, DishRequest request) {
+        Dish dish = getOwnDish(id);
+        if (request.version() == null) {
+            throw new BadRequestException("Укажите version — её отдаёт GET блюда");
+        }
+        if (!request.version().equals(dish.getVersion())) {
+            throw new ConflictException("Блюдо уже изменил другой пользователь, обновите страницу");
+        }
+        requireOwnCategory(request.categoryId(), dish.getVenueId());
+        apply(request, dish);
+        // UPDATE сейчас, а не при коммите: так в ответ попадёт уже новая version, и следующий PUT с ней пройдёт
+        dishRepository.flush();
+        return DishResponse.from(dish);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Dish dish = getOwnDish(id);
+        // блюдо в комбо → 409: комбо появятся на этапе 2 (AT-14a), тогда здесь добавится проверка
+        dishRepository.delete(dish);
+    }
+
+    /** Нет такого блюда → 404; блюдо другой точки → 403. */
+    private Dish getOwnDish(Long id) {
+        Dish dish = dishRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Блюдо с id " + id + " не найдено"));
+        ownershipGuard.checkVenue(dish.getVenueId());
+        return dish;
+    }
+
+    /** Категория должна существовать и быть той же точки → иначе 400. Чужую не отличаем от несуществующей. */
+    private void requireOwnCategory(Long categoryId, Long venueId) {
+        boolean own = categoryRepository.findById(categoryId)
+                .map(category -> category.getVenueId().equals(venueId))
+                .orElse(false);
+        if (!own) {
+            throw new BadRequestException("Категория с id " + categoryId + " не найдена в вашей точке");
+        }
+    }
+
+    private static void apply(DishRequest request, Dish dish) {
+        dish.setCategoryId(request.categoryId());
+        dish.setNameKg(request.name().kg());
+        dish.setNameRu(request.name().ru());
+        dish.setDescriptionKg(request.description() == null ? null : request.description().kg());
+        dish.setDescriptionRu(request.description() == null ? null : request.description().ru());
+        // всегда 2 знака: "350" сохранится и вернётся как "350.00" (больше 2 знаков не пропустит @Digits)
+        dish.setPrice(request.price().setScale(2, RoundingMode.HALF_UP));
+        dish.setWeight(request.weight());
+        dish.setPrepMinutes(request.prepMinutes());
+        dish.setTags(request.tags() == null ? new ArrayList<>() : new ArrayList<>(request.tags()));
+        dish.setAvailable(request.available() == null || request.available());
+        dish.setAvailableFrom(request.availableFrom());
+        dish.setAvailableTo(request.availableTo());
+    }
+}
