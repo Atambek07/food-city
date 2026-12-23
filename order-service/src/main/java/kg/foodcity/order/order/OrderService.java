@@ -27,6 +27,7 @@ import kg.foodcity.order.order.dto.PreorderRequest;
 import kg.foodcity.order.order.dto.StaffOrderResponse;
 import kg.foodcity.order.payment.PaymentRepository;
 import kg.foodcity.order.payment.PaymentService;
+import kg.foodcity.order.promo.PromoService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
 import org.slf4j.Logger;
@@ -70,12 +71,13 @@ public class OrderService {
     private final ApplicationEventPublisher events;
     private final PaymentService paymentService;
     private final PaymentRepository paymentRepository;
+    private final PromoService promoService;
 
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
             ApplicationEventPublisher events,
-            PaymentService paymentService, PaymentRepository paymentRepository) {
+            PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService) {
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -89,6 +91,7 @@ public class OrderService {
         this.events = events;
         this.paymentService = paymentService;
         this.paymentRepository = paymentRepository;
+        this.promoService = promoService;
     }
 
     /** Результат оформления: заказ и признак «создан сейчас» (201) или «повтор ключа» (200). */
@@ -245,6 +248,7 @@ public class OrderService {
         order.setPaymentStatus(PaymentStatus.UNPAID);
         order.setMoney(quote.subtotal(), quote.discount(), quote.pointsUsed(), BigDecimal.ZERO.setScale(2),
                 quote.deliveryFee(), quote.total());
+        order.setPromoCode(quote.promo() != null ? quote.promo().code() : null);
         order.setComment(request.comment());
         order.setLang(request.lang() != null ? request.lang() : headerLang);
         order.setIdempotencyKey(idempotencyKey);
@@ -266,6 +270,10 @@ public class OrderService {
                     a.comment()));
         }
         orderRepository.saveAndFlush(order);
+        if (quote.promo() != null) {
+            // повторная проверка была в validQuote; здесь — лимит на телефон и атомарное списание (откат вместе с заказом)
+            promoService.redeem(quote.promo(), order.getId(), order.getPhone());
+        }
 
         String by = caller != null ? caller.getSubject() : preorder != null ? OrderStatusService.SYSTEM : GUEST;
         historyRepository.save(new StatusHistory(order.getId(), null, null, order.getStatus().name(), by, now));

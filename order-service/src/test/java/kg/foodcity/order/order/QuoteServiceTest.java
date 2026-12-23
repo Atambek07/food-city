@@ -28,6 +28,7 @@ import kg.foodcity.order.order.client.InternalQuoteResponse;
 import kg.foodcity.order.order.dto.CartItem;
 import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.QuoteRequest;
+import kg.foodcity.order.promo.PromoService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,8 @@ class QuoteServiceTest {
 
     private final CoreClient core = mock(CoreClient.class);
     private final SettingService settings = mock(SettingService.class);
-    private final QuoteService service = new QuoteService(core, settings, CLOCK);
+    private final PromoService promos = mock(PromoService.class);
+    private final QuoteService service = new QuoteService(core, settings, CLOCK, promos);
 
     @Test
     void cartIsSplitByVenueInCartOrderAndMoneyIsSummedOnServer() {
@@ -190,8 +192,25 @@ class QuoteServiceTest {
     }
 
     @Test
-    void promoAndPointsAreNotAcceptedYet() {
+    void acceptedPromoGoesToDiscountAndTotal() {
         coreReturns(response(List.of(plov(0)), null));
+        when(promos.check(any(), any(), any(), any(), any(), any())).thenReturn(new PromoService.Check(
+                new PromoService.Applied(5L, "NEWYEAR", new BigDecimal("35.00")), null));
+
+        QuoteResult quote = service.quote(new QuoteRequest(OrderType.PICKUP, null, null, null, null,
+                List.of(cart(1)), "newyear", null));
+
+        assertThat(quote.errors()).isEmpty();
+        assertThat(quote.discount()).isEqualTo(new BigDecimal("35.00"));
+        assertThat(quote.total()).isEqualTo(new BigDecimal("315.00"));
+        assertThat(quote.promo().promoId()).isEqualTo(5L);
+    }
+
+    @Test
+    void rejectedPromoIsFieldErrorAndPointsAreNotAcceptedYet() {
+        coreReturns(response(List.of(plov(0)), null));
+        when(promos.check(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PromoService.Check(null, new FieldError("promoCode", "Промокод не найден")));
         QuoteRequest request = new QuoteRequest(OrderType.PICKUP, null, null, null, null, List.of(cart(1)),
                 "NEWYEAR", new BigDecimal("10.00"));
 
@@ -199,7 +218,8 @@ class QuoteServiceTest {
 
         assertThat(quote.errors()).extracting(FieldError::field).containsExactly("promoCode", "pointsToUse");
         assertThat(quote.discount()).isEqualTo(new BigDecimal("0.00"));
-        assertThat(quote.pointsUsed()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(quote.total()).isEqualTo(new BigDecimal("350.00"));
+        assertThat(quote.promo()).isNull();
     }
 
     private void deliverySettings(boolean enabled) {
