@@ -131,6 +131,16 @@ class AdminUserApiTest {
     }
 
     @Test
+    void hallWithWaiterCannotBeDeleted() throws Exception {
+        saveUser("+996700000013", Role.WAITER, null);
+
+        mvc.perform(auth(delete("/api/admin/halls/" + hallId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("К залу привязаны официанты, сначала переведите их в другой зал"));
+        assertThat(hallRepository.existsById(hallId)).isTrue();
+    }
+
+    @Test
     void venueAndHallAreClearedForOtherRoles() throws Exception {
         send(post(URL), body("+996700000005", "CASHIER", venueId, 7L, "pass-1234"))
                 .andExpect(status().isCreated())
