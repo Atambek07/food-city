@@ -177,12 +177,13 @@ public class PaymentService implements PaymentTopicAccess {
         List<Payment> existing = payments.findByOrderIdForUpdate(orderId);
         if (order.getPaymentStatus() == PaymentStatus.PAID) {
             Payment paid = existing.stream().filter(p -> p.getStatus() == Payment.Status.PAID).findFirst().orElse(null);
-            if (paid != null && paid.getProvider() == Payment.Provider.CASH && paid.getMethod() == method) {
+            // paid == null: платить было нечего (amountDue = 0), платежа нет — повтор тоже идемпотентен
+            if (paid == null || paid.getProvider() == Payment.Provider.CASH && paid.getMethod() == method) {
                 return order;
             }
             throw new ConflictException(paid != null && paid.getMethod() == Payment.Method.ONLINE
                     ? "Заказ уже оплачен онлайн: деньги не берите"
-                    : "Заказ уже оплачен" + (paid != null ? ": " + paid.getMethod() : ""));
+                    : "Заказ уже оплачен: " + paid.getMethod());
         }
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new ConflictException("Заказ отменён");

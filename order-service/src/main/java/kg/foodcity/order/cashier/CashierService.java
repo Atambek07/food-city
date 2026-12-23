@@ -1,7 +1,9 @@
 package kg.foodcity.order.cashier;
 
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -77,7 +79,7 @@ public class CashierService {
         Matcher number = NUMBER.matcher(query);
         String digits = query.replaceAll("\\D", "");
         if (query.isEmpty()) {
-            found = orders.findTop200ByStatusNotInOrderByCreatedAt(
+            found = orders.findTop200ByStatusNotInOrderByCreatedAtDesc(
                     EnumSet.of(OrderStatus.COMPLETED, OrderStatus.CANCELLED));
         } else if (number.matches()) {
             found = orders.findTop20ByNumberOrderByCreatedAtDesc(Integer.parseInt(number.group(1)));
@@ -87,7 +89,14 @@ public class CashierService {
         } else {
             found = List.of();
         }
-        return found.stream().map(this::toResponse).toList();
+        Map<Long, Long> paymentIds = new HashMap<>();
+        if (!found.isEmpty()) {
+            payments.findLastIdsByOrderIds(found.stream().map(Order::getId).toList())
+                    .forEach(row -> paymentIds.put((Long) row[0], (Long) row[1]));
+        }
+        return found.stream()
+                .map(o -> StaffOrderResponse.from(o, numbers.format(o.getNumber()), paymentIds.get(o.getId())))
+                .toList();
     }
 
     /**

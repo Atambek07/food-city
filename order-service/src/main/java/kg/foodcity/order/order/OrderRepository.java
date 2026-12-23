@@ -56,8 +56,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** Касса: поиск по последним цифрам телефона. */
     List<Order> findTop20ByPhoneEndingWithOrderByCreatedAtDesc(String digits);
 
-    /** Касса без запроса: незавершённые заказы, старые сверху. */
-    List<Order> findTop200ByStatusNotInOrderByCreatedAt(Collection<OrderStatus> finished);
+    /** Касса без запроса: незавершённые заказы, свежие сверху (иначе 200 зависших старых вытеснят новые). */
+    List<Order> findTop200ByStatusNotInOrderByCreatedAtDesc(Collection<OrderStatus> finished);
 
     /** Счёт стола: неоплаченные живые заказы стола за рабочий день (номер стола глобально уникален, AT-03 №12). */
     @Query("""

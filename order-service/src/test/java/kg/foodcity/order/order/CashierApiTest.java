@@ -105,6 +105,15 @@ class CashierApiTest extends OrderApiTestBase {
         cashier(get("/api/cashier/orders"))
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(first));
+        long third = id(cashier(createOrder("PICKUP", "CASH", "+996555700013")));
+        cashier(markPaid(third, "CASH")).andExpect(status().isOk());
+        // свежие сверху; id платежа в списке берётся одним запросом на все заказы
+        cashier(get("/api/cashier/orders"))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(third))
+                .andExpect(jsonPath("$[0].paymentId").isNumber())
+                .andExpect(jsonPath("$[1].id").value(first))
+                .andExpect(jsonPath("$[1].paymentId").value(org.hamcrest.Matchers.nullValue()));
         cashier(get("/api/cashier/orders").param("q", "x".repeat(21))).andExpect(status().isBadRequest());
     }
 

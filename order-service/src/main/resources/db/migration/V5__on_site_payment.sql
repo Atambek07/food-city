@@ -15,3 +15,6 @@ ALTER TABLE payment ADD COLUMN paid_by varchar(50);
 
 -- Оплата на месте одна на заказ: двойное нажатие или два официанта не создадут второй платёж
 CREATE UNIQUE INDEX payment_on_site_once ON payment (order_id) WHERE provider = 'CASH';
+
+-- Касса ищет по номеру за все дни: UNIQUE (business_date, number) по одному number не помогает
+CREATE INDEX orders_number_idx ON orders (number, created_at DESC);
