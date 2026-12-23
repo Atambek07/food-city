@@ -90,7 +90,7 @@ export function StatusPage() {
       <ul className="grid gap-3" aria-live="polite">
         {o.venueOrders.map((v) => (
           <li key={v.id} className={`rounded-3xl p-4 ${CARD[v.status]}`}>
-            <p className="flex items-baseline justify-between gap-2">
+            <p className="flex flex-wrap items-baseline justify-between gap-x-2">
               <span className="text-lg font-extrabold">{l(v.venueName)}</span>
               <span className="font-bold">
                 {t(`voStatus.${v.status}`)}
