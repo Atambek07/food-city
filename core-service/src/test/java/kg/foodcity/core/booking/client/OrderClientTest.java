@@ -69,14 +69,14 @@ class OrderClientTest {
                 .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body("""
                         {"id": 9001, "provider": "TRAINING_BANK", "amount": "4000.00", "status": "PENDING"}"""));
 
-        assertThat(client.createDeposit(7L, new BigDecimal("4000.00"))).isEqualTo(9001L);
+        assertThat(client.createDeposit(7L, new BigDecimal("4000.00"), "r".repeat(32))).isEqualTo(9001L);
         server.verify();
     }
 
     @Test
     void depositFailsWith503AfterTwoErrorsOrOn4xx() {
         server.expect(times(2), requestTo(BASE + "/internal/payments")).andRespond(withServerError());
-        assertThatThrownBy(() -> client.createDeposit(7L, BigDecimal.TEN)).isInstanceOf(ServiceUnavailableException.class);
+        assertThatThrownBy(() -> client.createDeposit(7L, BigDecimal.TEN, "r".repeat(32))).isInstanceOf(ServiceUnavailableException.class);
         server.verify();
 
         // 401/403 — наша настройка ключа → 503
@@ -89,7 +89,7 @@ class OrderClientTest {
         server.reset();
         server.expect(once(), requestTo(BASE + "/internal/payments")).andRespond(withStatus(HttpStatus.CONFLICT)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON).body("{\"detail\": \"Другая сумма\"}"));
-        assertThatThrownBy(() -> client.createDeposit(7L, BigDecimal.TEN))
+        assertThatThrownBy(() -> client.createDeposit(7L, BigDecimal.TEN, "r".repeat(32)))
                 .isInstanceOf(kg.foodcity.core.common.error.ConflictException.class).hasMessage("Другая сумма");
         server.verify();
         server.reset();

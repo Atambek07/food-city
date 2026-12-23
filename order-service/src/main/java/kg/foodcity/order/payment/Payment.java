@@ -34,6 +34,9 @@ public class Payment {
     private Long orderId;
     private Long reservationId;
 
+    /** Токен брони для {@code /pay/{id}?token=} — только у депозита (AT-10c); у платежа заказа null. */
+    private String accessToken;
+
     @Enumerated(EnumType.STRING)
     private Provider provider;
 
@@ -137,6 +140,14 @@ public class Payment {
 
     public String getProviderRef() {
         return providerRef;
+    }
+
+    public String getAccessToken() {
+        return accessToken;
+    }
+
+    void setAccessToken(String accessToken) {
+        this.accessToken = accessToken;
     }
 
     void setProviderRef(String providerRef) {

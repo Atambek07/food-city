@@ -47,7 +47,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class BookingOrderApiTest extends OrderApiTestBase {
 
     private static final String INTERNAL_KEY = "test-only-internal-key-at-least-32-chars";
-    private static final String DEPOSIT = "{\"reservationId\":42,\"amount\":\"6000.00\"}";
+    private static final String DEPOSIT = "{\"reservationId\":42,\"amount\":\"6000.00\",\"reservationToken\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\"}";
 
     @Autowired
     DepositNotifier depositNotifier;

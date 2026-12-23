@@ -98,7 +98,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         if (ex.getMostSpecificCause() instanceof SQLException sql && EXCLUSION_VIOLATION.equals(sql.getSQLState())) {
             log.info("Нарушен EXCLUDE: {}", sql.getMessage());
-            return problem(HttpStatus.CONFLICT, "conflict",
+            // свой type: фронт брони предлагает похожие свободные места только на этот конфликт (AT-10c)
+            return problem(HttpStatus.CONFLICT, "place-taken",
                     "Это место уже забронировали на это время, выберите другое", request.getRequestURI());
         }
         return handleUnexpected(ex, request);
