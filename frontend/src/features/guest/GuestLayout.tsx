@@ -25,7 +25,7 @@ export function GuestLayout() {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
         </button>
         <Link to="/" className="border-[1.5px] border-brand px-2 py-0.5 text-sm font-extrabold tracking-[0.1em] text-brand">FOOD CITY</Link>
-        <button type="button" onClick={() => setLang(other)} aria-label={t('nav.switchLang')} className="ml-auto min-h-11 min-w-11 rounded-full px-2 text-sm font-bold text-brand">
+        <button type="button" onClick={() => setLang(other)} title={t('nav.switchLang')} className="ml-auto min-h-11 min-w-11 rounded-full px-2 text-sm font-bold text-brand">
           <span className="rounded-full border-[1.5px] border-brand px-2.5 py-1">{other.toUpperCase()}</span>
         </button>
         <Link to="/cart" aria-label={t('nav.cart', { count })} className="relative flex h-11 w-11 items-center justify-center rounded-full">
