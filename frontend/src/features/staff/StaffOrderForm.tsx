@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas, type Schemas } from '../../api/client'
+import { problemText } from '../../api/problem'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { cartTotalCents, useStaffCart } from '../../stores/cart'
@@ -160,7 +161,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
           <input type="checkbox" checked={form.consent} onChange={(e) => set({ consent: e.target.checked })} required className="h-5 w-5" />
           {t('staffOrder.consent')}
         </label>
-        {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{submit.error.message}</p>}
+        {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(submit.error, t)}</p>}
         <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
       </form>
       {dish && <DishDialog dish={dish} venueSlug={activeSlug} onAdd={add} onClose={() => setDish(null)} />}

@@ -118,7 +118,7 @@ export function StatusPage() {
             <p className="mt-1 text-sm">{v.items.map((i) => (i.qty > 1 ? `${l(i.name)} ×${i.qty}` : l(i.name))).join(', ')}</p>
             {v.status === 'READY' && <p className="mt-1 text-sm font-semibold">{o.type === 'DINE_IN' && o.serveToTable ? t('status.readyServe') : t('status.readyPickup')}</p>}
             {v.status === 'CANCELLED' && !cancelled && <p className="mt-1 text-sm font-semibold">{t('status.venueCancelled')}</p>}
-            {v.status === 'CANCELLED' && v.cancelReason && <p className="mt-1 text-sm">{t('staff.reason')}: {v.cancelReason}</p>}
+            {v.status === 'CANCELLED' && v.cancelReason && v.cancelReason !== o.cancelReason && <p className="mt-1 text-sm">{t('staff.reason')}: {v.cancelReason}</p>}
           </li>
         ))}
       </ul>
