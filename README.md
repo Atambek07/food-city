@@ -67,4 +67,49 @@ npm test         # Vitest + Testing Library
 npm run build    # проверка типов и сборка в dist/
 ```
 
+```bash
+npx playwright install chromium   # один раз: браузер для e2e
+npm run e2e                       # Playwright: smoke главной и меню, бэкенд мокается (page.route)
+```
+
+Если Chromium не скачивается, а Google Chrome установлен: `PW_CHANNEL=chrome npm run e2e`.
+
 Типы API генерируются из OpenAPI: `OPENAPI_DIR=<папка со спекой> npm run api:types` → `src/api/core.d.ts`.
+
+## Деплой на VPS
+
+Нужен VPS с Docker (Compose 2.24+) и открытыми портами 80 и 443. Домен не покупаем: `<ip>.sslip.io` сам указывает на IP сервера.
+
+```bash
+git clone <репозиторий> food-city && cd food-city
+cp .env.example .env    # change-me → случайные строки (openssl rand -base64 48), SITE_ADDRESS=<ip>.sslip.io
+docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+```
+
+`compose.prod.yaml` — надстройка над `compose.yaml`: наружу открыт только Caddy (80/443), у сервисов и баз портов нет, у всех `restart: unless-stopped` и healthcheck.
+Caddy (`Caddyfile`) сам получает сертификат Let's Encrypt и раскладывает запросы:
+
+| Путь | Куда |
+|---|---|
+| `/core/*` | core-service:8081, префикс `/core` срезается (фото — `/core/files/**`) |
+| `/order/*` | order-service:8082, префикс срезается; WebSocket `/order/ws` тоже здесь |
+| `/core/internal/*`, `/order/internal/*` | 404: межсервисные вызовы только внутри сети Compose |
+| всё остальное | frontend (nginx со сборкой React) |
+
+Проверка: `curl https://<ip>.sslip.io/core/actuator/health` → `{"status":"UP"}`, `curl -i https://<ip>.sslip.io/core/internal/quote` → 404.
+Логи: `docker compose -f compose.yaml -f compose.prod.yaml logs -f caddy`. Фото блюд лежат в volume `core-files`, сертификаты — в `caddy-data`.
+
+Проверка прода на своей машине: `SITE_ADDRESS=localhost` в `.env`, тогда сертификат выдаёт внутренний CA Caddy (`curl -k https://localhost/...`).
+
+### Запасной вариант: cloudflared
+
+Если VPS нет или порты 80/443 закрыты, временный HTTPS-адрес даёт Cloudflare Tunnel (аккаунт не нужен, адрес меняется при каждом запуске).
+
+1. Поднять систему обычным `docker compose up --build` (фронт на http://localhost:5173, nginx внутри уже проксирует `/core` и `/order`).
+2. Установить `cloudflared` ([инструкция Cloudflare](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)) и запустить:
+   ```bash
+   cloudflared tunnel --url http://localhost:5173
+   ```
+3. Открыть адрес `https://<слова>.trycloudflare.com` из вывода команды.
+
+В этом режиме Caddy нет: `/core/internal/**` и `/order/internal/**` закрывает (404) nginx фронта, а Swagger и `/actuator/health` открыты так же, как на VPS. Держите туннель только на время показа.
