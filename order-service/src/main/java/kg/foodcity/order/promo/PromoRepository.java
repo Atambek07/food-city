@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface PromoRepository extends JpaRepository<Promo, Long> {
 
@@ -38,12 +39,10 @@ public interface PromoRepository extends JpaRepository<Promo, Long> {
     @Query(value = "SELECT count(*) FROM promo_usage WHERE promo_id = ?1 AND phone = ?2", nativeQuery = true)
     int countUsageByPhone(Long promoId, String phone);
 
-    @Query(value = "SELECT promo_id FROM promo_usage WHERE order_id = ?1", nativeQuery = true)
-    Optional<Long> findUsedPromoId(Long orderId);
-
-    @Modifying
-    @Query(value = "DELETE FROM promo_usage WHERE order_id = ?1", nativeQuery = true)
-    int deleteUsage(Long orderId);
+    /** Удаляет использование заказа и отдаёт его промокод (пусто — уже возвращено). */
+    @Transactional
+    @Query(value = "DELETE FROM promo_usage WHERE order_id = ?1 RETURNING promo_id", nativeQuery = true)
+    List<Long> releaseUsage(Long orderId);
 
     @Query(value = "SELECT EXISTS (SELECT 1 FROM promo_usage WHERE promo_id = ?1)", nativeQuery = true)
     boolean isUsed(Long promoId);

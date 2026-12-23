@@ -107,6 +107,9 @@ class PromoAdminApiTest extends OrderApiTestBase {
                         .contentType(MediaType.APPLICATION_JSON).content(promo("SALE")))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/promos")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/promos").contentType(MediaType.APPLICATION_JSON).content(promo("SALE")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/admin/promos/{id}", 1)).andExpect(status().isUnauthorized());
     }
 
     @Test

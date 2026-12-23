@@ -4,6 +4,7 @@ import static kg.foodcity.order.order.CoreFixtures.pizza;
 import static kg.foodcity.order.order.CoreFixtures.plov;
 import static kg.foodcity.order.order.CoreFixtures.response;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -25,11 +26,14 @@ import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
 import kg.foodcity.order.order.dto.CartItem;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
+import kg.foodcity.order.promo.PromoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Промокод в quote и при оформлении (ТЗ §6.8, docs/db/order.md): каждое правило → ошибка поля promoCode,
@@ -42,6 +46,12 @@ class PromoApplyApiTest extends OrderApiTestBase {
 
     @Autowired
     OrderService orderService;
+
+    @Autowired
+    PromoService promoService;
+
+    @Autowired
+    PlatformTransactionManager txManager;
 
     @BeforeEach
     void setUp() {
@@ -181,6 +191,71 @@ class PromoApplyApiTest extends OrderApiTestBase {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM promo_usage", Integer.class)).isEqualTo(1);
     }
 
+    @Test
+    void redeemRechecksPromoUnderLockAndFailedOrderRollsBackUsage() throws Exception {
+        long id = promo("LIVE", "FIXED", "50", "ALL", null);
+        long orderId = idOf(create("", "+996555300010").andExpect(status().isCreated()));
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        PromoService.Applied applied = new PromoService.Applied(id, "LIVE", new java.math.BigDecimal("50.00"));
+
+        // заказ упал после списания — счётчик и использование откатываются вместе с ним
+        assertThatThrownBy(() -> tx.executeWithoutResult(s -> {
+            promoService.redeem(applied, orderId, "+996555300010");
+            throw new IllegalStateException("падение после redeem");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT used_count FROM promo WHERE id = ?", Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM promo_usage", Integer.class)).isZero();
+
+        // админ выключил промокод между quote и заказом / удалил его
+        jdbc.update("UPDATE promo SET active = false WHERE id = ?", id);
+        expectRejected(tx, applied, orderId, "Промокод не действует");
+        jdbc.update("UPDATE promo SET active = true, ends_at = ? WHERE id = ?", OffsetDateTime.now().minusSeconds(1), id);
+        expectRejected(tx, applied, orderId, "Срок действия промокода истёк");
+        jdbc.update("DELETE FROM promo WHERE id = ?", id);
+        expectRejected(tx, applied, orderId, "Промокод не найден");
+    }
+
+    @Test
+    void replayWithSameIdempotencyKeyDoesNotRedeemTwice() throws Exception {
+        long id = promo("TEN", "PERCENT", "10", "ALL", null);
+        String key = UUID.randomUUID().toString();
+
+        create("TEN", "+996555300011", key).andExpect(status().isCreated());
+        create("TEN", "+996555300011", key).andExpect(status().isOk())
+                .andExpect(jsonPath("$.discount").value("94.00"));
+
+        assertThat(jdbc.queryForObject("SELECT used_count FROM promo WHERE id = ?", Integer.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM promo_usage", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void parallelAndRepeatedCancelReturnUsageExactlyOnce() throws Exception {
+        long id = promo("ONE", "FIXED", "50", "ALL", null);
+        String body = create("ONE", "+996555300012").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(body, "$.publicToken");
+        long orderId = ((Number) JsonPath.read(body, "$.id")).longValue();
+        // будто промокод использовали ещё 4 заказа: лишний декремент был бы виден
+        jdbc.update("UPDATE promo SET used_count = 5 WHERE id = ?", id);
+
+        runTogether(2, i -> mvc.perform(post("/api/orders/{token}/cancel", token)).andReturn());
+        new TransactionTemplate(txManager).executeWithoutResult(s -> promoService.onVenueOrdersCancelled(
+                new VenueOrdersCancelled(orderId, List.of())));
+
+        assertThat(jdbc.queryForObject("SELECT used_count FROM promo WHERE id = ?", Integer.class, id)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM promo_usage", Integer.class)).isZero();
+    }
+
+    private void expectRejected(TransactionTemplate tx, PromoService.Applied applied, long orderId, String message) {
+        assertThatThrownBy(() -> tx.executeWithoutResult(s -> promoService.redeem(applied, orderId, "+996555300010")))
+                .isInstanceOfSatisfying(BadRequestException.class, e -> assertThat(e.getErrors())
+                        .containsExactly(new FieldError("promoCode", message)));
+    }
+
+    private static long idOf(ResultActions result) throws Exception {
+        return ((Number) JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id")).longValue();
+    }
+
     private long promo(String code, String type, String value, String scope, Long venueId) {
         return jdbc.queryForObject("INSERT INTO promo (code, type, value, scope, venue_id) VALUES (?, ?, ?, ?, ?) "
                 + "RETURNING id", Long.class, code, type, new java.math.BigDecimal(value), scope, venueId);
@@ -195,8 +270,12 @@ class PromoApplyApiTest extends OrderApiTestBase {
     }
 
     private ResultActions create(String promoCode, String phone) throws Exception {
+        return create(promoCode, phone, UUID.randomUUID().toString());
+    }
+
+    private ResultActions create(String promoCode, String phone, String key) throws Exception {
         return mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
-                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .header("Idempotency-Key", key)
                 .content("{\"type\":\"PICKUP\",\"items\":" + ITEMS + ",\"promoCode\":\"" + promoCode
                         + "\",\"customerName\":\"Айгуль\",\"phone\":\"" + phone
                         + "\",\"paymentMethod\":\"ONLINE\",\"consent\":true}"));

@@ -2,6 +2,8 @@ package kg.foodcity.order.promo;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -35,11 +37,16 @@ public class PromoService {
     private final PromoRepository promos;
     private final OrderRepository orders;
     private final DbLock dbLock;
+    private final EntityManager entityManager;
+    private final Clock clock;
 
-    public PromoService(PromoRepository promos, OrderRepository orders, DbLock dbLock) {
+    public PromoService(PromoRepository promos, OrderRepository orders, DbLock dbLock, EntityManager entityManager,
+            Clock clock) {
         this.promos = promos;
         this.orders = orders;
         this.dbLock = dbLock;
+        this.entityManager = entityManager;
+        this.clock = clock;
     }
 
     /** Принятый промокод: что списать при создании заказа и какая скидка. */
@@ -66,14 +73,9 @@ public class PromoService {
         if (promo == null) {
             return Check.fail("Промокод не найден");
         }
-        if (!promo.isActive()) {
-            return Check.fail("Промокод не действует");
-        }
-        if (promo.getStartsAt() != null && now.isBefore(promo.getStartsAt())) {
-            return Check.fail("Промокод ещё не действует");
-        }
-        if (promo.getEndsAt() != null && !now.isBefore(promo.getEndsAt())) {
-            return Check.fail("Срок действия промокода истёк");
+        String invalid = validityError(promo, now);
+        if (invalid != null) {
+            return Check.fail(invalid);
         }
         if (promo.getUsageLimit() != null && promo.getUsedCount() >= promo.getUsageLimit()) {
             return Check.fail("Промокоды закончились");
@@ -109,41 +111,63 @@ public class PromoService {
         return new Check(new Applied(promo.getId(), promo.getCode(), promo.discountFor(base)), null);
     }
 
+    /** Включён и в периоде действия; null — да. */
+    private static String validityError(Promo promo, OffsetDateTime now) {
+        if (!promo.isActive()) {
+            return "Промокод не действует";
+        }
+        if (promo.getStartsAt() != null && now.isBefore(promo.getStartsAt())) {
+            return "Промокод ещё не действует";
+        }
+        if (promo.getEndsAt() != null && !now.isBefore(promo.getEndsAt())) {
+            return "Срок действия промокода истёк";
+        }
+        return null;
+    }
+
     /**
-     * Списание в транзакции создания заказа: лимит на телефон под блокировкой (телефон + промокод) и атомарный
-     * инкремент общего лимита. Проиграл гонку за последний слот — 400 с ошибкой поля, заказ откатывается.
+     * Списание в транзакции создания заказа (вызывается последним шагом — горячая строка промокода держится недолго).
+     * Строка под FOR UPDATE: админ мог выключить или удалить промокод после quote — перепроверяем активность и
+     * период; удалённый — «не найден». Дальше лимит на телефон под блокировкой (телефон + промокод) и атомарный
+     * инкремент общего лимита. Любой отказ — 400 с ошибкой поля promoCode, заказ откатывается целиком.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void redeem(Applied applied, Long orderId, String phone) {
-        Promo promo = promos.findById(applied.promoId())
+        Promo promo = promos.findForUpdateById(applied.promoId())
                 .orElseThrow(() -> rejected("Промокод не найден"));
-        if (promo.getPerPhoneLimit() != null) {
-            dbLock.lock("promo:" + promo.getId() + ":" + phone);
-            if (promos.countUsageByPhone(promo.getId(), phone) >= promo.getPerPhoneLimit()) {
+        String invalid = validityError(promo, OffsetDateTime.now(clock));
+        if (invalid != null) {
+            throw rejected(invalid);
+        }
+        Long promoId = promo.getId();
+        Integer perPhoneLimit = promo.getPerPhoneLimit();
+        // счётчик меняет native UPDATE ниже: устаревшую сущность в контексте не оставляем
+        entityManager.detach(promo);
+        if (perPhoneLimit != null) {
+            dbLock.lock("promo:" + promoId + ":" + phone);
+            if (promos.countUsageByPhone(promoId, phone) >= perPhoneLimit) {
                 throw rejected("Вы уже использовали этот промокод");
             }
         }
-        if (promos.incrementUsage(promo.getId()) == 0) {
+        if (promos.incrementUsage(promoId) == 0) {
             throw rejected("Промокоды закончились");
         }
-        promos.insertUsage(promo.getId(), orderId, phone);
+        promos.insertUsage(promoId, orderId, phone);
     }
 
     /**
      * Заказ отменён целиком (гость, касса, кухня, автоотмена неоплаченного) — использование возвращается.
+     * Одним {@code DELETE … RETURNING}: повторная или параллельная отмена вернёт слот ровно один раз.
      * ⚠ ТЗ §6.7 прямо говорит о возврате при отмене оплаченного; неоплаченный тоже возвращаем, иначе брошенные
-     * онлайн-заказы сжигают лимит. ⚠ Частичная отмена (часть подзаказов) промокод и скидку не трогает: правила нет.
+     * онлайн-заказы сжигают лимит.
+     * ⚠ правило скидки при частичной отмене — ждёт владельца (возврат может превысить оплату части): при отмене
+     * части подзаказов промокод и скидка не трогаются.
      */
     @EventListener
     public void onVenueOrdersCancelled(VenueOrdersCancelled event) {
         orders.findById(event.orderId())
                 .filter(order -> order.getStatus() == OrderStatus.CANCELLED)
-                .flatMap(order -> promos.findUsedPromoId(order.getId()))
-                .ifPresent(promoId -> {
-                    if (promos.deleteUsage(event.orderId()) > 0) {
-                        promos.decrementUsage(promoId);
-                    }
-                });
+                .ifPresent(order -> promos.releaseUsage(order.getId()).forEach(promos::decrementUsage));
     }
 
     private static BadRequestException rejected(String message) {

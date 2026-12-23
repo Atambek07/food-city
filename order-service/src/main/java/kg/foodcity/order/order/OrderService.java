@@ -270,10 +270,6 @@ public class OrderService {
                     a.comment()));
         }
         orderRepository.saveAndFlush(order);
-        if (quote.promo() != null) {
-            // повторная проверка была в validQuote; здесь — лимит на телефон и атомарное списание (откат вместе с заказом)
-            promoService.redeem(quote.promo(), order.getId(), order.getPhone());
-        }
 
         String by = caller != null ? caller.getSubject() : preorder != null ? OrderStatusService.SYSTEM : GUEST;
         historyRepository.save(new StatusHistory(order.getId(), null, null, order.getStatus().name(), by, now));
@@ -285,6 +281,10 @@ public class OrderService {
         if (request.paymentMethod() == PaymentMethod.ONLINE) {
             // в той же транзакции: банк не принял платёж — заказа без платежа не остаётся
             paymentService.createForOrder(order);
+        }
+        if (quote.promo() != null) {
+            // последним шагом: строка промокода под блокировкой до коммита; отказ откатывает заказ целиком
+            promoService.redeem(quote.promo(), order.getId(), order.getPhone());
         }
         return new CreateResult(toResponse(order), true);
     }
