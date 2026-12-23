@@ -33,13 +33,13 @@ export function WaiterPage() {
   const [sound, setSound] = useSound('fc-waiter-sound')
   const [notice, setNotice] = useState('')
 
-  const ready = useQuery({ queryKey: ['waiter', 'ready'], queryFn: () => api<Ticket[]>('order', '/api/waiter/ready') })
+  const ready = useQuery({ queryKey: ['waiter', 'ready'], queryFn: () => api<Ticket[]>('order', '/api/waiter/ready'), refetchInterval: 60_000 })
   useStomp<Ticket>(hallId ? `/topic/waiter/${hallId}` : null, (ticket) => {
     const isReady = ticket.status === 'READY' && ticket.serveToTable
     if (sound && isReady && !ready.data?.some((x) => x.id === ticket.id)) beep()
     queryClient.setQueryData<Ticket[]>(['waiter', 'ready'], (list = []) => (isReady ? upsertById(list, ticket) : list.filter((x) => x.id !== ticket.id)))
     void queryClient.invalidateQueries({ queryKey: ['waiter', 'bill'] })
-  })
+  }, { onConnect: () => void queryClient.invalidateQueries({ queryKey: ['waiter'] }) })
 
   const count = ready.data?.length ?? 0
   return (

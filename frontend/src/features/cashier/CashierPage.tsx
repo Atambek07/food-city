@@ -32,8 +32,10 @@ export function CashierPage() {
   const orders = useQuery({
     queryKey: ['cashier', q],
     queryFn: () => api<Order[]>('order', `/api/cashier/orders${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    refetchInterval: 60_000, // страховка от потерянных событий WS
   })
-  useStomp<Order>('/topic/cashier', () => void queryClient.invalidateQueries({ queryKey: ['cashier'] }))
+  const resync = () => void queryClient.invalidateQueries({ queryKey: ['cashier'] })
+  useStomp<Order>('/topic/cashier', resync, { onConnect: resync })
   const selected = orders.data?.find((o) => o.id === selectedId) ?? null
 
   return (

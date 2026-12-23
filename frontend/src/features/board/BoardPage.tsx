@@ -19,7 +19,8 @@ export function BoardPage() {
   const queryClient = useQueryClient()
   // shortcut: опрос раз в минуту страхует от потерянного WS на ТВ без присмотра; убрать, если мешает нагрузке
   const board = useQuery({ queryKey: ['board'], queryFn: () => api<Board>('order', '/api/board', { auth: false }), refetchInterval: 60_000 })
-  useStomp('/topic/board', () => void queryClient.invalidateQueries({ queryKey: ['board'] }))
+  const resync = () => void queryClient.invalidateQueries({ queryKey: ['board'] })
+  useStomp('/topic/board', resync, { onConnect: resync, auth: false })
   const fresh = useFreshReady(board.data?.ready)
   const clock = useClock()
 

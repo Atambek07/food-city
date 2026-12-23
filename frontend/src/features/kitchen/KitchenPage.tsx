@@ -28,6 +28,7 @@ function readStation(): string {
   }
 }
 
+const RESYNC_MS = 60_000 // страховка от потерянных событий WS
 const REPEAT_MS = 30_000 // повтор сигнала, пока есть непринятые (дизайн S01)
 
 /**
@@ -48,6 +49,7 @@ export function KitchenPage() {
   const tickets = useQuery({
     queryKey,
     queryFn: () => api<Ticket[]>('order', `/api/kitchen/orders${station ? `?station=${station}` : ''}`),
+    refetchInterval: RESYNC_MS,
   })
   const action = useMutation({
     mutationFn: ({ path, body }: Action) => api<Ticket>('order', path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
@@ -63,7 +65,7 @@ export function KitchenPage() {
     // в топик приходит подзаказ целиком; планшету цеха нужны только его позиции — берём их у сервера
     if (station) void queryClient.invalidateQueries({ queryKey })
     else queryClient.setQueryData<Ticket[]>(queryKey, (list = []) => upsertById(list, ticket))
-  })
+  }, { onConnect: () => void queryClient.invalidateQueries({ queryKey: ['kitchen'] }) })
 
   const hasNew = tickets.data?.some((x) => x.status === 'NEW') ?? false
   useEffect(() => {

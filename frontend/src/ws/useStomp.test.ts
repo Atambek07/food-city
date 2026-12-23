@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import { useAuth } from '../stores/auth'
+import { useStomp } from './useStomp'
+
+const stomp = vi.hoisted(() => ({ config: null as null | Record<string, any>, client: null as null | Record<string, any> }))
+vi.mock('@stomp/stompjs', () => ({
+  Client: vi.fn(function (this: Record<string, any>, config: Record<string, any>) {
+    stomp.config = config
+    this.subscribe = vi.fn()
+    this.activate = vi.fn()
+    this.deactivate = vi.fn()
+    stomp.client = this
+  }),
+}))
+
+describe('useStomp', () => {
+  afterEach(() => useAuth.getState().logout())
+
+  it('подписывается при подключении и зовёт onConnect (ресинк после разрыва)', async () => {
+    const onConnect = vi.fn()
+    const onMessage = vi.fn()
+    const { unmount } = renderHook(() => useStomp('/topic/cashier', onMessage, { onConnect }))
+    expect(stomp.client!.activate).toHaveBeenCalled()
+    stomp.config!.onConnect()
+    stomp.config!.onConnect() // переподключение
+    expect(stomp.client!.subscribe).toHaveBeenCalledWith('/topic/cashier', expect.any(Function))
+    expect(onConnect).toHaveBeenCalledTimes(2)
+    stomp.client!.subscribe.mock.calls[0][1]({ body: '{"id":1}' })
+    expect(onMessage).toHaveBeenCalledWith({ id: 1 })
+    unmount()
+    expect(stomp.client!.deactivate).toHaveBeenCalled()
+  })
+
+  it('публичный топик — CONNECT без JWT', async () => {
+    useAuth.getState().setTokens('a.b.c', 'r')
+    renderHook(() => useStomp('/topic/board', vi.fn(), { auth: false }))
+    await stomp.config!.beforeConnect()
+    expect(stomp.client!.connectHeaders).toEqual({})
+  })
+})
