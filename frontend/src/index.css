@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
-/* Дизайн-токены бренда Food City. Суббренды точек — через data-venue на обёртке экрана точки. */
+/* Дизайн-токены бренда Food City (дизайн v2 Tokens: brand, brand-deep, paper, ink, muted). Суббренды точек — через data-venue на обёртке экрана точки. */
 @theme {
-  --color-brand: #7a1f2b;
-  --color-brand-dark: #5c1620;
-  --color-cream: #f7f1e6;
-  --color-ink: #2b2320;
-  --color-muted: #7a6f68;
-  --color-accent: var(--venue-accent, #7a1f2b);
+  --color-brand: #761e37;
+  --color-brand-dark: #5e1229;
+  --color-cream: #fdf1ea;
+  --color-ink: #2e1a1f;
+  --color-muted: #6e5a5f;
+  --color-accent: var(--venue-accent, #761e37);
   /* Noto Sans и Roboto содержат ң, ө, ү */
   --font-sans: "Noto Sans", Roboto, "Segoe UI", system-ui, sans-serif;
 }
