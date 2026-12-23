@@ -1,6 +1,8 @@
 package kg.foodcity.order.common.ws;
 
 import java.security.Principal;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,15 +32,19 @@ import org.springframework.stereotype.Component;
 public class StompAuthInterceptor implements ChannelInterceptor {
 
     private static final Pattern ORDER = Pattern.compile("/topic/orders/[A-Za-z0-9_-]+");
-    private static final Pattern KITCHEN = Pattern.compile("/topic/kitchen/(\\d{1,18})");
-    private static final Pattern WAITER = Pattern.compile("/topic/waiter/(\\d{1,18})");
+    // id без ведущих нулей: /topic/kitchen/01 — другой адрес брокера, сообщения точки 1 туда не придут
+    private static final Pattern KITCHEN = Pattern.compile("/topic/kitchen/([1-9]\\d{0,17})");
+    private static final Pattern WAITER = Pattern.compile("/topic/waiter/([1-9]\\d{0,17})");
 
     private final JwtDecoder jwtDecoder;
     private final JwtAuthenticationConverter authenticationConverter;
+    private final Clock clock;
 
-    public StompAuthInterceptor(JwtDecoder jwtDecoder, JwtAuthenticationConverter authenticationConverter) {
+    public StompAuthInterceptor(JwtDecoder jwtDecoder, JwtAuthenticationConverter authenticationConverter,
+            Clock clock) {
         this.jwtDecoder = jwtDecoder;
         this.authenticationConverter = authenticationConverter;
+        this.clock = clock;
     }
 
     @Override
@@ -95,9 +101,18 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         throw new AccessDeniedException("Нет такого топика: " + destination);
     }
 
-    private static Jwt staff(Principal user, String... roles) {
+    /**
+     * Токен из CONNECT хранится в сессии вместе с {@code exp} и сверяется при каждой подписке на топик персонала:
+     * сессия живёт дольше access-токена. Уже открытые подписки живут до разрыва соединения, клиент переподключается
+     * с новым токеном (решение оркестратора по ревью AT-05).
+     */
+    private Jwt staff(Principal user, String... roles) {
         if (!(user instanceof JwtAuthenticationToken token)) {
             throw new AccessDeniedException("Нужен вход сотрудника");
+        }
+        Instant expiresAt = token.getToken().getExpiresAt();
+        if (expiresAt == null || !expiresAt.isAfter(Instant.now(clock))) {
+            throw new AccessDeniedException("Токен истёк: переподключитесь с новым");
         }
         boolean allowed = token.getAuthorities().stream()
                 .anyMatch(a -> Arrays.stream(roles).anyMatch(r -> a.getAuthority().equals("ROLE_" + r)));

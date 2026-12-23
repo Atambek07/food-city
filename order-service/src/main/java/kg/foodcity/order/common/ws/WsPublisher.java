@@ -2,7 +2,6 @@ package kg.foodcity.order.common.ws;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -28,8 +27,8 @@ public class WsPublisher {
     public void send(WsEvent event) {
         try {
             template.convertAndSend(event.destination(), event.payload());
-        } catch (MessagingException e) {
-            log.warn("WebSocket: не удалось отправить в {}", event.destination(), e);
+        } catch (RuntimeException e) {
+            log.error("WebSocket: не удалось отправить в {}", event.destination(), e);
         }
     }
 }

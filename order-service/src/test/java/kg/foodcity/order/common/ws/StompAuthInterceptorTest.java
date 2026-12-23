@@ -7,7 +7,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.security.Principal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
@@ -27,7 +29,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 class StompAuthInterceptorTest {
 
     private final JwtDecoder decoder = mock(JwtDecoder.class);
-    private final StompAuthInterceptor interceptor = new StompAuthInterceptor(decoder, rolesConverter());
+    private final StompAuthInterceptor interceptor =
+            new StompAuthInterceptor(decoder, rolesConverter(), Clock.systemUTC());
 
     @Test
     void guestTopicsAreOpenByToken() {
@@ -67,6 +70,8 @@ class StompAuthInterceptorTest {
         assertDenied("/topic/**", staff("ADMIN", "x", 0));
         assertDenied("/topic/orders/abc/def", null);
         assertDenied("/topic/payments/5", null);
+        // ведущий ноль — другой адрес брокера: не должен считаться топиком точки 1
+        assertDenied("/topic/kitchen/01", staff("COOK", "venueId", 1));
         assertDenied(null, null);
     }
 
@@ -91,6 +96,31 @@ class StompAuthInterceptorTest {
         assertThatThrownBy(() -> interceptor.preSend(connect("Basic abc"), null))
                 .isInstanceOf(BadCredentialsException.class);
         assertThatCode(() -> interceptor.preSend(connect(null), null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void expiredTokenCannotSubscribeToStaffTopicsButGuestTopicsStayOpen() {
+        // сессия открыта в 12:00 с токеном до 12:15, подписка — в 12:20
+        Instant connectedAt = Instant.parse("2026-12-23T06:00:00Z");
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject("15").claim("role", "COOK")
+                .claim("venueId", 1L).issuedAt(connectedAt).expiresAt(connectedAt.plusSeconds(900)).build();
+        var cook = new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_COOK")));
+        var later = new StompAuthInterceptor(decoder, rolesConverter(),
+                Clock.fixed(connectedAt.plusSeconds(1200), ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> later.checkSubscribe("/topic/kitchen/1", cook))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("истёк");
+        assertThatCode(() -> later.checkSubscribe("/topic/orders/abc", cook)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void subscribeWithoutConnectIsDenied() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/kitchen/1");
+        Message<byte[]> subscribe = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        assertThatThrownBy(() -> interceptor.preSend(subscribe, null)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
