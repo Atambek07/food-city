@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router'
 import i18n from '../../i18n'
 import { useCart } from '../../stores/cart'
-import { bodyOf, mockFetch, renderWithProviders } from '../../test/staff'
+import { useAuth } from '../../stores/auth'
+import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
 import { BookingPage } from './BookingPage'
 
 const AV = '/core/api/booking/availability?date=2026-12-25'
@@ -37,6 +38,7 @@ describe('BookingPage', () => {
     useCart.getState().clear()
   })
   afterEach(() => {
+    useAuth.getState().logout()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -108,7 +110,7 @@ describe('BookingPage', () => {
 
   it('место заняли (409): причина сервера и похожие свободные места', async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return new Response(JSON.stringify({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'Стол уже забронирован на это время' }), { status: 409 })
+      if (init?.method === 'POST') return new Response(JSON.stringify({ type: '/problems/place-taken', title: 'Conflict', status: 409, detail: 'Стол уже забронирован на это время' }), { status: 409 })
       return new Response(JSON.stringify({ startsAt: '', endsAt: '', tables: [table(2, 20, '2-03', 6), table(4, 20, '2-06', 6)], zones: [] }), { status: 200 })
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -140,5 +142,50 @@ describe('BookingPage', () => {
     expect(await screen.findByRole('heading', { name: /19:00 мест для 12 гостей нет/ })).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: '19:30' }))
     expect(await screen.findByRole('button', { name: /Стол 2-08/ })).toBeInTheDocument()
+  })
+
+  it('409 не про место (лимит броней на телефон) — только текст сервера, без «заняли» и альтернатив', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST'
+      ? new Response(JSON.stringify({ type: '/problems/conflict', title: 'Conflict', status: 409, detail: 'На этот номер уже 2 активные брони' }), { status: 409 })
+      : new Response(JSON.stringify({ startsAt: '', endsAt: '', tables: [table(2, 20, '2-03', 6), table(4, 20, '2-06', 6)], zones: [] }), { status: 200 })))
+    const user = userEvent.setup()
+    renderBooking('date=2026-12-25&time=19:00&guests=4&step=3&place=t2')
+    await user.type(await screen.findByLabelText('Имя'), 'Айбек')
+    await user.type(screen.getByLabelText('Телефон'), '700123456')
+    await user.click(screen.getByRole('checkbox', { name: /согласен/ }))
+    await user.click(screen.getByRole('button', { name: 'Отправить заявку' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('На этот номер уже 2 активные брони')
+    expect(alert).not.toHaveTextContent('уже заняли')
+    expect(within(alert).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('кассир бронирует по телефону: без /api/me и без своего JWT; клиент — с JWT и автозаполнением', async () => {
+    for (const role of ['CASHIER', 'CUSTOMER']) {
+      loginAs({ role })
+      const fetchMock = mockFetch({
+        [`GET ${AV}&time=19:00&duration=2&guests=4`]: { startsAt: '', endsAt: '', tables: [table(2, 20, '2-03', 6)], zones: [] },
+        'GET /core/api/me': { id: 7, name: 'Айбек', phone: '+996700123456', role: 'CUSTOMER', active: true, lang: 'ru' },
+        'POST /core/api/reservations': reservation(),
+      })
+      const user = userEvent.setup()
+      const view = renderBooking('date=2026-12-25&time=19:00&guests=4&step=3&place=t2')
+      const name = await screen.findByLabelText('Имя')
+      if (role === 'CASHIER') {
+        await user.type(name, 'Гость')
+        await user.type(screen.getByLabelText('Телефон'), '700123456')
+      } else {
+        await vi.waitFor(() => expect(name).toHaveValue('Айбек'))
+      }
+      await user.click(screen.getByRole('checkbox', { name: /согласен/ }))
+      await user.click(screen.getByRole('button', { name: 'Отправить заявку' }))
+      await screen.findByText('адрес /b/tok')
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+      const auth = new Headers(post[1]!.headers).get('Authorization')
+      const meCalled = fetchMock.mock.calls.some(([url]) => url === '/core/api/me')
+      expect({ role, auth: !!auth, meCalled }).toEqual({ role, auth: role === 'CUSTOMER', meCalled: role === 'CUSTOMER' })
+      view.unmount()
+      useAuth.getState().logout()
+    }
   })
 })

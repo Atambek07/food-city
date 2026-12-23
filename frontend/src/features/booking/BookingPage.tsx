@@ -10,6 +10,7 @@ import { Dialog } from '../../components/Dialog'
 import { isFullPhone, PhoneField } from '../../components/PhoneField'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
+import { decodeJwt } from '../../auth/jwt'
 import { useAuth } from '../../stores/auth'
 import { useCart } from '../../stores/cart'
 import { cartItems } from '../cart/quote'
@@ -52,6 +53,14 @@ function availabilityQuery(d: Draft) {
   }
 }
 
+/**
+ * 409 «место заняли» (гонка двух заявок) — с альтернативами; лимит броней на телефон и прочие 409 — только текст сервера.
+ * ⚠ Сейчас core отдаёт на все 409 брони `type: /problems/conflict` (ReservationTx, EXCLUDE в GlobalExceptionHandler);
+ * код `/problems/place-taken` для конфликта места нужно добавить в core.yaml и бэкенд, до этого альтернатив нет.
+ */
+const PLACE_TAKEN = '/problems/place-taken'
+const isPlaceTaken = (e: unknown) => e instanceof ApiError && e.status === 409 && e.problem.type === PLACE_TAKEN
+
 const placeId = (p: Place) => (p.kind === 'zone' ? `z${p.zone.id}` : `t${p.table.id}`)
 
 /**
@@ -89,7 +98,7 @@ export function BookingPage() {
     }, { replace: !push })
   const goStep = (n: number) => update({ step: n }, true)
   // шаг 3 без выбранного места (место заняли, ссылка устарела) — назад к выбору
-  const placeMissing = step === 3 && !place && !availability.isLoading
+  const placeMissing = step === 3 && !place && availability.isSuccess
   useEffect(() => {
     if (placeMissing) update({ step: 2 })
   }, [placeMissing]) // eslint-disable-line react-hooks/exhaustive-deps -- update пересоздаётся каждый рендер
@@ -326,13 +335,14 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
   const l = useLocalized()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const loggedIn = useAuth((s) => !!s.accessToken)
+  // кассир («Бронь по телефону») бронирует за гостя: без /api/me и без своего JWT, иначе бронь привязалась бы к нему
+  const customer = useAuth((s) => decodeJwt(s.accessToken)?.role === 'CUSTOMER')
   const { lines, clear } = useCart()
   const [contact, setContact] = useState({ name: '', phone: '+996', occasion: '', comment: '' })
   const [withFood, setWithFood] = useState(true)
   const [payment, setPayment] = useState<'ONLINE' | 'CASH'>('CASH')
   const [consent, setConsent] = useState(false)
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api<Schemas['User']>('core', '/api/me'), enabled: loggedIn })
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<Schemas['User']>('core', '/api/me'), enabled: customer })
   useEffect(() => {
     if (me.data) setContact((c) => ({ ...c, name: c.name || me.data.name, phone: isFullPhone(c.phone) ? c.phone : me.data.phone }))
   }, [me.data])
@@ -342,6 +352,7 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
   const submit = useMutation({
     mutationFn: () => api<Schemas['Reservation']>('core', '/api/reservations', {
       method: 'POST',
+      auth: customer,
       body: JSON.stringify({
         date: draft.date,
         time: hhmm(draft.time ?? 0),
@@ -366,10 +377,10 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
     },
     // место заняли за это время — свежие свободные места для «Похожие свободные»
     onError: (e) => {
-      if (e instanceof ApiError && e.status === 409) void queryClient.invalidateQueries({ queryKey: ['availability'] })
+      if (isPlaceTaken(e)) void queryClient.invalidateQueries({ queryKey: ['availability'] })
     },
   })
-  const conflict = submit.error instanceof ApiError && submit.error.status === 409
+  const conflict = isPlaceTaken(submit.error)
   const set = (patch: Partial<typeof contact>) => setContact((c) => ({ ...c, ...patch }))
   const row = (k: string, v: string, n: number) => (
     <button type="button" onClick={() => goStep(n)} className="flex min-h-12 w-full items-center gap-3 border-b border-cream px-4 text-left last:border-0">
