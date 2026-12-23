@@ -191,8 +191,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Свободные столы и зоны 2 этажа
-         * @description Подбор по вместимости и времени (ТЗ §6.6). Ограничения 1 ч … 30 дней ⚠, 1–6 ч ⚠ — из настроек.
+         * Свободные столы и зоны (залы с флагом «доступен для брони»)
+         * @description Подбор по вместимости и времени (ТЗ §6.6). Ограничения 1 ч … 30 дней ⚠, 1–6 ч ⚠ — из настроек (вне — 400).
+         *     Стол зоны свободен, только если свободна и зона; зона — если свободны все её столы (decisions №25).
+         *     Окончательно пересечение запрещает EXCLUDE при `POST /api/reservations` (AT-10).
          */
         get: operations["getBookingAvailability"];
         put?: never;
@@ -214,10 +216,17 @@ export interface paths {
         put?: never;
         /**
          * Создать бронь
-         * @description Статус `PENDING`, а если нужен депозит (зона или от 8 гостей ⚠) — `AWAITING_DEPOSIT` (ТЗ §6.6).
-         *     С JWT клиента бронь привязывается к `customer_id`. Предзаказ еды (опц.) создаётся через
-         *     `POST /internal/orders/preorder` в order-service. Пересечение с другой бронью → 409 (EXCLUDE).
-         *     Поля депозита в ответе — **ПРЕДЛОЖЕНИЕ — подтвердить** (AT-00 №23–24).
+         * @description Статус `PENDING`, а если нужен депозит (зона или от 8 гостей ⚠) — `AWAITING_DEPOSIT` (ТЗ §6.6): сумма =
+         *     гости × `booking.deposit.per_guest` ⚠, платёж создаётся в order (`POST /internal/payments`), гость платит
+         *     на `/pay/{deposit.paymentId}`. С JWT клиента бронь привязывается к `customer_id`. Предзаказ еды (опц.)
+         *     создаётся через `POST /internal/orders/preorder` в order-service.
+         *     409: пересечение с другой бронью (EXCLUDE, в т.ч. гонка двух заявок; `AWAITING_DEPOSIT` тоже держит место),
+         *     стол входит в забронированную зону или наоборот, на телефон уже 2 активные брони (решение владельца
+         *     2026-12-22). 429: больше 10 заявок в минуту с одного IP.
+         *     Вызовы order — вне транзакции брони (ревью AT-10): бронь вставляется, затем депозит и предзаказ
+         *     (`Idempotency-Key: reservation-<id>`). Сбой order → бронь отменяется («Сервис заказов недоступен»),
+         *     созданный платёж закрывается (`POST /internal/payments/{id}/cancel`), ответ — ошибка order: 503, или
+         *     400/404/409 с текстом order. Время — с точностью до минуты (секунды → 400).
          */
         post: operations["createReservation"];
         delete?: never;
@@ -254,9 +263,35 @@ export interface paths {
         put?: never;
         /**
          * Гость отменяет бронь
-         * @description Из `PENDING`/`CONFIRMED` (и `AWAITING_DEPOSIT`) → `CANCELLED`. Депозит возвращается при отмене раньше чем за 24 ч ⚠. Предзаказ брони тоже отменяется.
+         * @description Из `AWAITING_DEPOSIT`/`PENDING`/`CONFIRMED` → `CANCELLED` (иначе 409). Оплаченный депозит возвращается
+         *     (`POST /internal/payments/{id}/refund`), если до начала больше `booking.deposit.refund_before` (24 ч ⚠);
+         *     позже — остаётся у заведения. Неоплаченный платёж депозита закрывается (`POST /internal/payments/{id}/cancel`).
+         *     Возврат идёт после коммита отмены: order недоступен — `deposit.status = REFUND_PENDING`, повторит планировщик.
+         *     Предзаказ брони отменяется после коммита (`POST /internal/orders/{id}/cancel`, AT-10b); order недоступен —
+         *     повторяет планировщик. Если кухня уже готовит часть (`notCancelled` не пуст) — предзаказ отменён частично (⚠ кто
+         *     платит — владелец).
          */
         post: operations["cancelReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reservations/{token}/telegram-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ссылка на Telegram-бота для уведомлений по брони
+         * @description `https://t.me/<TELEGRAM_BOT_USERNAME>?start=r_<publicToken>` (бот order-service, AT-11; AT-03 №22). Имя бота не задано → 503.
+         */
+        get: operations["getReservationTelegramLink"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -405,7 +440,7 @@ export interface paths {
         put?: never;
         /**
          * Загрузить фото блюда
-         * @description Файл кладётся в volume core-service, отдаётся статикой (ТЗ §8). Допустимые форматы и размер — **ПРЕДЛОЖЕНИЕ — подтвердить** (JPEG/PNG/WebP до 5 МБ).
+         * @description Файл кладётся в volume core-service, отдаётся статикой (ТЗ §8). JPEG/PNG/WebP до 5 МБ (решение 2026-12-23, BK-04).
          */
         post: operations["uploadDishImage"];
         delete?: never;
@@ -566,7 +601,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Брони на день */
+        /**
+         * Брони на день
+         * @description Брони, которые начинаются в эту дату (Asia/Bishkek), по времени начала. Телефон полностью.
+         */
         get: operations["listCashierReservations"];
         put?: never;
         post?: never;
@@ -589,7 +627,7 @@ export interface paths {
         put?: never;
         /**
          * Подтвердить бронь
-         * @description `PENDING → CONFIRMED`, гостю уведомление через `POST /internal/notify` order-service.
+         * @description `PENDING → CONFIRMED`, гостю уведомление `CONFIRMED` через `POST /internal/notify` order-service (после коммита, сбой не ломает бронь).
          */
         post: operations["confirmReservation"];
         delete?: never;
@@ -611,7 +649,7 @@ export interface paths {
         put?: never;
         /**
          * «Гости пришли»
-         * @description `CONFIRMED → SEATED`.
+         * @description `CONFIRMED → SEATED`. Когда время брони выйдет, планировщик переведёт в `COMPLETED`.
          */
         post: operations["seatReservation"];
         delete?: never;
@@ -633,9 +671,53 @@ export interface paths {
         put?: never;
         /**
          * Отменить бронь (кассир)
-         * @description Из `PENDING`/`CONFIRMED` → `CANCELLED`; правила возврата депозита — как у гостя.
+         * @description Из `AWAITING_DEPOSIT`/`PENDING`/`CONFIRMED` → `CANCELLED` с причиной (её видит гость). Решение заведения — оплаченный депозит возвращается всегда, неоплаченный платёж закрывается (ревью AT-10, M4).
          */
         post: operations["cashierCancelReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cashier/reservations/{id}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Неявка вручную
+         * @description `CONFIRMED → NO_SHOW`, только после начала брони (раньше → 409). Депозит не возвращается. Автоматически то же делает планировщик через `booking.no_show_after` ⚠ (AT-10).
+         */
+        post: operations["noShowReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/waiter/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Стол своего зала по номеру
+         * @description Официант принимает заказ у стола без QR: вводит номер, получает стол с `qrToken` (его ждёт `POST /api/orders`
+         *     в order-service). Ищется только в зале официанта (claim `hallId`) и только включённый стол; чужой зал,
+         *     выключенный и несуществующий стол — один и тот же 404 (AT-04c).
+         */
+        get: operations["findWaiterTable"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -760,7 +842,7 @@ export interface paths {
         post?: never;
         /**
          * Удалить зону
-         * @description Есть активные брони → 409.
+         * @description В зоне есть столы или у неё есть брони (история) → 409.
          */
         delete: operations["adminDeleteZone"];
         options?: never;
@@ -998,8 +1080,13 @@ export interface paths {
         put?: never;
         /**
          * Депозит брони оплачен (order → core) — ПРЕДЛОЖЕНИЕ
-         * @description **ПРЕДЛОЖЕНИЕ — подтвердить** (architecture.md §4 вызов 6, AT-00 №23): нет в ТЗ §8.
-         *     `AWAITING_DEPOSIT → PENDING`. Повторный вызов для уже `PENDING` — 204 без изменений.
+         * @description **ПРЕДЛОЖЕНИЕ — подтвердить** (architecture.md §4 вызов 6, AT-00 №23): нет в ТЗ §8. Реализовано в AT-10.
+         *     `AWAITING_DEPOSIT → PENDING`. Повтор с тем же `paymentId` после оплаты — 204 без изменений.
+         *     409 с `type`, по которому order решает (AT-10b):
+         *     - `/problems/payment-mismatch` — `paymentId` не депозит этой брони → order возвращает деньги;
+         *     - `/problems/reservation-cancelled` — бронь отменена или истекла → order возвращает деньги;
+         *     - `/problems/conflict-retry` — бронь сейчас меняют (lock_timeout) → order повторяет вызов.
+         *     Деньги order возвращает только по первым двум type.
          */
         post: operations["internalReservationDepositPaid"];
         delete?: never;
@@ -1430,10 +1517,22 @@ export interface components {
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
-            /** @description Свободные бронируемые столы с вместимостью ≥ `guests`. */
-            tables: components["schemas"]["Table"][];
+            /** @description Свободные бронируемые столы с вместимостью ≥ `guests` (без `qrToken` — это секрет QR на столе). */
+            tables: components["schemas"]["BookableTable"][];
             /** @description Свободные зоны с вместимостью ≥ `guests`. */
             zones: components["schemas"]["Zone"][];
+        };
+        /** @description Стол в подборе свободных мест (AT-10). */
+        BookableTable: {
+            id: components["schemas"]["Id"];
+            hallId: components["schemas"]["Id"];
+            number: string;
+            capacity: number;
+            /** Format: int64 */
+            zoneId?: number | null;
+        };
+        CancelReservationRequest: {
+            reason: string;
         };
         /** @description Ровно одно из `tableId` / `zoneId` (иначе 400). */
         ReservationRequest: {
@@ -1454,6 +1553,11 @@ export interface components {
             lang?: components["schemas"]["Lang"];
             /** @description Предзаказ еды к приходу (ТЗ §6.6) — уходит в order-service как заказ `PREORDER`. */
             preorder?: components["schemas"]["ReservationPreorder"] | null;
+            /**
+             * @description Согласие на обработку данных, только `true` (решение по критике дизайна v2; `consent_at`).
+             * @constant
+             */
+            consent: true;
         };
         ReservationPreorder: {
             items: components["schemas"]["CartItem"][];
@@ -1482,11 +1586,15 @@ export interface components {
             comment?: string | null;
             /** @enum {string} */
             status: "AWAITING_DEPOSIT" | "PENDING" | "CONFIRMED" | "SEATED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
+            /** @description Причина отмены (гость, кассир или планировщик), иначе null. */
+            cancelReason?: string | null;
             /**
              * Format: int64
              * @description id заказа в order-service (`reservation.preorder_order_id`).
              */
             preorderOrderId?: number | null;
+            /** @description publicToken заказа-предзаказа → страница `/o/{token}` (оплата онлайн там же). */
+            preorderToken?: string | null;
             /** @description **ПРЕДЛОЖЕНИЕ — подтвердить** (AT-00 №23–24): депозит и платёж учебного банка. */
             deposit?: components["schemas"]["ReservationDeposit"] | null;
             /** Format: date-time */
@@ -1498,6 +1606,13 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @description id платежа order-service → страница `/pay/{paymentId}`. */
             paymentId: components["schemas"]["Id"];
+            /**
+             * @description `UNPAID` — не оплачен, `PAID` — у заведения, `REFUND_PENDING` — возврат в пути (order ещё не подтвердил,
+             *     повторяет планировщик), `REFUND_FAILED` — order отказал или не ответил за все попытки, нужна ручная
+             *     проверка, `REFUNDED` — возвращён гостю.
+             * @enum {string}
+             */
+            status: "UNPAID" | "PAID" | "REFUND_PENDING" | "REFUND_FAILED" | "REFUNDED";
         };
         InternalQuoteRequest: {
             items: components["schemas"]["CartItem"][];
@@ -1993,6 +2108,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
+            /** @description Больше 10 заявок в минуту с одного IP */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2041,6 +2165,36 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getReservationTelegramLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["PublicToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ссылка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uri
+                         * @example https://t.me/foodcity_bot?start=r_q7Hn2VdP0xLm4KsR9tYb6WcE1uZa8FgJ
+                         */
+                        url: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listMyReservations: {
@@ -2384,6 +2538,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Тело больше 10 МБ (лимит Spring и Caddy). Формат не JPEG/PNG/WebP или файл больше 5 МБ — 400. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listModifierGroups: {
@@ -2871,6 +3032,28 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelReservationRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ReservationOk"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    noShowReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
         requestBody?: never;
         responses: {
             200: components["responses"]["ReservationOk"];
@@ -2878,6 +3061,39 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    findWaiterTable: {
+        parameters: {
+            query: {
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Стол */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Table"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Не официант или официант без зала */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     adminListVenues: {
@@ -3709,7 +3925,9 @@ export interface operations {
                 /**
                  * @example {
                  *       "workday.start": "05:00",
-                 *       "booking.deposit.per_guest": "500.00"
+                 *       "booking.deposit.per_guest": "500.00",
+                 *       "booking.pending_cancel_before": "PT1H",
+                 *       "booking.reminder_before": "PT1H"
                  *     }
                  */
                 "application/json": components["schemas"]["Settings"];

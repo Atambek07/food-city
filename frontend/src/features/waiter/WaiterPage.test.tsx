@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '../../i18n'
 import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
-import { qrTokenFrom } from '../staff/StaffOrderForm'
+import { qrTokenFrom, resolveTableToken } from '../staff/StaffOrderForm'
 import { WaiterPage } from './WaiterPage'
 
 vi.mock('../../ws/useStomp', () => ({ useStomp: vi.fn() }))
@@ -54,5 +54,12 @@ describe('WaiterPage', () => {
   it('код стола берётся из ссылки QR', () => {
     expect(qrTokenFrom('https://foodcity.kg/t/abc123?x=1')).toBe('abc123')
     expect(qrTokenFrom(' abc123 ')).toBe('abc123')
+  })
+
+  it('номер стола → qrToken своего зала из core; ссылка QR — без запроса', async () => {
+    const fetchMock = mockFetch({ 'GET /core/api/waiter/tables?number=1-07': { id: 7, hallId: 1, number: '1-07', capacity: 4, qrToken: 'qr-7', bookable: false, zoneId: null, active: true } })
+    expect(await resolveTableToken(' 1-07 ')).toBe('qr-7')
+    expect(await resolveTableToken('https://foodcity.kg/t/abc123')).toBe('abc123')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

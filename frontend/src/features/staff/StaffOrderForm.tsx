@@ -25,6 +25,16 @@ export function qrTokenFrom(input: string): string {
 }
 
 /**
+ * Официант вводит номер стола («1-07») — core отдаёт стол своего зала с qrToken (`findWaiterTable`).
+ * Ссылку из QR по-прежнему принимаем как есть.
+ */
+export async function resolveTableToken(input: string): Promise<string> {
+  if (/\/t\//.test(input)) return qrTokenFrom(input)
+  const table = await api<Schemas['Table']>('core', `/api/waiter/tables?number=${encodeURIComponent(input.trim())}`)
+  return table.qrToken
+}
+
+/**
  * Заказ за гостя (ТЗ §3 «Кассовый заказ», дизайн V2-WaiterOrder): меню точек вкладками, тот же лист блюда,
  * что у гостя (DishDialog + корзина), имя и телефон гостя. Оплата — наличными на месте (`CASH`).
  */
@@ -49,7 +59,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
     mutationFn: async () => {
       const body = {
         type,
-        ...(type === 'DINE_IN' ? { tableQrToken: qrTokenFrom(form.table), serveToTable: true } : {}),
+        ...(type === 'DINE_IN' ? { tableQrToken: await resolveTableToken(form.table), serveToTable: true } : {}),
         items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds })),
         customerName: form.customerName.trim(),
         phone: form.phone,
@@ -125,8 +135,8 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
         </ul>
         <p className="flex justify-between font-semibold"><span>{t('cart.total')}</span><span>{t('money', { value: fromCents(cartTotalCents(lines)) })}</span></p>
         {type === 'DINE_IN' && (
-          <label className="font-medium">{t('staffOrder.tableQr')}
-            <input value={form.table} onChange={(e) => set({ table: e.target.value })} required className="field mt-1" />
+          <label className="font-medium">{t('waiter.tableNumber')}
+            <input value={form.table} onChange={(e) => set({ table: e.target.value })} required placeholder="1-07" className="field mt-1" />
           </label>
         )}
         <label className="font-medium">{t('staffOrder.customerName')}

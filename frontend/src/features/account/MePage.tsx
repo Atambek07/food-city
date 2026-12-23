@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client'
+import { api, type OrderSchemas, type Schemas } from '../../api/client'
 import { bishkekParts } from '../../components/bishkekTime'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
@@ -30,8 +30,6 @@ export function MePage() {
     enabled: !!accessToken,
     retry: false,
   })
-  // shortcut: /api/me/orders в контракте есть, а в order-service ещё нет (404) — раздел просто не показываем; убрать после реализации
-  const ordersMissing = orders.error instanceof ApiError && orders.error.status === 404
 
   return (
     <main className="grid gap-4 p-4 pb-10">
@@ -53,7 +51,7 @@ export function MePage() {
         </section>
       )}
 
-      {accessToken && !ordersMissing && (
+      {accessToken && (
         <section aria-label={t('account.orders')}>
           <h2 className="mb-2 text-lg font-bold">{t('account.orders')}</h2>
           <QueryState isLoading={orders.isLoading} error={orders.error} onRetry={() => void orders.refetch()} />
