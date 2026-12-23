@@ -24,7 +24,7 @@ describe('useStomp', () => {
     expect(stomp.client!.activate).toHaveBeenCalled()
     stomp.config!.onConnect()
     stomp.config!.onConnect() // переподключение
-    expect(stomp.client!.subscribe).toHaveBeenCalledWith('/topic/cashier', expect.any(Function))
+    expect(stomp.client!.subscribe).toHaveBeenCalledWith('/topic/cashier', expect.any(Function), {})
     expect(onConnect).toHaveBeenCalledTimes(2)
     stomp.client!.subscribe.mock.calls[0][1]({ body: '{"id":1}' })
     expect(onMessage).toHaveBeenCalledWith({ id: 1 })
@@ -37,5 +37,14 @@ describe('useStomp', () => {
     renderHook(() => useStomp('/topic/board', vi.fn(), { auth: false }))
     await stomp.config!.beforeConnect()
     expect(stomp.client!.connectHeaders).toEqual({})
+  })
+
+  it('заголовки SUBSCRIBE (токен заказа для /topic/payments/{id}); тот же объект по значению не переподключает', () => {
+    const { rerender } = renderHook(({ token }) => useStomp('/topic/payments/9001', vi.fn(), { auth: false, headers: { token } }), { initialProps: { token: 'tok' } })
+    const first = stomp.client
+    rerender({ token: 'tok' })
+    expect(stomp.client).toBe(first)
+    stomp.config!.onConnect()
+    expect(stomp.client!.subscribe).toHaveBeenCalledWith('/topic/payments/9001', expect.any(Function), { token: 'tok' })
   })
 })

@@ -7,6 +7,8 @@ export interface StompOptions {
   onConnect?: () => void
   /** false — публичный топик (табло): CONNECT без JWT и без refresh. */
   auth?: boolean
+  /** Заголовки SUBSCRIBE: `/topic/payments/{id}` требует `token` = publicToken заказа (AT-03 №13, AT-12b). */
+  headers?: Record<string, string>
 }
 
 /**
@@ -20,6 +22,8 @@ export function useStomp<T>(topic: string | null, onMessage: (payload: T) => voi
   const connected = useRef(options.onConnect)
   connected.current = options.onConnect
   const auth = options.auth ?? true
+  // по значению, а не по ссылке: новый объект на каждом рендере не должен переподключать сокет
+  const headers = JSON.stringify(options.headers ?? {})
 
   useEffect(() => {
     if (!topic) return
@@ -38,7 +42,7 @@ export function useStomp<T>(topic: string | null, onMessage: (payload: T) => voi
           } catch (e) {
             console.error('STOMP: не JSON в', topic, e)
           }
-        })
+        }, JSON.parse(headers) as Record<string, string>)
         connected.current?.()
       },
     })
@@ -46,5 +50,5 @@ export function useStomp<T>(topic: string | null, onMessage: (payload: T) => voi
     return () => {
       void client.deactivate()
     }
-  }, [topic, auth])
+  }, [topic, auth, headers])
 }
