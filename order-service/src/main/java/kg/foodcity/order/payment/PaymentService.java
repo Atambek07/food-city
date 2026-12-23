@@ -156,6 +156,48 @@ public class PaymentService implements PaymentTopicAccess {
                 .orElse(false);
     }
 
+    // ───────────── оплата на месте (официант, касса) ─────────────
+
+    /**
+     * «Оплачено» у стола или на кассе (ТЗ §3, С6а, С7): платёж провайдера {@code CASH} со способом и сотрудником
+     * (решения AT-00 №12 и «Оплачено у официанта и кассира»), подзаказы — дальше по state machine. Отмена такого
+     * заказа потом возвращает деньги тем же путём, что онлайн ({@link #onVenueOrdersCancelled}).
+     * <p>
+     * Повтор того же нажатия — 200 без изменений. Заказ уже оплачен другим способом (в том числе онлайн, callback
+     * успел раньше) — 409: сотрудник не должен брать деньги второй раз. Онлайн-платёж ещё ждёт, а гость платит на
+     * месте — ждущий платёж закрывается ({@code EXPIRED}); если банк всё же спишет деньги, callback их сразу вернёт
+     * ({@link #onPaid}). Всё под блокировкой заказа, как callback, поэтому гонка с онлайн-оплатой безопасна.
+     */
+    @Transactional
+    public Order markPaidOnSite(Long orderId, Payment.Method method, String staffId) {
+        if (method == null || method == Payment.Method.ONLINE) {
+            throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
+        }
+        Order order = lockOrder(orderId);
+        List<Payment> existing = payments.findByOrderIdForUpdate(orderId);
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            Payment paid = existing.stream().filter(p -> p.getStatus() == Payment.Status.PAID).findFirst().orElse(null);
+            if (paid != null && paid.getProvider() == Payment.Provider.CASH && paid.getMethod() == method) {
+                return order;
+            }
+            throw new ConflictException(paid != null && paid.getMethod() == Payment.Method.ONLINE
+                    ? "Заказ уже оплачен онлайн: деньги не берите"
+                    : "Заказ уже оплачен" + (paid != null ? ": " + paid.getMethod() : ""));
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new ConflictException("Заказ отменён");
+        }
+        existing.stream().filter(p -> p.getStatus() == Payment.Status.PENDING)
+                .forEach(p -> change(p, Payment.Status.EXPIRED));
+        BigDecimal amount = order.amountDue();
+        // платить нечего (всё отменено до оплаты или закрыто депозитом) — платежа нет, CHECK amount > 0
+        if (amount.signum() > 0) {
+            change(payments.save(Payment.onSite(orderId, amount, method, staffId, now())), Payment.Status.PAID);
+        }
+        statusService.markPaid(orderId, staffId);
+        return order;
+    }
+
     // ───────────── callback банка ─────────────
 
     /**
