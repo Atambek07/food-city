@@ -29,6 +29,8 @@ public class FileStorage {
     /** «Фото до 5 МБ» (BK-04). Spring сам режет только то, что больше 10 МБ (413). */
     static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
 
+    private static final String TOO_BIG = "Фото больше 5 МБ";
+
     private static final Logger log = LoggerFactory.getLogger(FileStorage.class);
 
     private final Path root;
@@ -51,11 +53,15 @@ public class FileStorage {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Файл пустой: выберите фото");
         }
+        // getSize() — размер из заголовка multipart, его можно подделать; поэтому проверяем ещё и настоящие байты
         if (file.getSize() > MAX_IMAGE_BYTES) {
-            throw new BadRequestException("Фото больше 5 МБ");
+            throw new BadRequestException(TOO_BIG);
         }
         try {
             byte[] bytes = file.getBytes();
+            if (bytes.length > MAX_IMAGE_BYTES) {
+                throw new BadRequestException(TOO_BIG);
+            }
             ImageType type = ImageType.detect(bytes)
                     .orElseThrow(() -> new BadRequestException("Фото должно быть в формате JPEG, PNG или WebP"));
             String name = UUID.randomUUID() + "." + type.extension();

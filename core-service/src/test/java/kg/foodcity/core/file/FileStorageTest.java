@@ -69,6 +69,23 @@ class FileStorageTest {
     }
 
     @Test
+    void sizeIsCheckedOnRealBytesNotOnlyOnDeclaredSize() {
+        byte[] big = new byte[(int) FileStorage.MAX_IMAGE_BYTES + 1];
+        System.arraycopy(TestImages.png(), 0, big, 0, TestImages.png().length);
+        // заголовок говорит «1 КБ», а байтов на самом деле больше 5 МБ
+        MockMultipartFile lying = new MockMultipartFile("file", "big.png", "image/png", big) {
+            @Override
+            public long getSize() {
+                return 1024;
+            }
+        };
+
+        assertThatThrownBy(() -> storage.saveImage("dishes", lying))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Фото больше 5 МБ");
+    }
+
+    @Test
     void exactly5MbIsAccepted() {
         byte[] max = new byte[(int) FileStorage.MAX_IMAGE_BYTES];
         System.arraycopy(TestImages.png(), 0, max, 0, TestImages.png().length);
