@@ -41,6 +41,8 @@ public class OrderService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    static final BigDecimal MAX_MONEY = new BigDecimal("99999999.99");
+
     private final QuoteService quoteService;
     private final OrderStatusService statusService;
     private final OrderRepository orderRepository;
@@ -88,6 +90,10 @@ public class OrderService {
         if (!quote.errors().isEmpty()) {
             throw new BadRequestException("Корзину нужно поправить", quote.errors());
         }
+        // numeric(10,2) вмещает до 99 999 999.99: больше — ошибка гостю (400), а не падение INSERT (500)
+        if (quote.subtotal().compareTo(MAX_MONEY) > 0 || quote.total().compareTo(MAX_MONEY) > 0) {
+            throw new BadRequestException("Сумма заказа слишком большая");
+        }
         return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, waiter, quote));
     }
 
@@ -100,8 +106,9 @@ public class OrderService {
             return replay(existing.get(), hash);
         }
         String tableNumber = request.type() == OrderType.DINE_IN ? quote.table().number() : null;
+        Long hallId = tableNumber != null ? quote.table().hallId() : null;
         if (request.paymentMethod() == PaymentMethod.CASH) {
-            checkUnpaidLimits(request.phone(), tableNumber, waiter);
+            checkUnpaidLimits(request.phone(), hallId, tableNumber, waiter);
         }
 
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -114,7 +121,7 @@ public class OrderService {
         order.setPhone(request.phone());
         order.setType(request.type());
         order.setTableNumber(tableNumber);
-        order.setHallId(tableNumber != null ? quote.table().hallId() : null);
+        order.setHallId(hallId);
         order.setServeToTable(request.type() == OrderType.DINE_IN && !Boolean.FALSE.equals(request.serveToTable()));
         order.setScheduledAt(request.type() == OrderType.PREORDER ? request.scheduledAt() : null);
         order.setPaymentMethod(request.paymentMethod());
@@ -166,14 +173,14 @@ public class OrderService {
      * не больше одного на стол (решение 2026-12-22: QR на столе статичен, его фото позволяет заказать из дома).
      * Официант стоит у стола — для него лимит стола не действует. Блокировка — чтобы два заказа не проскочили разом.
      */
-    private void checkUnpaidLimits(String phone, String tableNumber, boolean waiter) {
+    private void checkUnpaidLimits(String phone, Long hallId, String tableNumber, boolean waiter) {
         dbLock.lock("phone:" + phone);
         if (orderRepository.countUnpaidByPhone(phone) >= settings.getInt(SettingKey.CASHIER_UNPAID_PER_PHONE)) {
             throw new ConflictException("На этот телефон уже есть неоплаченный заказ: оплатите его или выберите онлайн-оплату");
         }
         if (tableNumber != null && !waiter) {
-            dbLock.lock("table:" + tableNumber);
-            if (orderRepository.countUnpaidByTable(tableNumber) >= 1) {
+            dbLock.lock("table:" + hallId + ":" + tableNumber);
+            if (orderRepository.countUnpaidByTable(hallId, tableNumber) >= 1) {
                 throw new ConflictException("За этим столом уже есть неоплаченный заказ: позовите официанта");
             }
         }
@@ -193,9 +200,10 @@ public class OrderService {
     /** Отмена гостем по секретной ссылке; правила — в {@link OrderStatusService#cancelByGuest}. */
     public OrderResponse cancelByGuest(String token) {
         return tx.execute(status -> {
-            Order order = findByToken(token);
-            statusService.cancelByGuest(order);
-            return toResponse(order);
+            // только id: сам заказ и подзаказы читаются уже под блокировкой в OrderStatusService
+            Long orderId = orderRepository.findIdByPublicToken(token)
+                    .orElseThrow(() -> new NotFoundException("Заказ не найден"));
+            return toResponse(statusService.cancelByGuest(orderId));
         });
     }
 

@@ -32,6 +32,9 @@ class OrderStatusServiceTest extends OrderApiTestBase {
 
     private static final String COOK = "15";
 
+    private static final java.util.concurrent.atomic.AtomicInteger PHONES =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     @Autowired
     OrderService orderService;
 
@@ -211,7 +214,7 @@ class OrderStatusServiceTest extends OrderApiTestBase {
                 type == OrderType.PREORDER ? OffsetDateTime.now().plusHours(2) : null,
                 type == OrderType.DELIVERY ? new DeliveryAddress("Чуй 100", null, null, null, null, null) : null,
                 List.of(new CartItem(101L, 2, List.of(), null), new CartItem(201L, 1, List.of(), null)),
-                null, null, "Айгуль", "+996555300" + (100 + (int) (Math.random() * 899)), payment, null, null, true);
+                null, null, "Айгуль", "+996555300" + String.format("%03d", PHONES.incrementAndGet()), payment, null, null, true);
         return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
     }
 

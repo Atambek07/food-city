@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * пересчитывается ({@link OrderStatus#derive}). Одновременные изменения ловит {@code @Version} (→ 409).
  * <p>
  * Методы вызывают кухня (AT-05), официант и касса (AT-07), оплата (AT-06); {@code changedBy} — id сотрудника из
- * JWT, {@code GUEST} или {@code SYSTEM}. Проверку владения точкой делают их контроллеры (OwnershipGuard).
+ * JWT, {@code GUEST} или {@code SYSTEM}. Каждый переход сначала блокирует строку заказа ({@link #lockOrder}).
+ * Проверку владения точкой делают их контроллеры (OwnershipGuard).
  */
 @Service
 @Transactional
@@ -41,7 +42,7 @@ public class OrderStatusService {
      * подзаказы уходят на кухню ({@code NEW}), оплаченный предзаказ ждёт своего времени ({@code SCHEDULED}).
      */
     public Order markPaid(Long orderId, String changedBy) {
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Заказ не найден"));
+        Order order = lockOrder(orderId);
         if (order.getPaymentStatus() == PaymentStatus.PAID) {
             throw new ConflictException("Заказ уже оплачен");
         }
@@ -86,7 +87,7 @@ public class OrderStatusService {
      * платит официанту после подачи, доставку за наличные оплачивают курьеру (решение AT-00 №13).
      */
     public VenueOrder handOver(Long venueOrderId, String changedBy) {
-        VenueOrder venueOrder = find(venueOrderId);
+        VenueOrder venueOrder = findLocked(venueOrderId);
         Order order = venueOrder.getOrder();
         boolean paidAtPickup = order.getType() == OrderType.PICKUP
                 || (order.getType() == OrderType.PREORDER && order.getReservationId() == null);
@@ -105,30 +106,56 @@ public class OrderStatusService {
         return venueOrder;
     }
 
-    /** Гость отменяет весь заказ, только пока кухня не приняла ни один подзаказ (ТЗ §3). */
-    public void cancelByGuest(Order order) {
+    /**
+     * Гость отменяет весь заказ, только пока кухня не приняла ни один подзаказ (ТЗ §3).
+     * Возврат денег за оплаченный заказ, баллов и промокода сделает модуль оплаты (AT-06).
+     */
+    public Order cancelByGuest(Long orderId) {
+        Order order = lockOrder(orderId);
         List<VenueOrder> alive = order.getVenueOrders().stream()
                 .filter(v -> v.getStatus() != VenueOrderStatus.CANCELLED)
                 .toList();
         if (alive.isEmpty()) {
             throw new ConflictException("Заказ уже отменён");
         }
+        if (alive.stream().allMatch(v -> v.getStatus() == VenueOrderStatus.HANDED_OVER)) {
+            throw new ConflictException("Заказ уже выдан");
+        }
         if (alive.stream().anyMatch(v -> !VenueOrderStatus.GUEST_CANCELLABLE.contains(v.getStatus()))) {
             throw new ConflictException("Кухня уже приняла заказ, отменить нельзя");
         }
         alive.forEach(v -> move(v, VenueOrderStatus.CANCELLED, OrderService.GUEST));
         syncOrderStatus(order, OrderService.GUEST);
+        return order;
     }
 
     private VenueOrder change(Long venueOrderId, VenueOrderStatus target, String changedBy) {
-        VenueOrder venueOrder = find(venueOrderId);
+        VenueOrder venueOrder = findLocked(venueOrderId);
         moveAndSync(venueOrder, target, changedBy);
         return venueOrder;
     }
 
-    private VenueOrder find(Long venueOrderId) {
-        return venueOrderRepository.findById(venueOrderId)
+    /**
+     * Подзаказ под блокировкой строки заказа. Порядок везде один: сначала {@code orders} (FOR UPDATE), потом его
+     * подзаказы — взаимной блокировки нет, а пересчёт статуса заказа видит свежие статусы соседних подзаказов
+     * (иначе две параллельные выдачи разных точек оставили бы заказ ACTIVE навсегда).
+     */
+    private VenueOrder findLocked(Long venueOrderId) {
+        Long orderId = venueOrderRepository.findOrderIdById(venueOrderId)
                 .orElseThrow(() -> new NotFoundException("Подзаказ не найден"));
+        return lockOrder(orderId).getVenueOrders().stream()
+                .filter(v -> v.getId().equals(venueOrderId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Подзаказ не найден"));
+    }
+
+    /**
+     * Блокирует заказ до конца транзакции. Должна быть первой загрузкой заказа в транзакции: подзаказы читаются
+     * уже после блокировки и потому свежие.
+     */
+    private Order lockOrder(Long orderId) {
+        return orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException("Заказ не найден"));
     }
 
     private void moveAndSync(VenueOrder venueOrder, VenueOrderStatus target, String changedBy) {

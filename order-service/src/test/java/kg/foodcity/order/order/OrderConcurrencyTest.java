@@ -1,6 +1,7 @@
 package kg.foodcity.order.order;
 
 import static kg.foodcity.order.order.CoreFixtures.TABLE_TOKEN;
+import static kg.foodcity.order.order.CoreFixtures.pizza;
 import static kg.foodcity.order.order.CoreFixtures.plov;
 import static kg.foodcity.order.order.CoreFixtures.response;
 import static kg.foodcity.order.order.CoreFixtures.table;
@@ -17,6 +18,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import kg.foodcity.order.common.error.ConflictException;
+import kg.foodcity.order.order.dto.OrderResponse;
 import kg.foodcity.order.order.dto.CartItem;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +35,11 @@ class OrderConcurrencyTest extends OrderApiTestBase {
 
     @Autowired
     OrderNumberService numbers;
+
+    @Autowired
+    OrderStatusService statusService;
+
+    private static final AtomicInteger PHONES = new AtomicInteger();
 
     @BeforeEach
     void coreAnswers() {
@@ -62,11 +71,80 @@ class OrderConcurrencyTest extends OrderApiTestBase {
     }
 
     @Test
+    void twoParallelOrdersOnOnePhoneGiveOneOrderAndOneConflict() throws Exception {
+        List<Object> outcomes = runTogether(2, i -> {
+            try {
+                return orderService.create(request(OrderType.PICKUP, PaymentMethod.CASH, "+996555500001"),
+                        UUID.randomUUID().toString(), Lang.ru, null);
+            } catch (ConflictException e) {
+                return e;
+            }
+        });
+
+        assertThat(outcomes).hasOnlyElementsOfTypes(OrderService.CreateResult.class, ConflictException.class)
+                .hasAtLeastOneElementOfType(OrderService.CreateResult.class)
+                .hasAtLeastOneElementOfType(ConflictException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void parallelHandOversOfTwoVenuesCompletePaidOrder() throws Exception {
+        twoVenues();
+        // несколько раз: гонка проявляется не на каждом запуске
+        for (int round = 0; round < 5; round++) {
+            OrderResponse order = readyTwoVenueOrder();
+            statusService.markPaid(order.id(), "2");
+
+            runTogether(2, i -> statusService.handOver(order.venueOrders().get(i).id(), "7"));
+
+            assertThat(orderStatus(order)).as("раунд " + round).isEqualTo(OrderStatus.COMPLETED);
+        }
+    }
+
+    @Test
+    void markPaidInParallelWithLastHandOverCompletesOrder() throws Exception {
+        twoVenues();
+        for (int round = 0; round < 5; round++) {
+            OrderResponse order = readyTwoVenueOrder();
+            statusService.handOver(order.venueOrders().get(0).id(), "7");
+
+            runTogether(2, i -> i == 0
+                    ? statusService.markPaid(order.id(), "7")
+                    : statusService.handOver(order.venueOrders().get(1).id(), "7"));
+
+            assertThat(orderStatus(order)).as("раунд " + round).isEqualTo(OrderStatus.COMPLETED);
+        }
+    }
+
+    @Test
     void counterStartsAgainOnNewBusinessDay() {
         LocalDate today = LocalDate.of(2026, 12, 21);
 
         assertThat(List.of(numbers.next(today), numbers.next(today), numbers.next(today.plusDays(1))))
                 .containsExactly(1, 2, 1);
+    }
+
+    private void twoVenues() {
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), pizza(1)), table(1)));
+    }
+
+    /** Заказ за столом из двух точек, оба подзаказа готовы, не оплачен. */
+    private OrderResponse readyTwoVenueOrder() {
+        CreateOrderRequest request = new CreateOrderRequest(OrderType.DINE_IN, TABLE_TOKEN, true, null, null,
+                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)), null, null,
+                "Айгуль", "+99655560" + String.format("%04d", PHONES.incrementAndGet()), PaymentMethod.CASH,
+                null, null, true);
+        OrderResponse order = orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
+        for (var venueOrder : order.venueOrders()) {
+            statusService.accept(venueOrder.id(), 10, "15");
+            statusService.markReady(venueOrder.id(), "15");
+        }
+        return order;
+    }
+
+    private OrderStatus orderStatus(OrderResponse order) {
+        return OrderStatus.valueOf(
+                jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, order.id()));
     }
 
     private interface Task<T> {
@@ -99,7 +177,11 @@ class OrderConcurrencyTest extends OrderApiTestBase {
     }
 
     private static CreateOrderRequest request(PaymentMethod payment, String phone) {
-        return new CreateOrderRequest(OrderType.DINE_IN, TABLE_TOKEN, true, null, null,
+        return request(OrderType.DINE_IN, payment, phone);
+    }
+
+    private static CreateOrderRequest request(OrderType type, PaymentMethod payment, String phone) {
+        return new CreateOrderRequest(type, type == OrderType.DINE_IN ? TABLE_TOKEN : null, true, null, null,
                 List.of(new CartItem(101L, 1, List.of(), null)), null, null, "Айгуль", phone, payment, null, null,
                 true);
     }

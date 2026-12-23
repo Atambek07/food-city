@@ -15,8 +15,9 @@ import kg.foodcity.order.order.VenueOrder;
 import kg.foodcity.order.order.VenueOrderStatus;
 
 /**
- * Заказ с подзаказами (схема {@code Order} в order.yaml) — для страницы {@code /o/{token}}. Телефон гостя
- * маскируется: ссылку пересылают, номер не должен утечь (решение 2026-12-22).
+ * Заказ по секретной ссылке (схема {@code PublicOrder} в order.yaml) — для страницы {@code /o/{token}}. Ссылку
+ * пересылают, поэтому персональных данных нет: телефон маскируется, имени и адреса доставки нет (решения
+ * 2026-12-22 и 2026-12-23). Полный заказ для персонала — отдельный DTO кассы (AT-07).
  */
 public record OrderResponse(
         Long id,
@@ -27,7 +28,6 @@ public record OrderResponse(
         PaymentMethod paymentMethod,
         PaymentStatus paymentStatus,
         Long paymentId,
-        String customerName,
         String phone,
         String tableNumber,
         boolean serveToTable,
@@ -58,21 +58,18 @@ public record OrderResponse(
         }
     }
 
-    /** Адрес и ход доставки; курьер появится с кассой (AT-07), пока всегда null. */
-    public record DeliveryInfo(String address, String landmark, String entrance, String floor, String apartment,
-            String comment, Object courier, OffsetDateTime sentAt, OffsetDateTime deliveredAt) {
+    /** Ход доставки без адреса; курьер появится с кассой (AT-07), пока всегда null. */
+    public record DeliveryInfo(Object courier, OffsetDateTime sentAt, OffsetDateTime deliveredAt) {
 
         static DeliveryInfo from(Delivery d) {
-            return d == null ? null : new DeliveryInfo(d.getAddress(), d.getLandmark(), d.getEntrance(),
-                    d.getFloor(), d.getApartment(), d.getComment(), null, d.getSentAt(), d.getDeliveredAt());
+            return d == null ? null : new DeliveryInfo(null, d.getSentAt(), d.getDeliveredAt());
         }
     }
 
     /** {@code number} — уже отформатированный номер ({@code F-0142}), формат зависит от настроек. */
     public static OrderResponse from(Order order, String number) {
         return new OrderResponse(order.getId(), number, order.getPublicToken(), order.getType(), order.getStatus(),
-                order.getPaymentMethod(), order.getPaymentStatus(), null, order.getCustomerName(),
-                maskPhone(order.getPhone()), order.getTableNumber(), order.isServeToTable(), order.getScheduledAt(),
+                order.getPaymentMethod(), order.getPaymentStatus(), null, maskPhone(order.getPhone()), order.getTableNumber(), order.isServeToTable(), order.getScheduledAt(),
                 order.getReservationId(), order.getSubtotal(), order.getDiscount(), order.getPointsUsed(),
                 order.getDeliveryFee(), order.getTotal(), order.getPromoCode(), order.getComment(), order.getLang(),
                 order.getCreatedAt(), DeliveryInfo.from(order.getDelivery()),

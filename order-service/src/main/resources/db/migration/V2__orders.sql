@@ -53,6 +53,10 @@ CREATE TABLE orders
 );
 
 CREATE INDEX orders_phone_idx ON orders (phone);
+-- под лимиты неоплаченных заказов «на месте»: по телефону и по столу (зал + номер)
+CREATE INDEX orders_unpaid_phone_idx ON orders (phone) WHERE payment_method = 'CASH' AND payment_status = 'UNPAID';
+CREATE INDEX orders_unpaid_table_idx ON orders (hall_id, table_number)
+    WHERE payment_method = 'CASH' AND payment_status = 'UNPAID';
 CREATE INDEX orders_customer_idx ON orders (customer_id);
 CREATE INDEX orders_reservation_idx ON orders (reservation_id);
 CREATE INDEX orders_active_idx ON orders (status) WHERE status NOT IN ('COMPLETED', 'CANCELLED');

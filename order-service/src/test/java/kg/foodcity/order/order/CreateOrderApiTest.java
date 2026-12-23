@@ -7,10 +7,12 @@ import static kg.foodcity.order.order.CoreFixtures.response;
 import static kg.foodcity.order.order.CoreFixtures.table;
 import static kg.foodcity.order.order.CoreFixtures.teaWithHoney;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
@@ -20,6 +22,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
+import kg.foodcity.order.order.client.InternalQuoteResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -115,8 +119,9 @@ class CreateOrderApiTest extends OrderApiTestBase {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.deliveryFee").value("150.00"))
                 .andExpect(jsonPath("$.total").value("850.00"))
-                .andExpect(jsonPath("$.delivery.address").value("Чуй 100"))
-                .andExpect(jsonPath("$.delivery.apartment").value("12"))
+                .andExpect(jsonPath("$.delivery").exists())
+                .andExpect(jsonPath("$.delivery.address").doesNotExist())
+                .andExpect(jsonPath("$.delivery.apartment").doesNotExist())
                 .andExpect(jsonPath("$.venueOrders[0].items[0].qty").value(2));
         assertThat(jdbc.queryForObject("SELECT address FROM delivery", String.class)).isEqualTo("Чуй 100");
     }
@@ -206,6 +211,62 @@ class CreateOrderApiTest extends OrderApiTestBase {
         create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000012"),
                 jwt().jwt(j -> j.subject("7").claim("role", "WAITER")))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void sameTableNumberInDifferentHallsIsDifferentTable() throws Exception {
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0)),
+                new InternalQuoteResponse.QuotedTable(7L, "07", 1L, 1)));
+        create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000021")).andExpect(status().isCreated());
+
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0)),
+                new InternalQuoteResponse.QuotedTable(8L, "07", 2L, 2)));
+        create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000022")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void guestAndCustomerDoNotGetWaiterPrivileges() throws Exception {
+        create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000023")).andExpect(status().isCreated());
+
+        // лимит стола снимает только роль WAITER: клиент с JWT и гость без токена его не обходят
+        create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000024"),
+                jwt().jwt(j -> j.subject("42").claim("role", "CUSTOMER")))
+                .andExpect(status().isConflict());
+        create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000025")).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void tooBigSumIs400NotServerError() throws Exception {
+        when(coreClient.quote(any())).thenReturn(response(
+                List.of(CoreFixtures.item(0, 1, 1, "a", "a", Station.HOT, "99999999.00", 5)), null));
+
+        create(UUID.randomUUID().toString(), body("PICKUP", "ONLINE", "+996555000026", "",
+                "[{\"dishId\":1,\"qty\":2}]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Сумма заказа слишком большая"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isZero();
+    }
+
+    @Test
+    void publicLinkHidesPersonalData() throws Exception {
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), plov(1)), null));
+        String token = JsonPath.read(create(UUID.randomUUID().toString(), body("DELIVERY", "ONLINE",
+                        "+996555000077", ",\"delivery\":{\"address\":\"Чуй 100\",\"apartment\":\"12\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.publicToken");
+
+        mvc.perform(get("/api/orders/{token}", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("DELIVERY"))
+                .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"))
+                .andExpect(jsonPath("$.phone").value("+996 *** ** 77"))
+                .andExpect(jsonPath("$.customerName").doesNotExist())
+                .andExpect(jsonPath("$.delivery.address").doesNotExist())
+                .andExpect(jsonPath("$.delivery.apartment").doesNotExist())
+                .andExpect(content().string(not(containsString("Айгуль"))))
+                .andExpect(content().string(not(containsString("Чуй 100"))))
+                .andExpect(content().string(not(containsString("555000077"))));
     }
 
     @Test

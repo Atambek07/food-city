@@ -57,6 +57,21 @@ class GuestCancelApiTest extends OrderApiTestBase {
     }
 
     @Test
+    void handedOverOrderIsAlreadyGiven() throws Exception {
+        var created = create();
+        for (int i = 0; i < 2; i++) {
+            long id = ((Integer) created.read("$.venueOrders[" + i + "].id")).longValue();
+            statusService.accept(id, 10, "15");
+            statusService.markReady(id, "15");
+            statusService.handOver(id, "7");
+        }
+
+        mvc.perform(post("/api/orders/{token}/cancel", (String) created.read("$.publicToken")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Заказ уже выдан"));
+    }
+
+    @Test
     void unknownTokenIs404() throws Exception {
         mvc.perform(post("/api/orders/{token}/cancel", "B".repeat(32))).andExpect(status().isNotFound());
     }
