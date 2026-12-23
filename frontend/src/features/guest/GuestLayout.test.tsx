@@ -30,6 +30,7 @@ describe('GuestLayout и бургер-меню', () => {
     renderLayout()
     expect(screen.getByRole('link', { name: 'Корзина: 1 шт.' })).toHaveAttribute('href', '/cart')
     expect(screen.getByText('Стол 1-07 · 1 этаж')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сменить язык: KG' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Открыть меню' }))
     const menu = screen.getByRole('dialog', { name: 'Меню' })
