@@ -1,6 +1,9 @@
 package kg.foodcity.order.order;
 
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -42,4 +45,27 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
               and o.status not in (kg.foodcity.order.order.OrderStatus.COMPLETED,
                                    kg.foodcity.order.order.OrderStatus.CANCELLED)""")
     long countUnpaidByTable(Long hallId, String tableNumber);
+
+    /** Зал заказа без его загрузки (0 — не заказ за столом): официант проверяет «свой зал» до перехода (заказ грузится под блокировкой). */
+    @Query("select coalesce(o.hallId, 0) from Order o where o.id = :id")
+    Optional<Long> findHallIdById(Long id);
+
+    /** Касса: поиск по номеру — номер сбрасывается каждый день, поэтому свежие сверху. */
+    List<Order> findTop20ByNumberOrderByCreatedAtDesc(int number);
+
+    /** Касса: поиск по последним цифрам телефона. */
+    List<Order> findTop20ByPhoneEndingWithOrderByCreatedAtDesc(String digits);
+
+    /** Касса без запроса: незавершённые заказы, старые сверху. */
+    List<Order> findTop200ByStatusNotInOrderByCreatedAt(Collection<OrderStatus> finished);
+
+    /** Счёт стола: неоплаченные живые заказы стола за рабочий день (номер стола глобально уникален, AT-03 №12). */
+    @Query("""
+            select o from Order o
+            where o.tableNumber = :tableNumber and o.businessDate = :businessDate
+              and o.paymentStatus in (kg.foodcity.order.order.PaymentStatus.UNPAID,
+                                      kg.foodcity.order.order.PaymentStatus.PENDING)
+              and o.status <> kg.foodcity.order.order.OrderStatus.CANCELLED
+            order by o.createdAt, o.id""")
+    List<Order> findUnpaidByTable(String tableNumber, LocalDate businessDate);
 }

@@ -209,7 +209,7 @@ class CreateOrderApiTest extends OrderApiTestBase {
 
         create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000012")).andExpect(status().isConflict());
         create(UUID.randomUUID().toString(), dineIn("CASH", "+996555000012"),
-                jwt().jwt(j -> j.subject("7").claim("role", "WAITER")))
+                jwt().jwt(j -> j.subject("7").claim("role", "WAITER").claim("hallId", 1L)))
                 .andExpect(status().isCreated());
     }
 
@@ -272,7 +272,7 @@ class CreateOrderApiTest extends OrderApiTestBase {
     @Test
     void waiterCreatesOnlyDineIn() throws Exception {
         create(UUID.randomUUID().toString(), body("PICKUP", "CASH", "+996555000013", ""),
-                jwt().jwt(j -> j.subject("7").claim("role", "WAITER")))
+                jwt().jwt(j -> j.subject("7").claim("role", "WAITER").claim("hallId", 1L)))
                 .andExpect(status().isBadRequest());
     }
 
