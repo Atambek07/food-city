@@ -111,6 +111,13 @@ public class OrderItem {
         return readyAt;
     }
 
+    /** Цех отметил позицию готовой (ТЗ §6.2); повторная отметка время не сдвигает. */
+    public void markReady(OffsetDateTime at) {
+        if (readyAt == null) {
+            readyAt = at;
+        }
+    }
+
     public List<OrderItemMod> getMods() {
         return mods;
     }

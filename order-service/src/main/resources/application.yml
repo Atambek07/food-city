@@ -17,6 +17,10 @@ spring:
       ddl-auto: validate
     # Ленивые связи не грузим во время отрисовки ответа: все данные готовит сервис в транзакции
     open-in-view: false
+    # позиции и модификаторы списка кухни читаются пачками, а не запросом на каждый подзаказ (N+1)
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
   flyway:
     locations: classpath:db/migration
 

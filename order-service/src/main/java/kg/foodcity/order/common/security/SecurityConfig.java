@@ -40,6 +40,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
+            JwtAuthenticationConverter rolesFromToken,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
             @Value("${app.internal-key}") String internalKey) throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, ex) ->
@@ -57,6 +58,8 @@ public class SecurityConfig {
                         // гость: заказ и статус по секретному токену, оплата, учебный банк (callback проверяет HMAC)
                         .requestMatchers("/api/orders/**", "/api/payments/**", "/bank/**").permitAll()
                         .requestMatchers(GET, "/api/board", "/api/reviews").permitAll()
+                        // рукопожатие WebSocket открыто: JWT и права на топики проверяет StompAuthInterceptor
+                        .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(POST, "/api/reviews").hasRole("CUSTOMER")
                         .requestMatchers("/api/me/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/kitchen/**").hasAnyRole("COOK", "VENUE_MANAGER")
@@ -67,7 +70,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
-                        .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesFromToken()))
+                        .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesFromToken))
                         .authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden))
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
@@ -91,8 +94,9 @@ public class SecurityConfig {
         return decoder;
     }
 
-    /** Claim {@code role} → authority {@code ROLE_<роль>}, чтобы работали hasRole(...). */
-    private static JwtAuthenticationConverter rolesFromToken() {
+    /** Claim {@code role} → authority {@code ROLE_<роль>}, чтобы работали hasRole(...). Общий для REST и STOMP. */
+    @Bean
+    JwtAuthenticationConverter rolesFromToken() {
         JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
         roles.setAuthoritiesClaimName("role");
         roles.setAuthorityPrefix("ROLE_");

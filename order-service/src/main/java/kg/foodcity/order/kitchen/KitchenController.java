@@ -1,0 +1,71 @@
+package kg.foodcity.order.kitchen;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.List;
+import kg.foodcity.order.kitchen.dto.AcceptRequest;
+import kg.foodcity.order.kitchen.dto.CancelRequest;
+import kg.foodcity.order.kitchen.dto.KitchenTicket;
+import kg.foodcity.order.order.Station;
+import kg.foodcity.order.order.VenueOrderStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * API кухни (ТЗ §11, order.yaml тег kitchen). Роли COOK и VENUE_MANAGER — в SecurityConfig, своя точка — в
+ * {@link KitchenService}. Контроллер подзаказ не загружает: это делает сервис под блокировкой заказа.
+ * Отдельного {@code cooking} нет: в {@code COOKING} переводит {@code accept} (решение AT-03 №11).
+ */
+@RestController
+@RequestMapping("/api/kitchen/orders")
+@Tag(name = "kitchen", description = "Экран кухни")
+public class KitchenController {
+
+    private final KitchenService kitchenService;
+
+    public KitchenController(KitchenService kitchenService) {
+        this.kitchenService = kitchenService;
+    }
+
+    @Operation(summary = "Подзаказы своей точки (фильтр по статусу и цеху)")
+    @GetMapping
+    public List<KitchenTicket> list(@RequestParam(required = false) VenueOrderStatus status,
+            @RequestParam(required = false) Station station) {
+        return kitchenService.list(status, station);
+    }
+
+    @Operation(summary = "Принять подзаказ с ETA: NEW → COOKING")
+    @PostMapping("/{id}/accept")
+    public KitchenTicket accept(@PathVariable Long id, @Valid @RequestBody AcceptRequest request,
+            @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.accept(id, request.etaMinutes(), cook.getSubject());
+    }
+
+    @Operation(summary = "«Готово»: весь подзаказ или позиции одного цеха (station)")
+    @PostMapping("/{id}/ready")
+    public KitchenTicket ready(@PathVariable Long id, @RequestParam(required = false) Station station,
+            @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.ready(id, station, cook.getSubject());
+    }
+
+    @Operation(summary = "«Выдано»: READY → HANDED_OVER")
+    @PostMapping("/{id}/handed")
+    public KitchenTicket handed(@PathVariable Long id, @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.handOver(id, cook.getSubject());
+    }
+
+    @Operation(summary = "Отменить подзаказ с причиной")
+    @PostMapping("/{id}/cancel")
+    public KitchenTicket cancel(@PathVariable Long id, @Valid @RequestBody CancelRequest request,
+            @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.cancel(id, request.reason(), cook.getSubject());
+    }
+}

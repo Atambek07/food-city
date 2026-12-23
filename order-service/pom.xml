@@ -40,6 +40,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- STOMP поверх WebSocket: живые статусы заказа и экран кухни (ТЗ §11–12) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
         <!-- Spring Security + проверка JWT (HS256, Nimbus): ADR 0002 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

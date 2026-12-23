@@ -21,6 +21,7 @@ import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.OrderResponse;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -53,10 +54,12 @@ public class OrderService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
 
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
-            SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager) {
+            SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
+            ApplicationEventPublisher events) {
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -67,6 +70,7 @@ public class OrderService {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.tx = new TransactionTemplate(txManager);
+        this.events = events;
     }
 
     /** Результат оформления: заказ и признак «создан сейчас» (201) или «повтор ключа» (200). */
@@ -154,6 +158,9 @@ public class OrderService {
         historyRepository.save(new StatusHistory(order.getId(), null, null, order.getStatus().name(), by, now));
         order.getVenueOrders().forEach(v -> historyRepository.save(
                 new StatusHistory(order.getId(), v.getId(), null, first.name(), by, now)));
+        // новый подзаказ появится на экране кухни (после коммита)
+        events.publishEvent(new OrderChangedEvent(order.getId(),
+                order.getVenueOrders().stream().map(VenueOrder::getId).toList()));
         return new CreateResult(toResponse(order), true);
     }
 
