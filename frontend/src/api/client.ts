@@ -1,8 +1,12 @@
 import type { components } from './core'
+import type { components as orderComponents } from './order'
 import { useAuth } from '../stores/auth'
+import { decodeJwt, expiresSoon } from '../auth/jwt'
 import i18n from '../i18n'
 
 export type Schemas = components['schemas']
+/** Схемы order-service (`src/api/order.d.ts` из docs/openapi/order.yaml). */
+export type OrderSchemas = orderComponents['schemas']
 export type ProblemDetail = Schemas['ProblemDetail']
 
 /** Ошибка API в формате ProblemDetail (RFC 9457): экран показывает detail или title. */
@@ -27,7 +31,7 @@ export async function api<T>(service: Service, path: string, init: RequestInit =
   const headers = new Headers(init.headers)
   headers.set('Accept-Language', i18n.language)
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const token = useAuth.getState().accessToken
+  const token = path.startsWith('/api/auth/') ? null : await ensureFreshToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const response = await fetch(`/${service}${path}`, { ...init, headers })
@@ -45,4 +49,35 @@ async function readProblem(response: Response): Promise<ProblemDetail> {
     // тело не JSON (например, 502 от прокси) — ниже общий текст
   }
   return { type: 'about:blank', title: response.statusText || 'Ошибка сети', status: response.status }
+}
+
+let refreshing: Promise<string | null> | null = null
+
+/**
+ * Access живёт 15 мин (ТЗ §14): за минуту до конца берём новый по refresh. Параллельные вызовы ждут один запрос.
+ * Refresh не принят (истёк, сотрудник отключён) — выходим, экран персонала отправит на вход.
+ */
+export async function ensureFreshToken(): Promise<string | null> {
+  const { accessToken, refreshToken } = useAuth.getState()
+  const claims = decodeJwt(accessToken)
+  if (!claims || !expiresSoon(claims) || !refreshToken) return accessToken
+  refreshing ??= fetch('/core/api/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        useAuth.getState().logout()
+        return null
+      }
+      const tokens = (await response.json()) as Schemas['TokenResponse']
+      useAuth.getState().setTokens(tokens.accessToken, tokens.refreshToken)
+      return tokens.accessToken
+    })
+    .catch(() => accessToken) // сеть пропала — пробуем со старым, сервер ответит 401
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
 }

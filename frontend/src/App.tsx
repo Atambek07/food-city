@@ -1,10 +1,12 @@
-import { Route, Routes, Link } from 'react-router'
+import { Outlet, Route, Routes, Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
 import { LangSwitch } from './components/LangSwitch'
+import { StaffLoginPage } from './features/staff/StaffLoginPage'
 
-export default function App() {
+/** Гостевые экраны: узкая колонка и шапка бренда. Экраны персонала — на всю ширину, со своей шапкой. */
+function GuestLayout() {
   const { t } = useTranslation()
   return (
     <div className="mx-auto min-h-dvh max-w-3xl">
@@ -12,10 +14,19 @@ export default function App() {
         <Link to="/" className="text-lg font-bold">{t('app.title')}</Link>
         <LangSwitch />
       </header>
-      <Routes>
+      <Outlet />
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<GuestLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/v/:slug" element={<MenuPage />} />
-      </Routes>
-    </div>
+      </Route>
+      <Route path="/staff/login" element={<StaffLoginPage />} />
+    </Routes>
   )
 }

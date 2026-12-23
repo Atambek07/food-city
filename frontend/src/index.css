@@ -17,3 +17,40 @@
 body {
   @apply bg-cream text-ink font-sans antialiased;
 }
+
+/* Персонал (AT-13a): статусы из дизайна v2 (Tokens), тёмная тема кухни, кнопки и поля ≥ 44 px. */
+@theme {
+  --color-peach: #fcddc8;
+  --color-night: #1a1214;
+  --color-night-card: #2a1f22;
+  --color-st-new: #ede4e0;
+  --color-st-new-ink: #4a3a3e;
+  --color-st-cooking: #fcebc7;
+  --color-st-cooking-ink: #7a4a00;
+  --color-st-ready: #d8f0e0;
+  --color-st-ready-ink: #1e5e37;
+  --color-st-cancel: #f8dad7;
+  --color-st-cancel-ink: #8e1f17;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center rounded-xl px-4 font-semibold disabled:opacity-50;
+  }
+  .btn-primary { @apply bg-brand text-cream hover:bg-brand-dark; }
+  .btn-secondary { @apply bg-st-new text-ink; }
+  .btn-ok { @apply bg-st-ready-ink text-white; }
+  .btn-danger { @apply bg-st-cancel-ink text-white; }
+  .field {
+    @apply block min-h-11 w-full rounded-xl border border-muted/50 bg-white px-3 py-2 text-ink;
+  }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  .theme-night :focus-visible { @apply outline-cream; }
+}
+
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0; }
+  .no-print { display: none; }
+}
