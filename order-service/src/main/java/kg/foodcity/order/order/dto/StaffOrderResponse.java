@@ -40,6 +40,7 @@ public record StaffOrderResponse(
         String comment,
         Lang lang,
         OffsetDateTime createdAt,
+        String cancelReason,
         DeliveryInfo delivery,
         List<VenueOrderResponse> venueOrders) {
 
@@ -60,7 +61,8 @@ public record StaffOrderResponse(
                 order.getCustomerName(), order.getPhone(), order.getTableNumber(), order.isServeToTable(),
                 order.getScheduledAt(), order.getReservationId(), order.getSubtotal(), order.getDiscount(),
                 order.getPointsUsed(), order.getDeliveryFee(), order.getTotal(), order.getPromoCode(),
-                order.getComment(), order.getLang(), order.getCreatedAt(), DeliveryInfo.from(order.getDelivery()),
+                order.getComment(), order.getLang(), order.getCreatedAt(), OrderResponse.cancelReason(order),
+                DeliveryInfo.from(order.getDelivery()),
                 order.getVenueOrders().stream().map(v -> VenueOrderResponse.from(v, order.getLang())).toList());
     }
 }

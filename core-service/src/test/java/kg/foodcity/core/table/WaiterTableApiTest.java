@@ -72,6 +72,11 @@ class WaiterTableApiTest {
     }
 
     @Test
+    void numberIsRequired() throws Exception {
+        mvc.perform(get(URL).with(waiter(hall1))).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void onlyWaiterWithHall() throws Exception {
         mvc.perform(get(URL).param("number", "1-07")).andExpect(status().isUnauthorized());
         mvc.perform(get(URL).param("number", "1-07").with(jwt().jwt(j -> j.subject("5").claim("role", "CASHIER"))

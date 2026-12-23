@@ -55,7 +55,8 @@ public record OrderResponse(
                     new LocalizedText(venueOrder.getVenueNameKg(), venueOrder.getVenueNameRu()),
                     venueOrder.getStatus(), venueOrder.getEtaMinutes(), venueOrder.getAcceptedAt(),
                     venueOrder.getReadyAt(), venueOrder.getHandedAt(), venueOrder.getSubtotal(),
-                    venueOrder.getCancelReason(), venueOrder.getItems().stream().map(item -> OrderItemResponse.from(item, lang)).toList());
+                    venueOrder.getCancelReason(),
+                    venueOrder.getItems().stream().map(item -> OrderItemResponse.from(item, lang)).toList());
         }
     }
 
