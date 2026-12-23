@@ -46,6 +46,6 @@ public record DishResponse(
                 dish.getAvailableFrom(),
                 dish.getAvailableTo(),
                 dish.getVersion(),
-                List.of());
+                List.of()); // BK-05: здесь будут группы модификаторов блюда
     }
 }
