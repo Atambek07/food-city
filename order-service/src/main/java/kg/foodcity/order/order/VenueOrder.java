@@ -58,19 +58,21 @@ public class VenueOrder {
     protected VenueOrder() {
     }
 
-    public VenueOrder(Long venueId, String venueNameKg, String venueNameRu, VenueOrderStatus status) {
+    public VenueOrder(Long venueId, String venueNameKg, String venueNameRu, VenueOrderStatus status,
+            int prepMinutes) {
         this.venueId = venueId;
         this.venueNameKg = venueNameKg;
         this.venueNameRu = venueNameRu;
         this.status = status;
+        this.prepMinutes = prepMinutes;
+        this.subtotal = BigDecimal.ZERO.setScale(2);
     }
 
-    /** Добавляет позицию и пересчитывает сумму подзаказа и время готовки (самая долгая позиция). */
-    public void addItem(OrderItem item, int itemPrepMinutes) {
+    /** Добавляет позицию и прибавляет её сумму к сумме подзаказа. */
+    public void addItem(OrderItem item) {
         item.setVenueOrder(this);
         items.add(item);
-        subtotal = (subtotal == null ? BigDecimal.ZERO : subtotal).add(item.getLineTotal());
-        prepMinutes = Math.max(prepMinutes, itemPrepMinutes);
+        subtotal = subtotal.add(item.getLineTotal());
     }
 
     void setOrder(Order order) {

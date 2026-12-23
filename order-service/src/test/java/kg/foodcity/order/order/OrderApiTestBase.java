@@ -1,0 +1,37 @@
+package kg.foodcity.order.order;
+
+import kg.foodcity.order.TestcontainersConfiguration;
+import kg.foodcity.order.order.client.CoreClient;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * Общая основа API-тестов заказов: настоящий PostgreSQL (Testcontainers), core подменён mock-клиентом
+ * (core /internal/quote сделают в AT-04b). Один Spring-контекст на все наследники — контейнер БД один.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+abstract class OrderApiTestBase {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @MockitoBean
+    CoreClient coreClient;
+
+    // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
+    @BeforeEach
+    void cleanOrders() {
+        jdbc.execute("TRUNCATE orders, order_counter RESTART IDENTITY CASCADE");
+    }
+}
