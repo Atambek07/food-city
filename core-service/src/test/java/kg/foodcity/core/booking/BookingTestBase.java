@@ -1,5 +1,10 @@
 package kg.foodcity.core.booking;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.UUID;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.booking.client.OrderClient;
 import kg.foodcity.core.hall.Hall;
@@ -61,6 +66,35 @@ abstract class BookingTestBase {
         tableRepository.deleteAll();
         zoneRepository.deleteAll();
         hallRepository.deleteAll();
+    }
+
+    static final ZoneId BISHKEK = ZoneId.of("Asia/Bishkek");
+
+    /** Завтра — всегда дальше минимума «за 1 ч» и ближе максимума «за 30 дней». */
+    static final LocalDate TOMORROW = LocalDate.now(BISHKEK).plusDays(1);
+
+    static OffsetDateTime tomorrowAt(int hour) {
+        return TOMORROW.atTime(LocalTime.of(hour, 0)).atZone(BISHKEK).toOffsetDateTime();
+    }
+
+    /** Бронь напрямую в БД, минуя проверки сервиса (фикстура для занятости и планировщика). */
+    Reservation saveReservation(Long tableId, Long zoneId, OffsetDateTime start, OffsetDateTime end,
+            ReservationStatus status, String phone) {
+        Reservation r = new Reservation();
+        r.setPublicToken(UUID.randomUUID().toString().replace("-", ""));
+        r.setHallId(hallId);
+        r.setTableId(tableId);
+        r.setZoneId(zoneId);
+        r.setStartsAt(start);
+        r.setEndsAt(end);
+        r.setGuests(2);
+        r.setName("Айгерим");
+        r.setPhone(phone);
+        r.setLang("ru");
+        r.setInitialStatus(status);
+        r.setConsentAt(OffsetDateTime.now());
+        r.setCreatedAt(OffsetDateTime.now());
+        return reservationRepository.save(r);
     }
 
     Long saveHall(int floor, boolean bookable) {
