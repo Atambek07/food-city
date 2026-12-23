@@ -14,6 +14,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     boolean existsByRole(Role role);
 
+    /** К залу привязан хоть один официант: такой зал удалять нельзя. */
+    boolean existsByHallId(Long hallId);
+
     boolean existsByPhoneAndIdNot(String phone, Long id);
 
     boolean existsByEmailAndIdNot(String email, Long id);
