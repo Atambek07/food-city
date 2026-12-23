@@ -28,8 +28,7 @@ CREATE TABLE dining_table
     CONSTRAINT dining_table_hall_fk FOREIGN KEY (hall_id) REFERENCES hall (id),
     CONSTRAINT dining_table_capacity_ck CHECK (capacity > 0),
     CONSTRAINT dining_table_qr_token_uk UNIQUE (qr_token),
-    -- номер стола уникален внутри зала: «1-07» может быть только один на этаже
+    -- номер стола уникален внутри зала: «1-07» может быть только один на этаже.
+    -- Индекс этого UNIQUE начинается с hall_id, поэтому отдельный индекс для «столы зала» не нужен
     CONSTRAINT dining_table_hall_number_uk UNIQUE (hall_id, number)
 );
-
-CREATE INDEX dining_table_hall_id_idx ON dining_table (hall_id);
