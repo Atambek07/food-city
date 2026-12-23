@@ -7,6 +7,7 @@ import java.util.Set;
 import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.kitchen.dto.KitchenTicket;
 import kg.foodcity.order.order.dto.OrderResponse;
+import kg.foodcity.order.order.dto.StaffOrderResponse;
 import kg.foodcity.order.payment.PaymentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,7 +20,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * Изменения заказа → сообщения STOMP (ТЗ §11–12): гостю {@code /topic/orders/{token}} — тот же {@code PublicOrder},
  * что отдаёт {@code GET /api/orders/{token}}; точке {@code /topic/kitchen/{venueId}} — {@link KitchenTicket} только
- * изменившихся подзаказов.
+ * изменившихся подзаказов; официанту зала {@code /topic/waiter/{hallId}} — те же {@link KitchenTicket} заказов за
+ * столом с подачей (клиент показывает {@code READY}, по {@code paymentStatus} видит «оплачено»); кассе
+ * {@code /topic/cashier} — полный заказ ({@code Order}) при любом изменении (AT-07).
  * <p>
  * События транзакции копятся и перед коммитом превращаются в сообщения один раз на заказ: заказ уже в памяти,
  * ленивые связи читаются, все изменения учтены. Уходят после коммита через
@@ -74,14 +77,21 @@ class OrderWsNotifier {
         try {
             Order order = orderRepository.findById(orderId).orElseThrow();
             String number = numbers.format(order.getNumber());
-            events.publishEvent(new WsEvent("/topic/orders/" + order.getPublicToken(), OrderResponse.from(order, number,
-                    paymentRepository.findLastIdByOrderId(orderId))));
+            Long paymentId = paymentRepository.findLastIdByOrderId(orderId);
+            events.publishEvent(new WsEvent("/topic/orders/" + order.getPublicToken(),
+                    OrderResponse.from(order, number, paymentId)));
+            events.publishEvent(new WsEvent("/topic/cashier", StaffOrderResponse.from(order, number, paymentId)));
+            // официанту — только заказы за столом его зала «принести к столу» («Заберу сам» — нет, AT-00 №14)
+            boolean toWaiter = order.getHallId() != null && order.isServeToTable();
             for (VenueOrder venueOrder : order.getVenueOrders()) {
-                // неоплаченный онлайн-заказ кухня не видит: он ещё может не состояться
+                // неоплаченный онлайн-заказ кухня и официант не видят: он ещё может не состояться
                 if (venueOrderIds.contains(venueOrder.getId())
                         && venueOrder.getStatus() != VenueOrderStatus.AWAITING_PAYMENT) {
-                    events.publishEvent(new WsEvent("/topic/kitchen/" + venueOrder.getVenueId(),
-                            KitchenTicket.from(venueOrder, number)));
+                    KitchenTicket ticket = KitchenTicket.from(venueOrder, number);
+                    events.publishEvent(new WsEvent("/topic/kitchen/" + venueOrder.getVenueId(), ticket));
+                    if (toWaiter) {
+                        events.publishEvent(new WsEvent("/topic/waiter/" + order.getHallId(), ticket));
+                    }
                 }
             }
         } catch (RuntimeException e) {
