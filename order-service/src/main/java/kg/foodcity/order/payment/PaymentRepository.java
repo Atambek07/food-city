@@ -1,0 +1,45 @@
+package kg.foodcity.order.payment;
+
+import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+public interface PaymentRepository extends JpaRepository<Payment, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p where p.id = :id")
+    Optional<Payment> findByIdForUpdate(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p where p.orderId = :orderId order by p.id")
+    List<Payment> findByOrderIdForUpdate(Long orderId);
+
+    /** id заказа без загрузки платежа (0 — депозит брони): платёж читаем только после блокировки заказа. */
+    @Query("select coalesce(p.orderId, 0) from Payment p where p.id = :id")
+    Optional<Long> findOrderIdOrZero(Long id);
+
+    /** Текущий (последний) платёж заказа для {@code Order.paymentId}; null — платежей нет. */
+    @Query("select max(p.id) from Payment p where p.orderId = :orderId")
+    Long findLastIdByOrderId(Long orderId);
+
+    /** Депозит брони, который ждёт оплаты или оплачен: повтор запроса core не создаёт второй. */
+    @Query("""
+            select p from Payment p
+            where p.reservationId = :reservationId
+              and p.status in (kg.foodcity.order.payment.Payment.Status.PENDING,
+                               kg.foodcity.order.payment.Payment.Status.PAID)""")
+    Optional<Payment> findOpenDeposit(Long reservationId);
+
+    /** Онлайн-заказы, которые ждут оплаты дольше ⚠ {@code payment.online.timeout}. */
+    @Query("""
+            select o.id from Order o
+            where o.paymentMethod = kg.foodcity.order.order.PaymentMethod.ONLINE
+              and o.status = kg.foodcity.order.order.OrderStatus.AWAITING_PAYMENT
+              and o.createdAt < :cutoff
+            order by o.id""")
+    List<Long> findUnpaidOnlineOrderIds(OffsetDateTime cutoff);
+}
