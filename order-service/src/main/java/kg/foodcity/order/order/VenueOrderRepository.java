@@ -36,4 +36,19 @@ public interface VenueOrderRepository extends JpaRepository<VenueOrder, Long> {
             order by o.createdAt, v.id""")
     List<VenueOrder> findForKitchenSince(Long venueId, VenueOrderStatus status, String statusName,
             OffsetDateTime since);
+
+    /** Зал заказа подзаказа без загрузки (0 — не за столом): официант проверяет «свой зал» до «Подано». */
+    @Query("select coalesce(v.order.hallId, 0) from VenueOrder v where v.id = :id")
+    Optional<Long> findHallIdById(Long id);
+
+    /**
+     * Телефон официанта: готовые подзаказы зала, которые нужно принести к столу. «Заберу сам» сюда не попадает
+     * (решение AT-00 №14), первыми — те, что готовы раньше.
+     */
+    @Query("""
+            select v from VenueOrder v join fetch v.order o
+            where o.hallId = :hallId and o.serveToTable = true
+              and v.status = kg.foodcity.order.order.VenueOrderStatus.READY
+            order by v.readyAt, v.id""")
+    List<VenueOrder> findReadyToServe(Long hallId);
 }
