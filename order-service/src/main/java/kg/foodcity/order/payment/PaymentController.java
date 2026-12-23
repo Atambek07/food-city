@@ -7,6 +7,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -42,7 +43,8 @@ public class PaymentController {
 
     /** Тело {@code POST /internal/payments} (схема {@code DepositPaymentRequest}). */
     public record DepositPaymentRequest(@NotNull @Positive Long reservationId,
-            @NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount) {
+            @NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
+            @Size(max = 32) String reservationToken) {
     }
 
     @Operation(summary = "Платёж для страницы /pay/{id} (нужен ?token= заказа)")
@@ -79,7 +81,8 @@ public class PaymentController {
     @Operation(summary = "Платёж депозита брони (core → order): 201 — создан, 200 — повтор")
     @PostMapping("/internal/payments")
     public ResponseEntity<PaymentResponse> createDeposit(@Valid @RequestBody DepositPaymentRequest request) {
-        PaymentService.DepositResult result = paymentService.createDeposit(request.reservationId(), request.amount());
+        PaymentService.DepositResult result = paymentService.createDeposit(request.reservationId(), request.amount(),
+                request.reservationToken());
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.payment());
     }
 

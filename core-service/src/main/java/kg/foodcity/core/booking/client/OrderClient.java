@@ -46,7 +46,8 @@ public class OrderClient {
         this.restClient = restClient;
     }
 
-    public record DepositRequest(Long reservationId, @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount) {
+    public record DepositRequest(Long reservationId, @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount,
+            String reservationToken) {
     }
 
     /** Нужные core поля схемы {@code Payment}; остальные пропускаем при любой настройке ObjectMapper. */
@@ -77,12 +78,15 @@ public class OrderClient {
     public record CancelResult(List<Object> notCancelled) {
     }
 
-    /** Платёж депозита в учебном банке → id платежа (страница {@code /pay/{id}}). */
-    public Long createDeposit(Long reservationId, BigDecimal amount) {
+    /**
+     * Платёж депозита в учебном банке → id платежа. Токен брони order хранит у платежа: по нему гость открывает
+     * {@code /pay/{id}?token=} (AT-10c).
+     */
+    public Long createDeposit(Long reservationId, BigDecimal amount, String reservationToken) {
         return withRetry("/internal/payments", () -> restClient.post()
                 .uri("/internal/payments")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new DepositRequest(reservationId, amount))
+                .body(new DepositRequest(reservationId, amount, reservationToken))
                 .retrieve()
                 .body(Payment.class)).id();
     }

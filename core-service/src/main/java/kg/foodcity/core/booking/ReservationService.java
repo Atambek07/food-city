@@ -57,7 +57,7 @@ public class ReservationService {
         boolean preorderAttempted = false;
         try {
             if (created.deposit() != null) {
-                paymentId = orderClient.createDeposit(created.id(), created.deposit());
+                paymentId = orderClient.createDeposit(created.id(), created.deposit(), created.publicToken());
                 // id платежа — сразу в БД (L6): упадёт дальше — компенсация уже знает, что закрывать
                 tx.attachDepositPayment(created.id(), paymentId);
             }

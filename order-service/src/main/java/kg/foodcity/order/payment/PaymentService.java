@@ -146,10 +146,17 @@ public class PaymentService implements PaymentTopicAccess {
         return payments.findById(paymentId).filter(p -> tokenMatches(p, orderToken)).isPresent();
     }
 
-    /** Только платёж заказа и только с его publicToken (сравнение за постоянное время). */
+    /**
+     * Платёж заказа — с publicToken заказа, депозит брони — с токеном брони, который core передал при создании
+     * (AT-10c). Сравнение за постоянное время.
+     */
     private boolean tokenMatches(Payment payment, String orderToken) {
-        if (payment.getOrderId() == null || orderToken == null) {
+        if (orderToken == null) {
             return false;
+        }
+        if (payment.getReservationId() != null) {
+            return payment.getAccessToken() != null && MessageDigest.isEqual(
+                    payment.getAccessToken().getBytes(StandardCharsets.UTF_8), orderToken.getBytes(StandardCharsets.UTF_8));
         }
         return orders.findById(payment.getOrderId())
                 .map(o -> MessageDigest.isEqual(o.getPublicToken().getBytes(StandardCharsets.UTF_8),
@@ -384,7 +391,7 @@ public class PaymentService implements PaymentTopicAccess {
      * платёж ждёт оплаты или оплачен: с той же суммой — тот же платёж, с другой — 409 (второй депозит не создаётся).
      */
     @Transactional
-    public DepositResult createDeposit(Long reservationId, BigDecimal amount) {
+    public DepositResult createDeposit(Long reservationId, BigDecimal amount, String reservationToken) {
         dbLock.lock("deposit:" + reservationId);
         var existing = payments.findOpenDeposit(reservationId);
         if (existing.isPresent()) {
@@ -395,6 +402,7 @@ public class PaymentService implements PaymentTopicAccess {
         }
         Payment payment = payments.saveAndFlush(
                 new Payment(null, reservationId, Payment.Provider.TRAINING_BANK, amount, now()));
+        payment.setAccessToken(reservationToken);
         payment.setProviderRef(provider(Payment.Provider.TRAINING_BANK).createPayment(payment));
         return new DepositResult(PaymentResponse.from(payment), true);
     }

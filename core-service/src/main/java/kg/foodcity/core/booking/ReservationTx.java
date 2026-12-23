@@ -49,7 +49,7 @@ public class ReservationTx {
     }
 
     /** Что нужно ReservationService после вставки для вызовов order. */
-    record Created(Long id, BigDecimal deposit, String tableNumber) {
+    record Created(Long id, BigDecimal deposit, String tableNumber, String publicToken) {
     }
 
     private final ReservationRepository reservationRepository;
@@ -107,7 +107,7 @@ public class ReservationTx {
                 lockZone(table.getZoneId());
                 if (reservationRepository.busyZoneIds(period.start(), period.end(), ACTIVE)
                         .contains(table.getZoneId())) {
-                    throw new ConflictException("Стол входит в зону, которую уже забронировали на это время");
+                    throw new ConflictException("place-taken", "Стол входит в зону, которую уже забронировали на это время");
                 }
             }
             r.setHallId(table.getHallId());
@@ -123,7 +123,7 @@ public class ReservationTx {
                     .map(DiningTable::getId).toList();
             if (reservationRepository.busyTableIds(period.start(), period.end(), ACTIVE).stream()
                     .anyMatch(zoneTables::contains)) {
-                throw new ConflictException("Часть столов зоны уже забронирована на это время");
+                throw new ConflictException("place-taken", "Часть столов зоны уже забронирована на это время");
             }
             r.setHallId(zone.getHallId());
             r.setZoneId(zone.getId());
@@ -147,7 +147,7 @@ public class ReservationTx {
         r.setConsentAt(now);
         r.setCreatedAt(now);
         reservationRepository.saveAndFlush(r);
-        return new Created(r.getId(), deposit, tableNumber);
+        return new Created(r.getId(), deposit, tableNumber, r.getPublicToken());
     }
 
     /** Платёж депозита — сразу после ответа order (L6). Бронь успели отменить — платёж закрываем. */

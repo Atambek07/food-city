@@ -413,6 +413,22 @@ class PaymentApiTest extends OrderApiTestBase {
     }
 
     @Test
+    void depositPageOpensWithReservationTokenOnly() throws Exception {
+        String token = "R".repeat(32);
+        String created = deposit("{\"reservationId\":43,\"amount\":\"4000.00\",\"reservationToken\":\"" + token + "\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Integer id = JsonPath.read(created, "$.id");
+
+        mvc.perform(get("/api/payments/{id}", id).param("token", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value("4000.00"));
+        mvc.perform(get("/api/payments/{id}", id).param("token", "R".repeat(31) + "X")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/payments/{id}", id)).andExpect(status().isNotFound());
+        // токен брони не открывает платёж заказа
+        Online o = createOnline();
+        mvc.perform(get("/api/payments/{id}", o.paymentId).param("token", token)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void orderPaymentIsNotRefundedAsDeposit() throws Exception {
         Online o = createOnline();
         refund(o.paymentId).andExpect(status().isNotFound());

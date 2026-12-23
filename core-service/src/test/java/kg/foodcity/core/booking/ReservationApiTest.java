@@ -47,7 +47,7 @@ class ReservationApiTest extends BookingTestBase {
     void tables() {
         table = saveTable(hallId, "2-01", 4, null);
         big = saveTable(hallId, "2-10", 12, null);
-        when(orderClient.createDeposit(any(), any())).thenReturn(9001L);
+        when(orderClient.createDeposit(any(), any(), any())).thenReturn(9001L);
     }
 
     @Test
@@ -74,7 +74,7 @@ class ReservationApiTest extends BookingTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value("https://t.me/foodcity_test_bot?start=r_" + token));
         mvc.perform(get("/api/reservations/{token}/telegram-link", "x".repeat(32))).andExpect(status().isNotFound());
-        verify(orderClient, never()).createDeposit(any(), any());
+        verify(orderClient, never()).createDeposit(any(), any(), any());
     }
 
     @Test
@@ -86,7 +86,7 @@ class ReservationApiTest extends BookingTestBase {
                 .andExpect(jsonPath("$.deposit.amount").value("4000.00"))
                 .andExpect(jsonPath("$.deposit.paymentId").value(9001))
                 .andExpect(jsonPath("$.deposit.status").value("UNPAID"));
-        verify(orderClient).createDeposit(any(), eq(new BigDecimal("4000.00")));
+        verify(orderClient).createDeposit(any(), eq(new BigDecimal("4000.00")), any());
 
         Zone zone = saveZone(hallId, 20);
         create(null, zone.getId(), 2, "+996555000002")
@@ -119,6 +119,7 @@ class ReservationApiTest extends BookingTestBase {
         create(big.getId(), null, 2, "+996555777777").andExpect(status().isCreated());
         create(third.getId(), null, 2, "+996555777777")
                 .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/conflict"))
                 .andExpect(jsonPath("$.detail").value(matchesPattern(".*2 активные брони.*")));
         // отменённая бронь в лимит не входит
         String token = reservationRepository.findAll().getFirst().getPublicToken();
@@ -156,7 +157,8 @@ class ReservationApiTest extends BookingTestBase {
         mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
                         .content(json(table.getId(), null, 2, "+996555000002", "\"consent\": true")
                                 .replace("\"19:00\"", "\"20:00\"")))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/place-taken"));
         mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
                         .content(json(table.getId(), null, 2, "+996555000002", "\"consent\": true")
                                 .replace("\"19:00\"", "\"21:00\"")))
@@ -172,20 +174,21 @@ class ReservationApiTest extends BookingTestBase {
 
         reservationRepository.deleteAll();
         create(null, zone.getId(), 10, "+996555000002").andExpect(status().isCreated());
-        create(inZone.getId(), null, 2, "+996555000001").andExpect(status().isConflict());
+        create(inZone.getId(), null, 2, "+996555000001").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/place-taken"));
     }
 
     /** H1: order недоступен после вставки → компенсация: бронь отменена, место свободно, гостю 503. */
     @Test
     void orderDownCancelsReservation() throws Exception {
-        when(orderClient.createDeposit(any(), any())).thenThrow(new ServiceUnavailableException("нет"));
+        when(orderClient.createDeposit(any(), any(), any())).thenThrow(new ServiceUnavailableException("нет"));
         create(big.getId(), null, 8, "+996555000001").andExpect(status().isServiceUnavailable());
         Reservation r = reservationRepository.findAll().getFirst();
         assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(r.getCancelReason()).isEqualTo("Сервис заказов недоступен");
         verify(orderClient, never()).cancelDeposit(any());
         org.mockito.Mockito.reset(orderClient);
-        when(orderClient.createDeposit(any(), any())).thenReturn(9002L);
+        when(orderClient.createDeposit(any(), any(), any())).thenReturn(9002L);
         create(big.getId(), null, 8, "+996555000002").andExpect(status().isCreated());
     }
 
