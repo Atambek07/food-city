@@ -160,7 +160,8 @@ export interface paths {
          * Платёж для страницы `/pay/{id}`
          * @description Сумма, статус и id в учебном банке (для QR на `/bank/pay/{bankPaymentId}`).
          *     `id` — последовательный bigint, поэтому нужен `?token=<publicToken заказа>` (решение AT-03 №13): без него
-         *     или с чужим — 404. Только платежи заказов; платёж депозита брони показывает core.
+         *     или с чужим — 404. Платёж депозита брони открывается `?token=<publicToken брони>` — core передаёт его при
+         *     создании платежа (`reservationToken`, AT-10c).
          */
         get: operations["getPayment"];
         put?: never;
@@ -1527,6 +1528,8 @@ export interface components {
         DepositPaymentRequest: {
             reservationId: components["schemas"]["Id"];
             amount: components["schemas"]["Money"];
+            /** @description publicToken брони — по нему гость открывает `/pay/{id}?token=` (AT-10c). */
+            reservationToken: string;
         };
         /**
          * @description Ошибка по RFC 9457 (`application/problem+json`), architecture.md §9.
@@ -1924,7 +1927,7 @@ export interface operations {
     getPayment: {
         parameters: {
             query: {
-                /** @description `publicToken` заказа этого платежа. */
+                /** @description `publicToken` заказа этого платежа или брони (депозит). */
                 token: components["schemas"]["Token"];
             };
             header?: never;

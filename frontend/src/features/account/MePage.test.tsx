@@ -36,19 +36,40 @@ describe('MePage', () => {
 
   it('вошедший: профиль, заказы аккаунта, выход', async () => {
     loginAs({ role: 'CUSTOMER' })
-    mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [accountOrder] })
+    mockFetch({
+      'GET /core/api/me': user,
+      'GET /order/api/me/orders': [accountOrder],
+      'GET /core/api/me/reservations': [{ id: 3, publicToken: 'bt', hallId: 2, startsAt: '2026-12-27T19:00:00+06:00', endsAt: '2026-12-27T21:00:00+06:00', guests: 4, name: 'Айбек', phone: '+996700123456', status: 'PENDING', createdAt: '2026-12-24T12:00:00+06:00', version: 0 }],
+    })
     renderMe()
     expect(await screen.findByRole('heading', { name: 'Айбек' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /F-0087 · 18.12/ })).toHaveAttribute('href', '/o/acc')
+    expect(await screen.findByRole('link', { name: /27.12 · Гостей: 4/ })).toHaveAttribute('href', '/b/bt')
     await userEvent.click(screen.getByRole('button', { name: 'Выйти' }))
     expect(useAuth.getState().accessToken).toBeNull()
   })
 
   it('заказов у аккаунта нет — пустое состояние', async () => {
     loginAs({ role: 'CUSTOMER' })
-    mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [] })
+    mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [], 'GET /core/api/me/reservations': [] })
     renderMe()
     expect(await screen.findByRole('heading', { name: 'Айбек' })).toBeInTheDocument()
     expect(await screen.findAllByText('Заказов пока нет')).not.toHaveLength(0)
+  })
+
+  it('брони: 404 — пустой список; не клиент (кассир) — раздела и запроса нет', async () => {
+    loginAs({ role: 'CUSTOMER' })
+    mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [] })
+    const view = renderMe()
+    expect(await screen.findByText('Броней пока нет')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    view.unmount()
+
+    loginAs({ role: 'CASHIER' })
+    const fetchMock = mockFetch({ 'GET /core/api/me': user })
+    renderMe()
+    expect(await screen.findByRole('heading', { name: 'Айбек' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Мои брони' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/core/api/me/reservations')).toBe(false)
   })
 })
