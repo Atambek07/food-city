@@ -76,6 +76,8 @@ CREATE INDEX reservation_customer_idx ON reservation (customer_id);
 -- лимит 2 активные брони на телефон
 CREATE INDEX reservation_phone_idx ON reservation (phone);
 
--- Неподтверждённая PENDING-бронь снимается за 1 ч до начала (решение владельца 2026-12-22 «Спам бронями»)
+-- Неподтверждённая PENDING-бронь снимается за 1 ч до начала (решение владельца 2026-12-22 «Спам бронями»);
+-- напоминание о брони за 1 ч (ТЗ §12) ⚠ — время задаёт core, текст order без числа часов (контракт AT-11)
 INSERT INTO setting (key, value)
-VALUES ('booking.pending_cancel_before', 'PT1H');
+VALUES ('booking.pending_cancel_before', 'PT1H'),
+       ('booking.reminder_before', 'PT1H'); -- ⚠

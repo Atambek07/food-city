@@ -70,6 +70,10 @@ class ReservationApiTest extends BookingTestBase {
                 .andExpect(jsonPath("$.phone").value("+996 *** ** 42"))
                 .andExpect(jsonPath("$.name").value("Айгерим"));
         mvc.perform(get("/api/reservations/{token}", "x".repeat(32))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/reservations/{token}/telegram-link", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("https://t.me/foodcity_test_bot?start=r_" + token));
+        mvc.perform(get("/api/reservations/{token}/telegram-link", "x".repeat(32))).andExpect(status().isNotFound());
         verify(orderClient, never()).createDeposit(any(), any());
     }
 

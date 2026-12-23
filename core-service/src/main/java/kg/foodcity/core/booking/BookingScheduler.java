@@ -3,16 +3,15 @@ package kg.foodcity.core.booking;
 import static kg.foodcity.core.setting.SettingKey.BOOKING_DEPOSIT_PAY_TIMEOUT;
 import static kg.foodcity.core.setting.SettingKey.BOOKING_NO_SHOW_AFTER;
 import static kg.foodcity.core.setting.SettingKey.BOOKING_PENDING_CANCEL_BEFORE;
+import static kg.foodcity.core.setting.SettingKey.BOOKING_REMINDER_BEFORE;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.function.Consumer;
 import kg.foodcity.core.setting.SettingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -30,15 +29,13 @@ public class BookingScheduler {
     private final ReservationService reservationService;
     private final SettingService settings;
     private final Clock clock;
-    private final Duration reminderBefore;
 
     public BookingScheduler(ReservationRepository reservationRepository, ReservationService reservationService,
-            SettingService settings, Clock clock, @Value("${app.booking.reminder-before}") Duration reminderBefore) {
+            SettingService settings, Clock clock) {
         this.reservationRepository = reservationRepository;
         this.reservationService = reservationService;
         this.settings = settings;
         this.clock = clock;
-        this.reminderBefore = reminderBefore;
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
@@ -51,7 +48,7 @@ public class BookingScheduler {
         each(reservationRepository.idsStartingBefore(ReservationStatus.CONFIRMED,
                 now.minus(settings.getDuration(BOOKING_NO_SHOW_AFTER))), reservationService::markNoShow);
         each(reservationRepository.idsEndingBefore(ReservationStatus.SEATED, now), reservationService::complete);
-        each(reservationRepository.idsToRemind(now.plus(reminderBefore)), reservationService::remind);
+        each(reservationRepository.idsToRemind(now.plus(settings.getDuration(BOOKING_REMINDER_BEFORE))), reservationService::remind);
     }
 
     private static void each(List<Long> ids, Consumer<Long> action) {

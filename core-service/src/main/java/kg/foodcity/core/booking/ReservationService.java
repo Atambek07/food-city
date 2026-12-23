@@ -29,6 +29,8 @@ import kg.foodcity.core.setting.SettingService;
 import kg.foodcity.core.table.DiningTable;
 import kg.foodcity.core.table.DiningTableRepository;
 import kg.foodcity.core.table.QrTokenGenerator;
+import kg.foodcity.core.common.error.ServiceUnavailableException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,11 +58,13 @@ public class ReservationService {
     private final DbLock dbLock;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final String telegramBot;
 
     public ReservationService(ReservationRepository reservationRepository, DiningTableRepository tableRepository,
             ZoneRepository zoneRepository, HallRepository hallRepository, BookingRules rules,
             SettingService settings, OrderClient orderClient, QrTokenGenerator tokenGenerator, DbLock dbLock,
-            ApplicationEventPublisher events, Clock clock) {
+            ApplicationEventPublisher events, Clock clock,
+            @Value("${app.telegram-bot-username:}") String telegramBot) {
         this.reservationRepository = reservationRepository;
         this.tableRepository = tableRepository;
         this.zoneRepository = zoneRepository;
@@ -72,6 +76,7 @@ public class ReservationService {
         this.dbLock = dbLock;
         this.events = events;
         this.clock = clock;
+        this.telegramBot = telegramBot;
     }
 
     // ───────────── гость и клиент ─────────────
@@ -159,6 +164,15 @@ public class ReservationService {
     /** Страница брони по секретной ссылке {@code /b/{token}}: телефон маскируется. */
     public ReservationResponse getByToken(String token) {
         return ReservationResponse.forGuest(byToken(token), clock.getZone());
+    }
+
+    /** {@code https://t.me/<бот>?start=r_<токен>} — формат бота order-service (AT-11). */
+    public String telegramLink(String token) {
+        Reservation r = byToken(token);
+        if (telegramBot == null || telegramBot.isBlank()) {
+            throw new ServiceUnavailableException("Уведомления в Telegram сейчас недоступны");
+        }
+        return "https://t.me/" + telegramBot + "?start=r_" + r.getPublicToken();
     }
 
     public List<ReservationResponse> findMine(Long customerId) {

@@ -67,6 +67,16 @@ public class BookingController {
         return reservationService.getByToken(token);
     }
 
+    /** Схема {@code TelegramLink}, как у заказа в order.yaml. */
+    public record TelegramLink(String url) {
+    }
+
+    @Operation(summary = "Ссылка на Telegram-бота для уведомлений по брони (AT-03 №22)")
+    @GetMapping("/api/reservations/{token}/telegram-link")
+    public TelegramLink telegramLink(@PathVariable String token) {
+        return new TelegramLink(reservationService.telegramLink(token));
+    }
+
     @Operation(summary = "Гость отменяет бронь (депозит — по сроку возврата)")
     @PostMapping("/api/reservations/{token}/cancel")
     public ReservationResponse cancel(@PathVariable String token) {
