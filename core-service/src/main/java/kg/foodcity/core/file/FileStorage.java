@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -66,7 +68,46 @@ public class FileStorage {
     }
 
     /**
-     * Удаляет файл по его адресу, например старое фото после замены. Адреса не из {@code /files/}
+     * Удалить файл, когда транзакция БД успешно закоммитится. Пока коммита нет, в БД ещё может остаться
+     * старый адрес (транзакция откатится) — тогда файл нужен, иначе в меню будет битая картинка.
+     * Вызов вне транзакции удаляет файл сразу.
+     */
+    public void deleteAfterCommit(String url) {
+        if (url == null) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            delete(url);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                delete(url);
+            }
+        });
+    }
+
+    /**
+     * Удалить только что сохранённый файл, если транзакция откатится: в БД его адреса не будет,
+     * и файл останется на диске никому не нужным. После коммита файл остаётся.
+     */
+    public void deleteOnRollback(String url) {
+        if (url == null || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    delete(url);
+                }
+            }
+        });
+    }
+
+    /**
+     * Удаляет файл по его адресу сразу, например старое фото после замены. Адреса не из {@code /files/}
      * и попытки выйти из папки ({@code /files/../...}) молча пропускаем; ошибку диска только пишем в лог —
      * из-за лишнего файла на диске запрос не должен падать.
      */

@@ -13,6 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.auth.AppUserRepository;
 import kg.foodcity.core.category.Category;
@@ -24,13 +27,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * API-тест фото блюда: загрузка multipart → файл на диске → открывается по image_url без входа.
@@ -55,6 +63,15 @@ class DishImageApiTest {
 
     @Autowired
     AppUserRepository userRepository;
+
+    @Autowired
+    DishService dishService;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    @Value("${app.files-dir}")
+    String filesDir;
 
     Long kese;
     Long tezTez;
@@ -155,6 +172,39 @@ class DishImageApiTest {
         mvc.perform(delete("/api/manage/dishes/{id}", dishId).with(manager(kese))).andExpect(status().isNoContent());
 
         mvc.perform(get(imageUrl)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void whenTransactionRollsBackOldPhotoStaysAndNewFileIsRemoved() throws Exception {
+        String oldUrl = imageUrlOf(upload(dishId, "a.png", TestImages.png(), manager(kese)));
+        Path dishes = Path.of(filesDir).toAbsolutePath().resolve("dishes");
+        long filesBefore = countFiles(dishes);
+        loginAsManager(kese);
+        try {
+            // загрузка прошла, но транзакция вокруг неё откатилась (например, упал следующий шаг)
+            transactionTemplate.executeWithoutResult(status -> {
+                dishService.uploadImage(dishId, new MockMultipartFile("file", "b.jpg", "image/jpeg", TestImages.jpeg()));
+                status.setRollbackOnly();
+            });
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(dishRepository.findById(dishId)).get().extracting(Dish::getImageUrl).isEqualTo(oldUrl);
+        mvc.perform(get(oldUrl)).andExpect(status().isOk());
+        assertThat(countFiles(dishes)).isEqualTo(filesBefore);
+    }
+
+    private static void loginAsManager(Long venueId) {
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256")
+                .claim("role", "VENUE_MANAGER").claim("venueId", venueId).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    }
+
+    private static long countFiles(Path dir) throws Exception {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.count();
+        }
     }
 
     private ResultActions upload(Long id, String name, byte[] bytes, RequestPostProcessor auth) throws Exception {

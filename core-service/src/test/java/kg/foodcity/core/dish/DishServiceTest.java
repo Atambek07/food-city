@@ -216,7 +216,9 @@ class DishServiceTest {
         dishService.delete(100L);
 
         verify(dishRepository).delete(own);
-        verify(fileStorage).delete("/files/dishes/old.png");
+        // сразу не удаляем: файл сотрётся только после коммита транзакции
+        verify(fileStorage).deleteAfterCommit("/files/dishes/old.png");
+        verify(fileStorage, never()).delete(any());
     }
 
     @Test
@@ -231,7 +233,10 @@ class DishServiceTest {
 
         assertThat(result.imageUrl()).isEqualTo("/files/dishes/new.png");
         verify(dishRepository).flush();
-        verify(fileStorage).delete("/files/dishes/old.png");
+        // старое — после коммита, новое — если транзакция откатится
+        verify(fileStorage).deleteAfterCommit("/files/dishes/old.png");
+        verify(fileStorage).deleteOnRollback("/files/dishes/new.png");
+        verify(fileStorage, never()).delete(any());
     }
 
     @Test

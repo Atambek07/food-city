@@ -87,22 +87,27 @@ public class DishService {
         // блюдо в комбо → 409: комбо появятся на этапе 2 (AT-14a), тогда здесь добавится проверка
         dishRepository.delete(dish);
         dishRepository.flush();
-        // фото удаляем только после того, как БД приняла удаление блюда
-        fileStorage.delete(dish.getImageUrl());
+        // фото удаляем только после коммита: если удаление блюда откатится, блюдо останется с живым фото
+        fileStorage.deleteAfterCommit(dish.getImageUrl());
     }
 
     /**
      * Фото блюда (multipart, поле file): JPEG, PNG или WebP до 5 МБ → иначе 400. Файл ложится на диск под случайным
      * именем, в image_url — его адрес {@code /files/dishes/<uuid>.<ext>}. Старое фото удаляется.
      * version блюда растёт, как при любом изменении, — в ответе уже новая.
+     * <p>
+     * Файлы и БД меняются вместе: старый файл стираем только после коммита, а если транзакция откатится —
+     * стираем новый. Так image_url в БД всегда указывает на файл, который есть на диске.
      */
     @Transactional
     public DishResponse uploadImage(Long id, MultipartFile file) {
         Dish dish = getOwnDish(id);
         String oldUrl = dish.getImageUrl();
-        dish.setImageUrl(fileStorage.saveImage("dishes", file));
+        String newUrl = fileStorage.saveImage("dishes", file);
+        fileStorage.deleteOnRollback(newUrl);
+        dish.setImageUrl(newUrl);
         dishRepository.flush();
-        fileStorage.delete(oldUrl);
+        fileStorage.deleteAfterCommit(oldUrl);
         return DishResponse.from(dish);
     }
 

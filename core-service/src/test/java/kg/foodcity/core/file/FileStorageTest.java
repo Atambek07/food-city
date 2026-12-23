@@ -10,6 +10,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 /** Unit-тест хранилища файлов: настоящая временная папка, без Spring. */
 class FileStorageTest {
@@ -87,6 +90,60 @@ class FileStorageTest {
         storage.delete(url);
         assertThat(onDisk(url)).doesNotExist();
         Files.delete(secret);
+    }
+
+    @Test
+    void deleteAfterCommitWaitsForCommitAndKeepsFileOnRollback() {
+        String committed = storage.saveImage("dishes", file("a.png", TestImages.png()));
+        String rolledBack = storage.saveImage("dishes", file("b.png", TestImages.png()));
+
+        inTransaction(() -> storage.deleteAfterCommit(committed), true);
+        inTransaction(() -> storage.deleteAfterCommit(rolledBack), false);
+
+        assertThat(onDisk(committed)).doesNotExist();
+        assertThat(onDisk(rolledBack)).exists();
+    }
+
+    @Test
+    void deleteOnRollbackRemovesFileOnlyWhenTransactionRollsBack() {
+        String committed = storage.saveImage("dishes", file("a.png", TestImages.png()));
+        String rolledBack = storage.saveImage("dishes", file("b.png", TestImages.png()));
+
+        inTransaction(() -> storage.deleteOnRollback(committed), true);
+        inTransaction(() -> storage.deleteOnRollback(rolledBack), false);
+
+        assertThat(onDisk(committed)).exists();
+        assertThat(onDisk(rolledBack)).doesNotExist();
+    }
+
+    @Test
+    void outsideTransactionDeleteAfterCommitDeletesAtOnceAndDeleteOnRollbackKeepsFile() {
+        String first = storage.saveImage("dishes", file("a.png", TestImages.png()));
+        String second = storage.saveImage("dishes", file("b.png", TestImages.png()));
+
+        storage.deleteAfterCommit(first);
+        storage.deleteOnRollback(second);
+        storage.deleteAfterCommit(null);
+        storage.deleteOnRollback(null);
+
+        assertThat(onDisk(first)).doesNotExist();
+        assertThat(onDisk(second)).exists();
+    }
+
+    /** Имитирует транзакцию Spring без БД: регистрирует действия, затем «коммит» или «откат». */
+    private static void inTransaction(Runnable body, boolean commit) {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            body.run();
+            var synchronizations = TransactionSynchronizationManager.getSynchronizations();
+            if (commit) {
+                TransactionSynchronizationUtils.invokeAfterCommit(synchronizations);
+            }
+            TransactionSynchronizationUtils.invokeAfterCompletion(synchronizations, commit
+                    ? TransactionSynchronization.STATUS_COMMITTED : TransactionSynchronization.STATUS_ROLLED_BACK);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     private Path onDisk(String url) {
