@@ -38,7 +38,7 @@ test('главная → меню → блюдо с обязательным в�
   await mockBackend(page)
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'Точки фуд-холла' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Что закажем сегодня?' })).toBeVisible()
   await page.getByRole('link', { name: 'KESE Чайкана' }).click()
 
   await expect(page).toHaveURL(/\/v\/kese$/)
