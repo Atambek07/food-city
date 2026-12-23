@@ -10,3 +10,17 @@ CREATE TABLE tg_subscription (
     -- повторный /start не дублирует подписку; индекс заодно служит рассылке по (subject_type, subject_token)
     CONSTRAINT tg_subscription_once UNIQUE (subject_type, subject_token, chat_id)
 );
+
+-- Лимит подписок на чат и /stop ищут по chat_id
+CREATE INDEX tg_subscription_chat_idx ON tg_subscription (chat_id);
+
+-- Повтор POST /internal/notify от core (ретрай) не шлёт гостю дубль: ключ «токен брони + событие + дата».
+-- Старые ключи удаляет та же задача, что чистит подписки (хранятся двое суток).
+CREATE TABLE notify_dedup (
+    dedup_key  varchar(120) PRIMARY KEY,
+    created_at timestamptz  NOT NULL DEFAULT now()
+);
+
+-- Подписка живёт не дольше этого срока, потом удаляется (ретенция, по ревью AT-11)
+INSERT INTO setting (key, value)
+VALUES ('telegram.subscription.retention', 'P30D'); -- ⚠

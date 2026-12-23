@@ -17,14 +17,22 @@ import org.telegram.telegrambots.meta.api.objects.message.Message;
  * Обработчик сообщений бота (ТЗ §12). Гость открывает {@code t.me/<bot>?start=<token>} со страницы заказа, Telegram
  * присылает {@code /start <token>} — чат подписывается на заказ. Бронь: {@code /start r_<token>} (ссылку строит core,
  * AT-10); бронь живёт в core, поэтому её токен здесь не проверяется — уведомления по нему придут только от core
- * через {@code POST /internal/notify}. Сам long polling включает {@link TelegramConfig}, только если задан токен.
+ * через {@code POST /internal/notify}. {@code /stop} удаляет все подписки чата. Сам long polling включает
+ * {@link TelegramConfig}, только если задан токен.
  */
 @Component
 public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
 
     /** Токен — base64url 32 символа (common.yaml {@code Token}); у брони префикс {@code r_}. */
     private static final Pattern START = Pattern.compile("^/start(?:@\\w+)?\\s+(r_)?([A-Za-z0-9_-]{32})\\s*$");
-    static final String RESERVATION_PREFIX = "r_";
+    private static final Pattern STOP = Pattern.compile("^/stop(?:@\\w+)?\\s*$");
+
+    /**
+     * Подписок на один чат не больше 20: гостю хватит с запасом (заказы и брони за месяц), а таблицу не забить
+     * мусорными {@code /start r_...} (токен брони здесь не проверяется). Мягкий лимит: две параллельные подписки
+     * могут дать 21-ю, это не страшно.
+     */
+    static final int MAX_SUBSCRIPTIONS_PER_CHAT = 20;
 
     private final OrderRepository orders;
     private final OrderNumberService numbers;
@@ -53,20 +61,35 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
         Lang userLang = Lang.fromHeader(message.getFrom() == null ? null : message.getFrom().getLanguageCode());
         Matcher start = START.matcher(message.getText());
         String reply;
-        if (!start.matches()) {
+        if (STOP.matcher(message.getText()).matches()) {
+            subscriptions.deleteByChat(chatId);
+            reply = texts.get(userLang, "tg.stop.ok");
+        } else if (!start.matches()) {
             reply = texts.get(userLang, "tg.start.help");
         } else if (start.group(1) != null) {
-            subscriptions.subscribe(TgSubscription.SubjectType.RESERVATION.name(), start.group(2), chatId);
-            reply = texts.get(userLang, "tg.start.reservation");
+            // язык брони здесь неизвестен (бронь в core) — отвечаем на языке Telegram гостя
+            reply = subscribe(TgSubscription.SubjectType.RESERVATION, start.group(2), chatId)
+                    ? texts.get(userLang, "tg.start.reservation") : texts.get(userLang, "tg.start.limit");
         } else {
             Order order = orders.findByPublicToken(start.group(2)).orElse(null);
             if (order == null) {
                 reply = texts.get(userLang, "tg.start.unknown");
-            } else {
-                subscriptions.subscribe(TgSubscription.SubjectType.ORDER.name(), order.getPublicToken(), chatId);
+            } else if (subscribe(TgSubscription.SubjectType.ORDER, order.getPublicToken(), chatId)) {
                 reply = texts.get(order.getLang(), "tg.start.ok", numbers.format(order.getNumber()));
+            } else {
+                reply = texts.get(order.getLang(), "tg.start.limit");
             }
         }
         events.publishEvent(new TgMessage(chatId, reply));
+    }
+
+    /** false — лимит чата исчерпан (повторная подписка на тот же токен проходит всегда). */
+    private boolean subscribe(TgSubscription.SubjectType type, String token, long chatId) {
+        if (!subscriptions.existsBySubjectTypeAndSubjectTokenAndChatId(type, token, chatId)
+                && subscriptions.countByChatId(chatId) >= MAX_SUBSCRIPTIONS_PER_CHAT) {
+            return false;
+        }
+        subscriptions.subscribe(type.name(), token, chatId);
+        return true;
     }
 }

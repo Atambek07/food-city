@@ -9,6 +9,8 @@ import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.error.ServiceUnavailableException;
 import kg.foodcity.order.order.Lang;
 import kg.foodcity.order.order.OrderRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -28,7 +30,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "notify", description = "Telegram: ссылка на бота, уведомления о брони от core")
 public class NotifyController {
 
-    /** Тело {@code POST /internal/notify} (схема {@code NotifyRequest}). */
+    /**
+     * Тело {@code POST /internal/notify} (схема {@code NotifyRequest}). {@code customerId} (Web Push клиента [Э2]) и
+     * {@code reservationStatus} (страница брони) пока не используются — на будущее, они в контракте order.yaml.
+     */
     public record NotifyRequest(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{32}") String reservationToken,
             Long customerId, @NotNull Event event, String reservationStatus, @NotNull Lang lang) {
     }
@@ -43,9 +48,11 @@ public class NotifyController {
     private final TelegramTexts texts;
     private final ApplicationEventPublisher events;
     private final String botUsername;
+    private final Clock clock;
 
     NotifyController(OrderRepository orders, TgSubscriptionRepository subscriptions, TelegramTexts texts,
-            ApplicationEventPublisher events, @Value("${app.telegram.username:}") String botUsername) {
+            ApplicationEventPublisher events, @Value("${app.telegram.username:}") String botUsername, Clock clock) {
+        this.clock = clock;
         this.orders = orders;
         this.subscriptions = subscriptions;
         this.texts = texts;
@@ -67,13 +74,18 @@ public class NotifyController {
 
     /**
      * Бронь подтверждена или скоро (ТЗ §12) → сообщение подписчикам брони; {@code STATUS_CHANGED} в Telegram не
-     * уходит (в ТЗ его нет, это событие для страницы брони). Отправка асинхронная — ответ 202 сразу.
+     * уходит (в ТЗ его нет, это событие для страницы брони). Отправка асинхронная — ответ 202 сразу. Повтор того же
+     * события той же брони в тот же день (ретрай core) — 202 без дубля (таблица {@code notify_dedup}).
      */
     @Operation(summary = "Уведомить гостя о брони (core → order)")
     @PostMapping("/internal/notify")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void notifyReservation(@Valid @RequestBody NotifyRequest request) {
         if (request.event() == Event.STATUS_CHANGED) {
+            return;
+        }
+        String key = request.reservationToken() + ":" + request.event() + ":" + LocalDate.now(clock);
+        if (subscriptions.rememberNotify(key) == 0) {
             return;
         }
         String text = texts.get(request.lang(), "tg.reservation." + request.event().name());
