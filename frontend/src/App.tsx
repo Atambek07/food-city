@@ -7,6 +7,7 @@ import { CartPage } from './features/cart/CartPage'
 import { CheckoutPage } from './features/checkout/CheckoutPage'
 import { PayPage } from './features/pay/PayPage'
 import { BankPage } from './features/bank/BankPage'
+import { StatusPage } from './features/status/StatusPage'
 import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="/cart" element={<CartPage />} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/pay/:paymentId" element={<PayPage />} />
+        <Route path="/o/:token" element={<StatusPage />} />
       </Route>
       <Route path="/bank/pay/:id" element={<BankPage />} />
       <Route path="/staff/login" element={<StaffLoginPage />} />
