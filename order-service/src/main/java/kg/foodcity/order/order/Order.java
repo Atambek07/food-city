@@ -249,6 +249,18 @@ public class Order {
         this.total = total;
     }
 
+    /**
+     * Сколько гость платит на месте: итог без подзаказов, отменённых до оплаты (их еду он не получит).
+     * Счёт стола у официанта и сумма платежа на месте считаются одинаково.
+     */
+    public BigDecimal amountDue() {
+        BigDecimal cancelled = venueOrders.stream()
+                .filter(v -> v.getStatus() == VenueOrderStatus.CANCELLED)
+                .map(VenueOrder::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.subtract(cancelled).max(BigDecimal.ZERO.setScale(2));
+    }
+
     public String getPromoCode() {
         return promoCode;
     }

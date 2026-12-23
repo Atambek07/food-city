@@ -65,7 +65,9 @@ class OrderSecurityTest {
     @Test
     void roleBoundaries() throws Exception {
         mvc.perform(get("/api/kitchen/orders").with(as("CASHIER"))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/waiter/ready").with(as("WAITER"))).andExpect(passesSecurity());
+        // официант уже есть (AT-07): без своего зала OwnershipGuard ответил бы 403, а проверяем здесь фильтр ролей
+        mvc.perform(get("/api/waiter/ready").with(as("WAITER").jwt(j -> j.claim("hallId", 1L))))
+                .andExpect(passesSecurity());
         mvc.perform(get("/api/waiter/ready").with(as("COOK"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/cashier/orders").with(as("CASHIER"))).andExpect(passesSecurity());
         mvc.perform(get("/api/cashier/orders").with(as("WAITER"))).andExpect(status().isForbidden());

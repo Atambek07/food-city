@@ -24,6 +24,9 @@ public class Payment {
 
     public enum Status { PENDING, PAID, FAILED, EXPIRED, REFUNDED }
 
+    /** Способ (решение AT-00 №12): на месте — CASH, CARD, QR (QR-терминал заведения, просто отметка); онлайн — ONLINE. */
+    public enum Method { CASH, CARD, QR, ONLINE }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -39,6 +42,12 @@ public class Payment {
 
     @Enumerated(EnumType.STRING)
     private Status status;
+
+    @Enumerated(EnumType.STRING)
+    private Method method;
+
+    // кто отметил «Оплачено» на месте (решение «Оплачено у официанта и кассира»), у онлайн-платежа null
+    private String paidBy;
 
     private String providerRef;
     private OffsetDateTime createdAt;
@@ -57,7 +66,18 @@ public class Payment {
         this.provider = provider;
         this.amount = amount;
         this.status = Status.PENDING;
+        this.method = Method.ONLINE;
         this.createdAt = createdAt;
+    }
+
+    /** Деньги приняты на месте (у стола или на кассе): платёж сразу {@code PAID}. */
+    static Payment onSite(Long orderId, BigDecimal amount, Method method, String paidBy, OffsetDateTime now) {
+        Payment payment = new Payment(orderId, null, Provider.CASH, amount, now);
+        payment.method = method;
+        payment.paidBy = paidBy;
+        payment.paidAt = now;
+        payment.status = Status.PAID;
+        return payment;
     }
 
     /** Сколько ещё можно вернуть. */
@@ -99,6 +119,14 @@ public class Payment {
 
     void setStatus(Status status) {
         this.status = status;
+    }
+
+    public Method getMethod() {
+        return method;
+    }
+
+    public String getPaidBy() {
+        return paidBy;
     }
 
     public String getProviderRef() {

@@ -2,6 +2,7 @@ package kg.foodcity.order.payment;
 
 import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -25,6 +26,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     /** Текущий (последний) платёж заказа для {@code Order.paymentId}; null — платежей нет. */
     @Query("select max(p.id) from Payment p where p.orderId = :orderId")
     Long findLastIdByOrderId(Long orderId);
+
+    /** То же для списка кассы одним запросом: пары [orderId, max(id)]; у заказа без платежей пары нет. */
+    @Query("select p.orderId, max(p.id) from Payment p where p.orderId in :orderIds group by p.orderId")
+    List<Object[]> findLastIdsByOrderIds(Collection<Long> orderIds);
 
     /** Депозит брони, который ждёт оплаты или оплачен: повтор запроса core не создаёт второй. */
     @Query("""

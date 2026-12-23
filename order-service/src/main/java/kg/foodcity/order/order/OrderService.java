@@ -11,9 +11,11 @@ import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
+import kg.foodcity.order.common.error.ForbiddenException;
 import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.order.QuoteResult.VenueQuote;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
@@ -93,7 +95,10 @@ public class OrderService {
         if (replay != null) {
             return replay;
         }
-        boolean waiter = caller != null && "WAITER".equals(caller.getClaimAsString("role"));
+        String role = caller != null ? caller.getClaimAsString("role") : null;
+        boolean waiter = "WAITER".equals(role);
+        // сотрудник оформляет за гостя (официант у стола, кассир на кассе): лимит «1 неоплаченный на стол» не для него
+        boolean staff = waiter || "CASHIER".equals(role);
         if (waiter && request.type() != OrderType.DINE_IN) {
             throw new BadRequestException("Официант оформляет только заказ за столом");
         }
@@ -101,15 +106,19 @@ public class OrderService {
         if (!quote.errors().isEmpty()) {
             throw new BadRequestException("Корзину нужно поправить", quote.errors());
         }
+        // официант работает только в своём зале (ТЗ §4)
+        if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
+            throw new ForbiddenException("Это стол другого зала");
+        }
         // numeric(10,2) вмещает до 99 999 999.99: больше — ошибка гостю (400), а не падение INSERT (500)
         if (quote.subtotal().compareTo(MAX_MONEY) > 0 || quote.total().compareTo(MAX_MONEY) > 0) {
             throw new BadRequestException("Сумма заказа слишком большая");
         }
-        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, waiter, quote));
+        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, staff, quote));
     }
 
     private CreateResult persist(CreateOrderRequest request, String idempotencyKey, String hash, Lang headerLang,
-            Jwt caller, boolean waiter, QuoteResult quote) {
+            Jwt caller, boolean staff, QuoteResult quote) {
         // Второй запрос с тем же ключом ждёт здесь, пока первый не закоммитит, и затем видит его заказ
         dbLock.lock("idempotency:" + idempotencyKey);
         var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
@@ -119,7 +128,7 @@ public class OrderService {
         String tableNumber = request.type() == OrderType.DINE_IN ? quote.table().number() : null;
         Long hallId = tableNumber != null ? quote.table().hallId() : null;
         if (request.paymentMethod() == PaymentMethod.CASH) {
-            checkUnpaidLimits(request.phone(), hallId, tableNumber, waiter);
+            checkUnpaidLimits(request.phone(), hallId, tableNumber, staff);
         }
 
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -189,14 +198,15 @@ public class OrderService {
     /**
      * Не больше ⚠ {@code cashier.unpaid_per_phone} активных неоплаченных заказов «на месте» на телефон (ТЗ §3) и
      * не больше одного на стол (решение 2026-12-22: QR на столе статичен, его фото позволяет заказать из дома).
-     * Официант стоит у стола — для него лимит стола не действует. Блокировка — чтобы два заказа не проскочили разом.
+     * Официант стоит у стола, кассир видит гостя — для них лимит стола не действует. Блокировка — чтобы два заказа
+     * не проскочили разом.
      */
-    private void checkUnpaidLimits(String phone, Long hallId, String tableNumber, boolean waiter) {
+    private void checkUnpaidLimits(String phone, Long hallId, String tableNumber, boolean staff) {
         dbLock.lock("phone:" + phone);
         if (orderRepository.countUnpaidByPhone(phone) >= settings.getInt(SettingKey.CASHIER_UNPAID_PER_PHONE)) {
             throw new ConflictException("На этот телефон уже есть неоплаченный заказ: оплатите его или выберите онлайн-оплату");
         }
-        if (tableNumber != null && !waiter) {
+        if (tableNumber != null && !staff) {
             dbLock.lock("table:" + hallId + ":" + tableNumber);
             if (orderRepository.countUnpaidByTable(hallId, tableNumber) >= 1) {
                 throw new ConflictException("За этим столом уже есть неоплаченный заказ: позовите официанта");
@@ -233,6 +243,11 @@ public class OrderService {
     OrderResponse toResponse(Order order) {
         return OrderResponse.from(order, numbers.format(order.getNumber()),
                 paymentRepository.findLastIdByOrderId(order.getId()));
+    }
+
+    private static Long hallOf(Jwt caller) {
+        Object hall = caller.getClaim("hallId");
+        return hall instanceof Number n ? n.longValue() : null;
     }
 
     private static Long customerId(Jwt caller) {
