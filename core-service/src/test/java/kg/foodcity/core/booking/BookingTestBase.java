@@ -65,7 +65,8 @@ abstract class BookingTestBase {
     kg.foodcity.core.auth.AppUserRepository appUsers;
 
     private void clean() {
-        reservationRepository.deleteAll();
+        // bulk DELETE без проверки @Version: фоновые (@Async) отмены предзаказа могли поменять строку после теста
+        reservationRepository.deleteAllInBatch();
         // клиенты, созданные тестами брони (customer_id); админа других тестов тут нет — их setUp чистит сам
         appUsers.deleteAll();
         tableRepository.deleteAll();
