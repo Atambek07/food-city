@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { act, renderHook, screen, within } from '@testing-library/react'
 import { mockFetch, renderWithProviders } from '../../test/staff'
 import { useStomp } from '../../ws/useStomp'
-import { BoardPage } from './BoardPage'
+import { BoardPage, useFreshReady } from './BoardPage'
 
 vi.mock('../../ws/useStomp', () => ({ useStomp: vi.fn() }))
 
@@ -19,5 +19,34 @@ describe('BoardPage', () => {
     expect(within(ready).getByText('Готово')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: /Даярдалууда/ })).getByText('F-0141')).toBeInTheDocument()
     expect(vi.mocked(useStomp).mock.calls[0][0]).toBe('/topic/board')
+  })
+})
+
+describe('useFreshReady', () => {
+  afterEach(() => vi.useRealTimers())
+  const item = (n: string) => ({ orderNumber: n, ...venue })
+
+  it('два номера подряд: у каждого свои 10 с, подсветка не залипает', () => {
+    vi.useFakeTimers()
+    const { result, rerender } = renderHook(({ ready }) => useFreshReady(ready), { initialProps: { ready: [item('F-0001')] } })
+    expect(result.current.size).toBe(0) // первая загрузка не подсвечивается
+    rerender({ ready: [item('F-0001'), item('F-0002')] })
+    expect([...result.current]).toEqual(['F-0002:1'])
+    act(() => vi.advanceTimersByTime(5000))
+    rerender({ ready: [item('F-0001'), item('F-0002'), item('F-0003')] })
+    expect([...result.current].sort()).toEqual(['F-0002:1', 'F-0003:1'])
+    act(() => vi.advanceTimersByTime(6000))
+    expect([...result.current]).toEqual(['F-0003:1'])
+    act(() => vi.advanceTimersByTime(5000))
+    expect(result.current.size).toBe(0)
+  })
+})
+
+describe('BoardPage: ошибка', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('без данных — сообщение об ошибке', async () => {
+    mockFetch({})
+    renderWithProviders(<BoardPage />)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 })

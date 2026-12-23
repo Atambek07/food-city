@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import i18n from '../../i18n'
 import { api, type OrderSchemas } from '../../api/client'
 import { useStomp } from '../../ws/useStomp'
@@ -23,14 +24,15 @@ export function BoardPage() {
   useStomp('/topic/board', resync, { onConnect: resync, auth: false })
   const fresh = useFreshReady(board.data?.ready)
   const clock = useClock()
+  const { t } = useTranslation()
 
   return (
     <div className="grid h-dvh grid-rows-[auto_1fr] overflow-hidden bg-cream text-ink">
       <header className="flex items-center justify-between bg-brand px-10 py-4 text-cream">
         <h1 className="text-5xl font-extrabold tracking-wide">FOOD CITY</h1>
-        <p className="text-5xl font-bold tabular-nums" aria-label="time">{clock}</p>
+        <p className="text-5xl font-bold tabular-nums" aria-label={t('board.time')}>{clock}</p>
       </header>
-      {board.error ? (
+      {board.error && !board.data ? (
         <p role="alert" className="p-10 text-4xl">{ru('app.error')}</p>
       ) : (
         <main className="grid grid-cols-2">
@@ -60,21 +62,35 @@ function Column({ id, items, numberClass, className, fresh }: { id: 'preparing' 
   )
 }
 
-/** Номера, появившиеся в «Готово» после первой загрузки, — на 10 с. */
-function useFreshReady(ready: Item[] | undefined): Set<string> {
+/**
+ * Номера, появившиеся в «Готово» после первой загрузки, — на 10 с. Срок у каждого свой (key → expiresAt),
+ * один интервал убирает истёкшие: новый номер не продлевает и не «замораживает» подсветку прошлого.
+ */
+export function useFreshReady(ready: Item[] | undefined): Set<string> {
   const seen = useRef<Set<string> | null>(null)
-  const [fresh, setFresh] = useState<Set<string>>(new Set())
+  const [expires, setExpires] = useState<Map<string, number>>(new Map())
   useEffect(() => {
     if (!ready) return
     const keys = ready.map(keyOf)
     const added = seen.current ? keys.filter((k) => !seen.current!.has(k)) : []
     seen.current = new Set(keys)
     if (added.length === 0) return
-    setFresh((cur) => new Set([...cur, ...added]))
-    const timer = setTimeout(() => setFresh((cur) => new Set([...cur].filter((k) => !added.includes(k)))), HIGHLIGHT_MS)
-    return () => clearTimeout(timer)
+    const until = Date.now() + HIGHLIGHT_MS
+    setExpires((cur) => new Map([...cur, ...added.map((k): [string, number] => [k, until])]))
   }, [ready])
-  return fresh
+  const active = expires.size > 0
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => {
+      const now = Date.now()
+      setExpires((cur) => {
+        const left = new Map([...cur].filter(([, until]) => until > now))
+        return left.size === cur.size ? cur : left
+      })
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [active])
+  return new Set(expires.keys())
 }
 
 function useClock(): string {
