@@ -24,6 +24,9 @@ import kg.foodcity.order.common.security.InternalKeyFilter;
 import kg.foodcity.order.notify.TelegramBot;
 import kg.foodcity.order.notify.TelegramSender;
 import kg.foodcity.order.notify.TgMessage;
+import kg.foodcity.order.notify.TgSubscriptionCleanup;
+import kg.foodcity.order.notify.TgSubscriptionRepository;
+import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +67,12 @@ class TelegramBoardApiTest extends OrderApiTestBase {
     @Autowired
     ApplicationContext context;
 
+    @Autowired
+    TgSubscriptionRepository subscriptions;
+
+    @Autowired
+    TgSubscriptionCleanup cleanup;
+
     @BeforeEach
     void coreAnswers() {
         when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), pizza(1)), null));
@@ -73,7 +82,8 @@ class TelegramBoardApiTest extends OrderApiTestBase {
     void botIsOffWithoutToken() {
         assertThat(context.getBeanNamesForType(TelegramBotsLongPollingApplication.class)).isEmpty();
         // без клиента Bot API отправка молча пропускается
-        TelegramSender sender = new TelegramSender(new StaticListableBeanFactory().getBeanProvider(TelegramClient.class));
+        TelegramSender sender = new TelegramSender(new StaticListableBeanFactory().getBeanProvider(TelegramClient.class),
+                subscriptions, "");
         sender.send(new TgMessage(CHAT, "тест"));
     }
 
@@ -141,6 +151,64 @@ class TelegramBoardApiTest extends OrderApiTestBase {
     }
 
     @Test
+    void subscriptionLimitPerChatAndStop() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            bot.consume(update("/start r_" + String.format("%032d", i)));
+        }
+        assertThat(count()).isEqualTo(20);
+        bot.consume(update("/start r_" + "9".repeat(32)));
+        assertThat(count()).as("21-я подписка не создаётся").isEqualTo(20);
+        verify(telegramClient, timeout(3000)).execute(sent("Слишком много подписок"));
+        bot.consume(update("/start r_" + String.format("%032d", 0)));
+        assertThat(count()).as("повтор существующей не упирается в лимит").isEqualTo(20);
+
+        bot.consume(update("/stop"));
+        assertThat(count()).isZero();
+        verify(telegramClient, timeout(3000)).execute(sent("отписались от всех"));
+    }
+
+    @Test
+    void cleanupRemovesOldAndFinishedOrderSubscriptions() throws Exception {
+        long finished = id(order("ru"));
+        long active = id(order("ru"));
+        bot.consume(update("/start " + token(finished)));
+        bot.consume(update("/start " + token(active)));
+        bot.consume(update("/start r_" + "D".repeat(32)));
+        bot.consume(update("/start r_" + "E".repeat(32)));
+        jdbc.update("UPDATE orders SET status = 'CANCELLED', created_at = now() - interval '2 days' WHERE id = ?",
+                finished);
+        jdbc.update("UPDATE tg_subscription SET created_at = now() - interval '31 days' WHERE subject_token = ?",
+                "D".repeat(32));
+
+        cleanup.cleanup();
+
+        assertThat(jdbc.queryForList("SELECT subject_token FROM tg_subscription ORDER BY id", String.class))
+                .containsExactly(token(active), "E".repeat(32));
+    }
+
+    @Test
+    void blockedBotRemovesChatSubscriptions() throws Exception {
+        bot.consume(update("/start r_" + "F".repeat(32)));
+        verify(telegramClient, timeout(3000)).execute(sent("уведомления о брони"));
+        TelegramApiRequestException blocked = new TelegramApiRequestException("Forbidden: bot was blocked by the user",
+                new org.telegram.telegrambots.meta.api.objects.ApiResponse<>(false, 403,
+                        "Forbidden: bot was blocked by the user", null, null));
+        when(telegramClient.execute(any(SendMessage.class))).thenThrow(blocked);
+
+        mvc.perform(post("/internal/notify").header(InternalKeyFilter.HEADER, INTERNAL_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reservationToken\":\"%s\",\"event\":\"REMINDER\",\"lang\":\"ru\"}"
+                                .formatted("F".repeat(32))))
+                .andExpect(status().isAccepted());
+
+        long deadline = System.currentTimeMillis() + 3000;
+        while (count() > 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(count()).as("403 — подписки чата удалены").isZero();
+    }
+
+    @Test
     void telegramLinkForOrder() throws Exception {
         String token = token(order("ru"));
         mvc.perform(get("/api/orders/{token}/telegram-link", token))
@@ -161,6 +229,11 @@ class TelegramBoardApiTest extends OrderApiTestBase {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isAccepted());
         verify(telegramClient, timeout(3000)).execute(sent("Брондооңуз ырасталды"));
+        // повтор того же события от core (ретрай) — 202, но второго сообщения нет
+        mvc.perform(post("/internal/notify").header(InternalKeyFilter.HEADER, INTERNAL_KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isAccepted());
+        verify(telegramClient, after(700).times(1)).execute(sent("Брондооңуз ырасталды"));
 
         mvc.perform(post("/internal/notify").header(InternalKeyFilter.HEADER, INTERNAL_KEY)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"event\":\"CONFIRMED\",\"lang\":\"ru\"}"))
@@ -187,6 +260,12 @@ class TelegramBoardApiTest extends OrderApiTestBase {
                 .andExpect(jsonPath("$.preparing[0].venueId").value(2))
                 .andReturn().getResponse().getContentAsString();
         assertThat(board).doesNotContain("Айгуль", "+996");
+
+        // кэш 2 с сбрасывается изменением: сразу после «выдано» табло уже без F-0001
+        mvc.perform(post("/api/cashier/orders/{id}/mark-paid", first).header("Authorization", "Bearer " + CASHIER))
+                .andExpect(status().isOk());
+        statusService.handOver(kese, "15");
+        mvc.perform(get("/api/board")).andExpect(jsonPath("$.ready", hasSize(0)));
     }
 
     private ResultActions order(String lang) throws Exception {
