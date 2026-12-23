@@ -7,10 +7,11 @@ import { problemText } from '../../api/problem'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
 import { Dialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
+import { StaleBanner } from '../../components/StaleBanner'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
-import { fromCents, toCents } from '../menu/money'
+import { toCents } from '../menu/money'
 
 type Order = OrderSchemas['PublicOrder']
 type VoStatus = OrderSchemas['VenueOrderStatus']
@@ -39,8 +40,20 @@ export function StatusPage() {
   const { token = '' } = useParams()
   const key = ['order', token]
   const path = `/api/orders/${encodeURIComponent(token)}`
-  const order = useQuery({ queryKey: key, queryFn: () => api<Order>('order', path, { auth: false }) })
-  useStomp<Order>(`/topic/orders/${token}`, (o) => queryClient.setQueryData(key, o), { auth: false, onConnect: () => void order.refetch() })
+  const wsFailed = useRef(false)
+  const order = useQuery({
+    queryKey: key,
+    queryFn: () => api<Order>('order', path, { auth: false }),
+    // WS сдался — страхуемся опросом раз в 15 с
+    refetchInterval: () => (wsFailed.current ? 15_000 : false),
+  })
+  // подписка — только на найденный заказ: 404 не держит сокет
+  const live = useStomp<Order>(order.data ? `/topic/orders/${encodeURIComponent(token)}` : null, (o) => queryClient.setQueryData(key, o), {
+    auth: false,
+    maxFailures: 3,
+    onConnect: () => void order.refetch(),
+  })
+  wsFailed.current = live.failed
   // 503 — бот не настроен: кнопки нет (order.yaml getOrderTelegramLink)
   const telegram = useQuery({
     queryKey: ['telegram', token],
@@ -62,9 +75,11 @@ export function StatusPage() {
   if (!o) return <main className="p-4"><QueryState isLoading={order.isLoading} error={order.error} onRetry={() => void order.refetch()} /></main>
 
   const cancelled = o.status === 'CANCELLED'
-  const cancelledCents = o.venueOrders.filter((v) => v.status === 'CANCELLED').reduce((sum, v) => sum + toCents(v.subtotal), 0)
   const paidOnline = o.paymentMethod === 'ONLINE' && (o.paymentStatus === 'PAID' || o.paymentStatus === 'REFUNDED')
-  const refundCents = cancelled ? toCents(o.total) : cancelledCents
+  // сумму возврата не считаем на клиенте (скидки, частичные возвраты): в PublicOrder её нет — пишем без числа
+  const refunding = paidOnline && (cancelled || o.venueOrders.some((v) => v.status === 'CANCELLED'))
+  // ссылку на бота открываем, только если она действительно в Telegram
+  const telegramUrl = telegram.data?.url.startsWith('https://t.me/') ? telegram.data.url : null
   const canCancel = !cancelled && o.venueOrders.every((v) => CANCELLABLE.includes(v.status))
   const where = o.type === 'DINE_IN' && o.tableNumber ? t('status.table', { number: o.tableNumber }) : t(`checkout.types.${o.type}`)
 
@@ -80,9 +95,11 @@ export function StatusPage() {
         <Link to={`/pay/${o.paymentId}?token=${encodeURIComponent(token)}`} className="btn btn-primary min-h-14 text-lg">{t('status.payNow', { total: money(o.total) })}</Link>
       )}
 
-      {paidOnline && refundCents > 0 && (
+      {live.failed && <StaleBanner onCheck={() => { live.reconnect(); void order.refetch() }} />}
+
+      {refunding && (
         <p role="status" className="rounded-2xl bg-white p-4">
-          <span className="font-bold">{t('status.refund', { sum: t('money', { value: fromCents(refundCents) }) })}</span>
+          <span className="font-bold">{t(cancelled ? 'status.refundAll' : 'status.refundPart')}</span>
           <span className="block text-sm text-muted">{t('status.refundHint')}</span>
         </p>
       )}
@@ -119,8 +136,8 @@ export function StatusPage() {
         <p className="text-sm text-muted">{t(`payMethod.${o.paymentMethod}`)}</p>
       </section>
 
-      {telegram.data && !cancelled && (
-        <a href={telegram.data.url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">{t('status.telegram')}</a>
+      {telegramUrl && !cancelled && (
+        <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">{t('status.telegram')}</a>
       )}
 
       {canCancel && (
@@ -130,7 +147,7 @@ export function StatusPage() {
         </>
       )}
       {confirmCancel && (
-        <Dialog title={t('status.cancelTitle')} onClose={() => setConfirmCancel(false)} error={cancel.error ? new Error(problemText(cancel.error, t)) : null}>
+        <Dialog title={t('status.cancelTitle')} onClose={() => setConfirmCancel(false)} error={cancel.error ? problemText(cancel.error, t) : null}>
           <p>{paidOnline ? t('status.cancelPaid') : t('status.cancelText')}</p>
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setConfirmCancel(false)} className="btn btn-secondary flex-1">{t('status.keep')}</button>

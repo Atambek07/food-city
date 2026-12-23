@@ -5,10 +5,10 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([
 
 /**
  * Модальное окно: затемнение, Esc закрывает, фокус переходит внутрь один раз при открытии, Tab не выходит
- * за окно, после закрытия фокус возвращается на кнопку, которая его открыла. `error` — ошибка действия внутри окна.
+ * за окно, после закрытия фокус возвращается на кнопку, которая его открыла. `error` — ошибка действия внутри окна (Error или готовый текст).
  * `side` — лист слева на всю высоту (бургер-меню гостя, AT-12b).
  */
-export function Dialog({ title, onClose, error, children, className = '', side = false }: { title: string; onClose: () => void; error?: Error | null; children: ReactNode; className?: string; side?: boolean }) {
+export function Dialog({ title, onClose, error, children, className = '', side = false }: { title: string; onClose: () => void; error?: Error | string | null; children: ReactNode; className?: string; side?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -50,7 +50,7 @@ export function Dialog({ title, onClose, error, children, className = '', side =
       >
         <h2 className="mb-4 text-xl font-bold">{title}</h2>
         {children}
-        {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{error.message}</p>}
+        {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{typeof error === 'string' ? error : error.message}</p>}
       </div>
     </div>
   )

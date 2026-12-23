@@ -5,9 +5,12 @@ import { Route, Routes } from 'react-router'
 import { mockFetch, renderWithProviders } from '../../test/staff'
 import { StatusPage } from './StatusPage'
 
-const ws = vi.hoisted(() => ({ calls: [] as { topic: string | null; onMessage: (p: unknown) => void; options: Record<string, unknown> }[] }))
+const ws = vi.hoisted(() => ({ calls: [] as { topic: string | null; onMessage: (p: unknown) => void; options: Record<string, unknown> }[], failed: false }))
 vi.mock('../../ws/useStomp', () => ({
-  useStomp: (topic: string | null, onMessage: (p: unknown) => void, options: Record<string, unknown>) => void ws.calls.push({ topic, onMessage, options }),
+  useStomp: (topic: string | null, onMessage: (p: unknown) => void, options: Record<string, unknown>) => {
+    ws.calls.push({ topic, onMessage, options })
+    return { failed: ws.failed, reconnect: () => {} }
+  },
 }))
 
 const item = (ru: string, qty = 1) => ({ id: 1, dishId: 1, name: { kg: ru, ru }, unitPrice: '100.00', qty, lineTotal: '100.00', modifiers: [] })
@@ -25,9 +28,10 @@ function renderStatus() {
 describe('StatusPage', () => {
   beforeEach(() => {
     ws.calls = []
+    ws.failed = false
   })
 
-  it('карточка на точку с ETA, обновление по WS, кнопка Telegram; частичная отмена — возврат', async () => {
+  it('карточка на точку с ETA, обновление по WS, кнопка Telegram; частичная отмена — возврат без суммы', async () => {
     mockFetch({
       'GET /order/api/orders/tok': order({ venueOrders: [vo(1, 'KESE', 'COOKING', { etaMinutes: 12 }), vo(2, 'TEZ TEZ', 'NEW')] }),
       'GET /order/api/orders/tok/telegram-link': { url: 'https://t.me/foodcity_bot?start=tok' },
@@ -40,12 +44,15 @@ describe('StatusPage', () => {
     expect(await screen.findByRole('link', { name: 'Уведомления в Telegram' })).toHaveAttribute('href', 'https://t.me/foodcity_bot?start=tok')
     expect(screen.queryByRole('button', { name: 'Отменить заказ' })).not.toBeInTheDocument()
 
+    expect(ws.calls[0].topic).toBeNull()
     const sub = ws.calls.at(-1)!
     expect(sub.topic).toBe('/topic/orders/tok')
+    expect(sub.options).toMatchObject({ auth: false, maxFailures: 3 })
     act(() => sub.onMessage(order({ venueOrders: [vo(1, 'KESE', 'READY'), vo(2, 'TEZ TEZ', 'CANCELLED')] })))
     await waitFor(() => expect(screen.getByText('KESE').closest('li')).toHaveTextContent('Готово'))
     expect(screen.getByText('TEZ TEZ').closest('li')).toHaveTextContent('Отменён')
-    expect(screen.getByRole('status')).toHaveTextContent('Возврат 420 сом')
+    expect(screen.getByRole('status')).toHaveTextContent('Деньги за отменённую часть вернутся')
+    expect(screen.getByRole('status')).not.toHaveTextContent('сом')
   })
 
   it('пока кухня не приняла — гость отменяет заказ с подтверждением; бот не настроен — кнопки Telegram нет', async () => {
@@ -60,5 +67,23 @@ describe('StatusPage', () => {
     expect(await screen.findByText('Заказ отменён')).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/order/api/orders/tok/cancel', expect.objectContaining({ method: 'POST' }))
     expect(screen.queryByRole('link', { name: 'Уведомления в Telegram' })).not.toBeInTheDocument()
+  })
+
+  it('ссылка бота не в t.me — кнопки нет; WS сдался — баннер', async () => {
+    ws.failed = true
+    mockFetch({
+      'GET /order/api/orders/tok': order({ venueOrders: [vo(1, 'KESE', 'COOKING')] }),
+      'GET /order/api/orders/tok/telegram-link': { url: 'https://evil.example/?start=tok' },
+    })
+    renderStatus()
+    expect(await screen.findByText('Обновления не приходят — нажмите «Проверить»')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Уведомления в Telegram' })).not.toBeInTheDocument()
+  })
+
+  it('404 — ошибка, без подписки на топик', async () => {
+    mockFetch({})
+    renderStatus()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не найдено')
+    expect(ws.calls.every((c) => c.topic === null)).toBe(true)
   })
 })
