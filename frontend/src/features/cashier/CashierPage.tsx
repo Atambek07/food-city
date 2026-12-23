@@ -10,6 +10,7 @@ import { useStomp } from '../../ws/useStomp'
 import { StaffShell } from '../staff/StaffShell'
 import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { PAY_METHODS } from '../staff/roles'
+import { CashierTabs } from './CashierBookingsPage'
 
 type Order = OrderSchemas['Order']
 type Action = { path: string; body?: unknown }
@@ -17,7 +18,7 @@ type Action = { path: string; body?: unknown }
 /**
  * Касса /cashier (ТЗ §3 «Касса», дизайн V2-Cashier): ноутбук. Список слева (поиск по номеру и телефону), деталь справа:
  * оплачено нал/карта/QR, отмена неоплаченного с причиной, возврат оплаченного, новый заказ за гостя «с собой».
- * Изменения любых заказов — /topic/cashier. Доставка и брони — AT-13b.
+ * Изменения любых заказов — /topic/cashier. Брони — вкладка /cashier/bookings (AT-12c), доставка — AT-13b.
  */
 export function CashierPage() {
   const { t } = useTranslation()
@@ -41,7 +42,12 @@ export function CashierPage() {
   return (
     <StaffShell
       title={t('cashier.title')}
-      actions={<button type="button" onClick={() => setCreating(true)} className="btn bg-cream text-brand">{t('cashier.newOrder')}</button>}
+      actions={
+        <>
+          <CashierTabs />
+          <button type="button" onClick={() => setCreating(true)} className="btn bg-cream text-brand">{t('cashier.newOrder')}</button>
+        </>
+      }
     >
       <div className="grid gap-4 p-4 lg:grid-cols-[2fr_3fr] lg:p-8">
         <section aria-label={t('cashier.title')}>
