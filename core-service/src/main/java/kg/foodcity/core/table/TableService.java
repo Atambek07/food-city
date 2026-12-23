@@ -90,6 +90,13 @@ public class TableService {
         DiningTable table = getTable(id);
         requireHall(request.hallId());
         requireZone(request);
+        // зал и зона — часть брони (hall_id брони, правило «зона против её столов»): с активными бронями не меняем
+        boolean moved = !table.getHallId().equals(request.hallId())
+                || !java.util.Objects.equals(table.getZoneId(), request.zoneId());
+        if (moved && reservationRepository.existsByTableIdAndStatusIn(id,
+                kg.foodcity.core.booking.ReservationStatus.ACTIVE)) {
+            throw new ConflictException("У стола есть активные брони: зал и зону сейчас менять нельзя");
+        }
         if (tableRepository.existsByHallIdAndNumberAndIdNot(request.hallId(), request.number(), id)) {
             throw numberTaken(request.number());
         }
