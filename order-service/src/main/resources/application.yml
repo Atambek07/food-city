@@ -23,6 +23,10 @@ spring:
         default_batch_fetch_size: 50
   flyway:
     locations: classpath:db/migration
+  # Тексты бота KG/RU: messages.properties (RU) и messages_kg.properties; без подмены языком системы
+  messages:
+    basename: messages
+    fallback-to-system-locale: false
 
 app:
   # Общий секрет подписи JWT (HS256): core выпускает токены, order проверяет (ADR 0002). Не короче 32 байт
@@ -35,6 +39,11 @@ app:
   bank:
     hmac-secret: ${BANK_HMAC_SECRET}
     callback-url: ${BANK_CALLBACK_URL:http://localhost:${server.port}/api/payments/callback}
+  # Telegram-бот (ТЗ §12, AT-11): без токена (пусто или change-me) бот выключен, сервис работает.
+  # username — имя бота без @ для ссылки https://t.me/<username>?start=<token>
+  telegram:
+    token: ${TELEGRAM_BOT_TOKEN:}
+    username: ${TELEGRAM_BOT_USERNAME:}
 
 management:
   endpoints:
