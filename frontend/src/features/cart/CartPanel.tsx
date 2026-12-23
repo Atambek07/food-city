@@ -1,9 +1,10 @@
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useLocalized } from '../../components/useLocalized'
 import { cartTotalCents, useCart } from '../../stores/cart'
 import { fromCents } from '../menu/money'
 
-/** Корзина внизу экрана. Оформление (quote, оплата) — AT-12b; здесь только состав и подсказка суммы. */
+/** Корзина внизу экрана меню: состав и подсказка суммы, «Перейти в корзину» → `/cart` (quote и оформление, AT-12b). */
 export function CartPanel() {
   const { t } = useTranslation()
   const l = useLocalized()
@@ -35,6 +36,7 @@ export function CartPanel() {
         <span data-testid="cart-total">{t('money', { value: fromCents(cartTotalCents(lines)) })}</span>
       </p>
       <p className="text-xs text-muted">{t('cart.note')}</p>
+      <Link to="/cart" className="btn btn-primary mt-2 w-full">{t('cart.goToCart')}</Link>
     </aside>
   )
 }

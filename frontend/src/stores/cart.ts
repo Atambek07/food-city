@@ -52,3 +52,20 @@ export const useStaffCart = create<CartState>()(cartState)
 export function cartTotalCents(lines: CartLine[]): number {
   return lines.reduce((sum, l) => sum + l.unitCents * l.qty, 0)
 }
+
+/**
+ * Вернуть строки в корзину гостя (отмена удаления, корзина после отказа оплаты): такая же позиция складывается по `key`,
+ * новая встаёт на место `index` (по умолчанию — в конец).
+ */
+export function restoreLines(extra: CartLine[], index?: number): void {
+  useCart.setState((state) => {
+    const lines = [...state.lines]
+    let pos = index ?? lines.length
+    for (const line of extra) {
+      const same = lines.findIndex((l) => l.key === line.key)
+      if (same >= 0) lines[same] = { ...lines[same], qty: lines[same].qty + line.qty }
+      else lines.splice(pos++, 0, line)
+    }
+    return { lines }
+  })
+}

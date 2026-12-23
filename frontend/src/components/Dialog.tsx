@@ -5,9 +5,10 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([
 
 /**
  * Модальное окно: затемнение, Esc закрывает, фокус переходит внутрь один раз при открытии, Tab не выходит
- * за окно, после закрытия фокус возвращается на кнопку, которая его открыла. `error` — ошибка действия внутри окна.
+ * за окно, после закрытия фокус возвращается на кнопку, которая его открыла. `error` — ошибка действия внутри окна (Error или готовый текст).
+ * `side` — лист слева на всю высоту (бургер-меню гостя, AT-12b).
  */
-export function Dialog({ title, onClose, error, children, className = '' }: { title: string; onClose: () => void; error?: Error | null; children: ReactNode; className?: string }) {
+export function Dialog({ title, onClose, error, children, className = '', side = false }: { title: string; onClose: () => void; error?: Error | string | null; children: ReactNode; className?: string; side?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -38,18 +39,18 @@ export function Dialog({ title, onClose, error, children, className = '' }: { ti
   }, [])
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/50 p-4" onClick={() => close.current()}>
+    <div className={`fixed inset-0 z-30 flex bg-black/50 ${side ? 'justify-start' : 'items-center justify-center p-4'}`} onClick={() => close.current()}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 text-ink ${className}`}
+        className={`max-h-full w-full overflow-y-auto bg-white p-6 text-ink ${side ? 'h-full max-w-xs rounded-r-3xl' : 'max-w-md rounded-3xl'} ${className}`}
       >
         <h2 className="mb-4 text-xl font-bold">{title}</h2>
         {children}
-        {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{error.message}</p>}
+        {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{typeof error === 'string' ? error : error.message}</p>}
       </div>
     </div>
   )

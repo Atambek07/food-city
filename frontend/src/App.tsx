@@ -1,8 +1,17 @@
-import { Outlet, Route, Routes, Link } from 'react-router'
-import { useTranslation } from 'react-i18next'
+import { Route, Routes } from 'react-router'
 import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
-import { LangSwitch } from './components/LangSwitch'
+import { GuestLayout } from './features/guest/GuestLayout'
+import { TablePage } from './features/table/TablePage'
+import { CartPage } from './features/cart/CartPage'
+import { CheckoutPage } from './features/checkout/CheckoutPage'
+import { PayPage } from './features/pay/PayPage'
+import { BankPage } from './features/bank/BankPage'
+import { StatusPage } from './features/status/StatusPage'
+import { LoginPage } from './features/account/LoginPage'
+import { RegisterPage } from './features/account/RegisterPage'
+import { MePage } from './features/account/MePage'
+import { PrivacyPage } from './features/privacy/PrivacyPage'
 import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
@@ -12,20 +21,6 @@ import { CashierPage } from './features/cashier/CashierPage'
 import { AdminPage } from './features/admin/AdminPage'
 import { BoardPage } from './features/board/BoardPage'
 
-/** Гостевые экраны: узкая колонка и шапка бренда. Экраны персонала — на всю ширину, со своей шапкой. */
-function GuestLayout() {
-  const { t } = useTranslation()
-  return (
-    <div className="mx-auto min-h-dvh max-w-3xl">
-      <header className="flex items-center justify-between bg-brand px-4 py-3 text-cream">
-        <Link to="/" className="text-lg font-bold">{t('app.title')}</Link>
-        <LangSwitch />
-      </header>
-      <Outlet />
-    </div>
-  )
-}
-
 export default function App() {
   useClearOnLogout()
   return (
@@ -33,7 +28,17 @@ export default function App() {
       <Route element={<GuestLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/v/:slug" element={<MenuPage />} />
+        <Route path="/t/:tableToken" element={<TablePage />} />
+        <Route path="/cart" element={<CartPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/pay/:paymentId" element={<PayPage />} />
+        <Route path="/o/:token" element={<StatusPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/me" element={<MePage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
       </Route>
+      <Route path="/bank/pay/:id" element={<BankPage />} />
       <Route path="/staff/login" element={<StaffLoginPage />} />
       <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
