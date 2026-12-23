@@ -39,6 +39,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                kg.foodcity.order.payment.Payment.Status.PAID)""")
     Optional<Payment> findOpenDeposit(Long reservationId);
 
+    /** Оплаченные депозиты, о которых core ещё не узнал (AT-10b): планировщик повторяет deposit-paid. */
+    @Query("""
+            select p.id from Payment p
+            where p.reservationId is not null
+              and p.status = kg.foodcity.order.payment.Payment.Status.PAID
+              and p.depositNotifiedAt is null
+            order by p.id""")
+    List<Long> findUnnotifiedPaidDepositIds();
+
     /** Онлайн-заказы, которые ждут оплаты дольше ⚠ {@code payment.online.timeout}. */
     @Query("""
             select o.id from Order o

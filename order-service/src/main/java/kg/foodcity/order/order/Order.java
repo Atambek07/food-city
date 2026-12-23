@@ -190,6 +190,10 @@ public class Order {
         return reservationId;
     }
 
+    public void setReservationId(Long reservationId) {
+        this.reservationId = reservationId;
+    }
+
     public OrderStatus getStatus() {
         return status;
     }

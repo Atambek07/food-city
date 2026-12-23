@@ -21,6 +21,7 @@ import kg.foodcity.order.order.QuoteResult.VenueQuote;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.OrderResponse;
+import kg.foodcity.order.order.dto.PreorderRequest;
 import kg.foodcity.order.payment.PaymentRepository;
 import kg.foodcity.order.payment.PaymentService;
 import kg.foodcity.order.setting.SettingKey;
@@ -102,23 +103,73 @@ public class OrderService {
         if (waiter && request.type() != OrderType.DINE_IN) {
             throw new BadRequestException("Официант оформляет только заказ за столом");
         }
-        QuoteResult quote = quoteService.quote(request);
-        if (!quote.errors().isEmpty()) {
-            throw new BadRequestException("Корзину нужно поправить", quote.errors());
-        }
+        QuoteResult quote = validQuote(request);
         // официант работает только в своём зале (ТЗ §4)
         if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
             throw new ForbiddenException("Это стол другого зала");
+        }
+        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, staff, quote, null));
+    }
+
+    /**
+     * Предзаказ к брони от core (AT-10b): тот же расчёт и снимок, что у заказа гостя. {@code Idempotency-Key} —
+     * любой до 36 символов (core шлёт {@code reservation-<id>}); без заголовка ключ тот же {@code reservation-<id>}:
+     * на бронь один предзаказ, повтор core после таймаута не создаёт второй. Лимиты неоплаченных «на месте» не
+     * действуют: у брони свой лимит в core (2 активные на телефон).
+     */
+    public CreateResult createPreorder(PreorderRequest preorder, String idempotencyKey) {
+        String key = idempotencyKey != null ? idempotencyKey : "reservation-" + preorder.reservationId();
+        if (key.isBlank() || key.length() > 36) {
+            throw new BadRequestException("Idempotency-Key — от 1 до 36 символов");
+        }
+        String hash = hash(preorder);
+        CreateResult replay = tx.execute(status -> orderRepository.findByIdempotencyKey(key)
+                .map(existing -> replay(existing, hash))
+                .orElse(null));
+        if (replay != null) {
+            return replay;
+        }
+        CreateOrderRequest request = preorder.toCart();
+        QuoteResult quote = validQuote(request);
+        return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder));
+    }
+
+    /**
+     * core отменил бронь (AT-10b): неначатые подзаказы её предзаказа ({@code AWAITING_PAYMENT}, {@code SCHEDULED},
+     * {@code NEW}) отменяются через state machine с причиной; деньги за оплаченные возвращает модуль оплаты по
+     * {@link VenueOrdersCancelled}, как при отмене кассой. Повтор — без изменений. Не предзаказ брони — 409.
+     */
+    public void cancelPreorder(Long orderId, String reason) {
+        tx.executeWithoutResult(status -> {
+            Order order = orderRepository.findByIdForUpdate(orderId)
+                    .orElseThrow(() -> new NotFoundException("Заказ не найден"));
+            if (order.getType() != OrderType.PREORDER || order.getReservationId() == null) {
+                throw new ConflictException("Это не предзаказ брони");
+            }
+            order.getVenueOrders().stream()
+                    .filter(v -> VenueOrderStatus.GUEST_CANCELLABLE.contains(v.getStatus()))
+                    .map(VenueOrder::getId)
+                    .toList()
+                    .forEach(id -> statusService.cancel(id, reason, OrderStatusService.SYSTEM));
+        });
+    }
+
+    /** Расчёт без ошибок в корзине и в пределах numeric(10,2). */
+    private QuoteResult validQuote(CreateOrderRequest request) {
+        QuoteResult quote = quoteService.quote(request);
+        if (!quote.errors().isEmpty()) {
+            throw new BadRequestException("Корзину нужно поправить", quote.errors());
         }
         // numeric(10,2) вмещает до 99 999 999.99: больше — ошибка гостю (400), а не падение INSERT (500)
         if (quote.subtotal().compareTo(MAX_MONEY) > 0 || quote.total().compareTo(MAX_MONEY) > 0) {
             throw new BadRequestException("Сумма заказа слишком большая");
         }
-        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, staff, quote));
+        return quote;
     }
 
+    /** {@code preorder} не null — предзаказ брони: стол, клиент и бронь берутся из него (AT-10b). */
     private CreateResult persist(CreateOrderRequest request, String idempotencyKey, String hash, Lang headerLang,
-            Jwt caller, boolean staff, QuoteResult quote) {
+            Jwt caller, boolean staff, QuoteResult quote, PreorderRequest preorder) {
         // Второй запрос с тем же ключом ждёт здесь, пока первый не закоммитит, и затем видит его заказ
         dbLock.lock("idempotency:" + idempotencyKey);
         var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
@@ -127,7 +178,9 @@ public class OrderService {
         }
         String tableNumber = request.type() == OrderType.DINE_IN ? quote.table().number() : null;
         Long hallId = tableNumber != null ? quote.table().hallId() : null;
-        if (request.paymentMethod() == PaymentMethod.CASH) {
+        if (preorder != null) {
+            tableNumber = preorder.tableNumber();
+        } else if (request.paymentMethod() == PaymentMethod.CASH) {
             checkUnpaidLimits(request.phone(), hallId, tableNumber, staff);
         }
 
@@ -136,7 +189,8 @@ public class OrderService {
         order.setBusinessDate(numbers.businessDate(now));
         order.setNumber(numbers.next(order.getBusinessDate()));
         order.setPublicToken(newPublicToken());
-        order.setCustomerId(customerId(caller));
+        order.setCustomerId(preorder != null ? preorder.customerId() : customerId(caller));
+        order.setReservationId(preorder != null ? preorder.reservationId() : null);
         order.setCustomerName(request.customerName().strip());
         order.setPhone(request.phone());
         order.setType(request.type());
@@ -170,7 +224,7 @@ public class OrderService {
         }
         orderRepository.saveAndFlush(order);
 
-        String by = caller != null ? caller.getSubject() : GUEST;
+        String by = caller != null ? caller.getSubject() : preorder != null ? OrderStatusService.SYSTEM : GUEST;
         historyRepository.save(new StatusHistory(order.getId(), null, null, order.getStatus().name(), by, now));
         order.getVenueOrders().forEach(v -> historyRepository.save(
                 new StatusHistory(order.getId(), v.getId(), null, first.name(), by, now)));
@@ -272,7 +326,7 @@ public class OrderService {
     }
 
     /** SHA-256 тела запроса: тот же ключ с другим телом — это другой заказ, его нельзя молча подменить. */
-    private String hash(CreateOrderRequest request) {
+    private String hash(Object request) {
         try {
             byte[] json = objectMapper.writeValueAsBytes(request);
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));

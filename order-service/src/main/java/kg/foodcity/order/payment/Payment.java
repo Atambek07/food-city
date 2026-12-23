@@ -53,6 +53,9 @@ public class Payment {
     private OffsetDateTime createdAt;
     private OffsetDateTime paidAt;
 
+    // депозит брони: core ответил на deposit-paid (204 или 409), повторять не нужно (AT-10b)
+    private OffsetDateTime depositNotifiedAt;
+
     // callback банка и отмена заказа могут прийти одновременно (решение №20)
     @Version
     private long version;
@@ -147,5 +150,13 @@ public class Payment {
 
     void setPaidAt(OffsetDateTime paidAt) {
         this.paidAt = paidAt;
+    }
+
+    public OffsetDateTime getDepositNotifiedAt() {
+        return depositNotifiedAt;
+    }
+
+    void setDepositNotifiedAt(OffsetDateTime depositNotifiedAt) {
+        this.depositNotifiedAt = depositNotifiedAt;
     }
 }

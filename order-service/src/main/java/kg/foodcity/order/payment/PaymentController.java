@@ -88,4 +88,10 @@ public class PaymentController {
     public PaymentResponse refundDeposit(@PathVariable Long id) {
         return paymentService.refundDeposit(id);
     }
+
+    @Operation(summary = "Аннулировать неоплаченный депозит брони (core → order): PENDING → EXPIRED")
+    @PostMapping("/internal/payments/{id}/cancel")
+    public PaymentResponse cancelDeposit(@PathVariable Long id) {
+        return paymentService.cancelDeposit(id);
+    }
 }

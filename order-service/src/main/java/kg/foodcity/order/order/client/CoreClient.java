@@ -58,6 +58,40 @@ public class CoreClient {
         }
     }
 
+    /** Ответ core на deposit-paid: учтён (204, и повтор), отказ (409 — бронь отменена или платёж чужой), повторить позже. */
+    public enum DepositPaidResult { ACCEPTED, REJECTED, RETRY }
+
+    public record DepositPaidRequest(Long paymentId) {
+    }
+
+    /**
+     * order → core {@code POST /internal/reservations/{id}/deposit-paid} (architecture.md §4 вызов 6, AT-10b).
+     * Одна попытка без исключений наружу: повторяет планировщик (DepositNotifier), поэтому в лог — одна строка без стека.
+     */
+    public DepositPaidResult depositPaid(Long reservationId, Long paymentId) {
+        try {
+            restClient.post()
+                    .uri("/internal/reservations/{id}/deposit-paid", reservationId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new DepositPaidRequest(paymentId))
+                    .retrieve()
+                    .toBodilessEntity();
+            return DepositPaidResult.ACCEPTED;
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)) {
+                log.warn("core отклонил депозит {} брони {}: {}", paymentId, reservationId, detail(e, "409"));
+                return DepositPaidResult.REJECTED;
+            }
+            // 403/404/400 — настройка или данные; повтор планировщиком, чтобы деньги гостя не потерялись молча
+            log.error("core deposit-paid брони {} ответил {}: {}", reservationId, e.getStatusCode(),
+                    e.getResponseBodyAsString());
+            return DepositPaidResult.RETRY;
+        } catch (RestClientException e) {
+            log.warn("core deposit-paid брони {} недоступен ({}), повторим позже", reservationId, e.getMessage());
+            return DepositPaidResult.RETRY;
+        }
+    }
+
     private static RuntimeException clientError(HttpClientErrorException e) {
         if (e.getStatusCode().isSameCodeAs(HttpStatus.BAD_REQUEST)) {
             return new BadRequestException(detail(e, "Корзина не прошла проверку"));

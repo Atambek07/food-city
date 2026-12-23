@@ -120,4 +120,44 @@ class CoreClientTest {
         return new InternalQuoteRequest(List.of(new CartItem(301L, 1, List.of(3011L), null)),
                 OffsetDateTime.parse("2026-12-21T13:05:00+06:00"), "q7Hn2VdP0xLm4KsR9tYb6WcE1uZa8FgJ");
     }
+
+    // ───────────── deposit-paid (AT-10b) ─────────────
+
+    private static final String DEPOSIT_URL = "http://core.test/internal/reservations/7/deposit-paid";
+
+    @Test
+    void depositPaidSendsKeyAndPaymentId() {
+        server.expect(once(), requestTo(DEPOSIT_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Key", "secret-key"))
+                .andExpect(jsonPath("$.paymentId").value(9001))
+                .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.ACCEPTED);
+        server.verify();
+    }
+
+    @Test
+    void depositPaidConflictMeansRejected() {
+        server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withStatus(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body("{\"detail\":\"Бронь отменена\"}"));
+
+        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.REJECTED);
+    }
+
+    @Test
+    void depositPaidServerErrorOrTimeoutMeansRetryWithoutSecondAttempt() {
+        server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withServerError());
+        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.RETRY);
+        server.verify();
+
+        server.reset();
+        server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withException(new SocketTimeoutException("read")));
+        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.RETRY);
+        server.verify();
+
+        server.reset();
+        server.expect(once(), requestTo(DEPOSIT_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+        assertThat(client.depositPaid(7L, 9001L)).isEqualTo(CoreClient.DepositPaidResult.RETRY);
+    }
 }
