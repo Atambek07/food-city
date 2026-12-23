@@ -6,6 +6,7 @@ import kg.foodcity.core.auth.dto.UserResponse;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
+import kg.foodcity.core.hall.HallRepository;
 import kg.foodcity.core.venue.VenueRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,12 +24,14 @@ public class AdminUserService {
 
     private final AppUserRepository userRepository;
     private final VenueRepository venueRepository;
+    private final HallRepository hallRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminUserService(AppUserRepository userRepository, VenueRepository venueRepository,
-            PasswordEncoder passwordEncoder) {
+            HallRepository hallRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.venueRepository = venueRepository;
+        this.hallRepository = hallRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -103,9 +106,11 @@ public class AdminUserService {
         if (venueId != null && !venueRepository.existsById(venueId)) {
             throw new BadRequestException("Точка с id " + venueId + " не найдена");
         }
-        // shortcut: существование зала не проверяется — таблица hall появится в BK-03, тогда добавить проверку
         if (role == Role.WAITER && hallId == null) {
             throw new BadRequestException("Для роли WAITER укажите зал (hallId)");
+        }
+        if (hallId != null && !hallRepository.existsById(hallId)) {
+            throw new BadRequestException("Зал с id " + hallId + " не найден");
         }
         user.setPhone(request.phone());
         user.setName(request.name());

@@ -10,6 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.common.security.JwtService;
+import kg.foodcity.core.hall.Hall;
+import kg.foodcity.core.hall.HallRepository;
+import kg.foodcity.core.table.DiningTableRepository;
 import kg.foodcity.core.venue.Venue;
 import kg.foodcity.core.venue.VenueRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,12 @@ class AdminUserApiTest {
     VenueRepository venueRepository;
 
     @Autowired
+    HallRepository hallRepository;
+
+    @Autowired
+    DiningTableRepository tableRepository;
+
+    @Autowired
     JwtService jwtService;
 
     @Autowired
@@ -50,11 +59,20 @@ class AdminUserApiTest {
     AppUser admin;
     String adminToken;
     Long venueId;
+    Long hallId;
 
     @BeforeEach
     void setUp() {
+        // Порядок важен из-за внешних ключей: пользователи ссылаются на зал и точку, столы — на зал
         userRepository.deleteAll();
+        tableRepository.deleteAll();
+        hallRepository.deleteAll();
         venueRepository.deleteAll();
+        Hall hall = new Hall();
+        hall.setNameKg("1-кабат");
+        hall.setNameRu("1 этаж");
+        hall.setFloor((short) 1);
+        hallId = hallRepository.save(hall).getId();
         admin = saveUser("+996700000001", Role.ADMIN, null);
         adminToken = jwtService.access(admin);
         Venue venue = new Venue();
@@ -85,7 +103,7 @@ class AdminUserApiTest {
         mvc.perform(auth(get(URL).param("role", "WAITER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].hallId").value(1));
+                .andExpect(jsonPath("$[0].hallId").value(hallId));
         mvc.perform(auth(get(URL))).andExpect(jsonPath("$.length()").value(2));
         mvc.perform(auth(get(URL + "/" + waiter.getId()))).andExpect(jsonPath("$.phone").value("+996700000003"));
         mvc.perform(auth(get(URL + "/999999"))).andExpect(status().isNotFound());
@@ -98,6 +116,28 @@ class AdminUserApiTest {
         send(post(URL), body("+996700000004", "COOK", 999999L, null, "pass-1234")).andExpect(status().isBadRequest());
         send(post(URL), body("+996700000004", "CASHIER", null, null, null)).andExpect(status().isBadRequest());
         assertThat(userRepository.findByPhone("+996700000004")).isEmpty();
+    }
+
+    @Test
+    void waiterWithUnknownHallIs400AndWithExistingHallIsCreated() throws Exception {
+        send(post(URL), body("+996700000012", "WAITER", null, 999999L, "pass-1234"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Зал с id 999999 не найден"));
+        assertThat(userRepository.findByPhone("+996700000012")).isEmpty();
+
+        send(post(URL), body("+996700000012", "WAITER", null, hallId, "pass-1234"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hallId").value(hallId));
+    }
+
+    @Test
+    void hallWithWaiterCannotBeDeleted() throws Exception {
+        saveUser("+996700000013", Role.WAITER, null);
+
+        mvc.perform(auth(delete("/api/admin/halls/" + hallId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("К залу привязаны официанты, сначала переведите их в другой зал"));
+        assertThat(hallRepository.existsById(hallId)).isTrue();
     }
 
     @Test
@@ -193,7 +233,7 @@ class AdminUserApiTest {
             user.setVenueId(venue == null ? venueId : venue);
         }
         if (role == Role.WAITER) {
-            user.setHallId(1L);
+            user.setHallId(hallId);
         }
         return userRepository.save(user);
     }
