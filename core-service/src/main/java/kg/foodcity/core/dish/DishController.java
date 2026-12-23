@@ -1,12 +1,14 @@
 package kg.foodcity.core.dish;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,9 +19,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
- * HTTP-вход для блюд (контракт BK-04): CRUD {@code /api/manage/dishes}.
+ * HTTP-вход для блюд (контракт BK-04): CRUD {@code /api/manage/dishes} и загрузка фото блюда.
  * Роль VENUE_MANAGER проверяет SecurityConfig по пути {@code /api/manage/**}, «своя точка» — сервис.
  */
 @RestController
@@ -56,6 +59,19 @@ public class DishController {
     @PutMapping("/{id}")
     public DishResponse update(@PathVariable Long id, @Valid @RequestBody DishRequest request) {
         return dishService.update(id, request);
+    }
+
+    @Operation(operationId = "uploadDishImage", summary = "Загрузить фото блюда (поле file: JPEG, PNG или WebP до 5 МБ)",
+            responses = {
+                @ApiResponse(responseCode = "200", description = "Блюдо с новым imageUrl"),
+                @ApiResponse(responseCode = "400", description = "Нет поля file, не JPEG/PNG/WebP или больше 5 МБ"),
+                @ApiResponse(responseCode = "403", description = "Блюдо другой точки"),
+                @ApiResponse(responseCode = "404", description = "Блюда нет"),
+                @ApiResponse(responseCode = "413", description = "Файл больше 10 МБ — лимит Spring, до сервиса не доходит")
+            })
+    @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public DishResponse uploadImage(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
+        return dishService.uploadImage(id, file);
     }
 
     @Operation(summary = "Удалить блюдо")

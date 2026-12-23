@@ -21,6 +21,7 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.file.FileStorage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -49,6 +51,9 @@ class DishServiceTest {
 
     @Mock
     CategoryRepository categoryRepository;
+
+    @Mock
+    FileStorage fileStorage;
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
@@ -203,13 +208,41 @@ class DishServiceTest {
     }
 
     @Test
-    void ownDishIsDeleted() {
+    void ownDishIsDeletedTogetherWithItsPhoto() {
         Dish own = dish(100L, OWN, 0L);
+        own.setImageUrl("/files/dishes/old.png");
         when(dishRepository.findById(100L)).thenReturn(Optional.of(own));
 
         dishService.delete(100L);
 
         verify(dishRepository).delete(own);
+        verify(fileStorage).delete("/files/dishes/old.png");
+    }
+
+    @Test
+    void uploadImageStoresFileReplacesOldPhotoAndFlushes() {
+        Dish own = dish(100L, OWN, 0L);
+        own.setImageUrl("/files/dishes/old.png");
+        when(dishRepository.findById(100L)).thenReturn(Optional.of(own));
+        MockMultipartFile file = new MockMultipartFile("file", "lagman.png", "image/png", new byte[] {1});
+        when(fileStorage.saveImage("dishes", file)).thenReturn("/files/dishes/new.png");
+
+        DishResponse result = dishService.uploadImage(100L, file);
+
+        assertThat(result.imageUrl()).isEqualTo("/files/dishes/new.png");
+        verify(dishRepository).flush();
+        verify(fileStorage).delete("/files/dishes/old.png");
+    }
+
+    @Test
+    void uploadImageForForeignOrUnknownDishSavesNothing() {
+        when(dishRepository.findById(200L)).thenReturn(Optional.of(dish(200L, FOREIGN, 0L)));
+        when(dishRepository.findById(999L)).thenReturn(Optional.empty());
+        MockMultipartFile file = new MockMultipartFile("file", "x.png", "image/png", new byte[] {1});
+
+        assertThatThrownBy(() -> dishService.uploadImage(200L, file)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> dishService.uploadImage(999L, file)).isInstanceOf(NotFoundException.class);
+        verify(fileStorage, never()).saveImage(any(), any());
     }
 
     private void ownCategory() {

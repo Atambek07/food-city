@@ -10,8 +10,10 @@ import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.file.FileStorage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Вся логика блюд. Менеджер работает только с блюдами своей точки (ТЗ §4), категория блюда — той же точки.
@@ -26,12 +28,14 @@ public class DishService {
     private final DishRepository dishRepository;
     private final CategoryRepository categoryRepository;
     private final OwnershipGuard ownershipGuard;
+    private final FileStorage fileStorage;
 
     public DishService(DishRepository dishRepository, CategoryRepository categoryRepository,
-            OwnershipGuard ownershipGuard) {
+            OwnershipGuard ownershipGuard, FileStorage fileStorage) {
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
         this.ownershipGuard = ownershipGuard;
+        this.fileStorage = fileStorage;
     }
 
     /**
@@ -82,6 +86,24 @@ public class DishService {
         Dish dish = getOwnDish(id);
         // блюдо в комбо → 409: комбо появятся на этапе 2 (AT-14a), тогда здесь добавится проверка
         dishRepository.delete(dish);
+        dishRepository.flush();
+        // фото удаляем только после того, как БД приняла удаление блюда
+        fileStorage.delete(dish.getImageUrl());
+    }
+
+    /**
+     * Фото блюда (multipart, поле file): JPEG, PNG или WebP до 5 МБ → иначе 400. Файл ложится на диск под случайным
+     * именем, в image_url — его адрес {@code /files/dishes/<uuid>.<ext>}. Старое фото удаляется.
+     * version блюда растёт, как при любом изменении, — в ответе уже новая.
+     */
+    @Transactional
+    public DishResponse uploadImage(Long id, MultipartFile file) {
+        Dish dish = getOwnDish(id);
+        String oldUrl = dish.getImageUrl();
+        dish.setImageUrl(fileStorage.saveImage("dishes", file));
+        dishRepository.flush();
+        fileStorage.delete(oldUrl);
+        return DishResponse.from(dish);
     }
 
     /** Нет такого блюда → 404; блюдо другой точки → 403. */

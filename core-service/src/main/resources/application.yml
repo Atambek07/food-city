@@ -19,8 +19,15 @@ spring:
     open-in-view: false
   flyway:
     locations: classpath:db/migration
+  # Spring пропускает файлы до 10 МБ (больше → 413), а «фото JPEG/PNG/WebP до 5 МБ, иначе 400» проверяет сервис (BK-04)
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
 
 app:
+  # Фото блюд: в Docker /app/files (volume core-files), отдаются как статика по GET /files/** (снаружи /core/files/**)
+  files-dir: ${FILES_DIR:files}
   # Общий секрет подписи JWT (HS256): core выпускает токены, order проверяет (ADR 0002). Не короче 32 байт
   jwt-secret: ${JWT_SECRET}
   # Ключ межсервисных вызовов /internal/** (заголовок X-Internal-Key)

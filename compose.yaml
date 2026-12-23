@@ -38,6 +38,9 @@ services:
       ORDER_URL: http://order-service:8082
     ports:
       - "8081:8081"
+    volumes:
+      # Фото блюд (BK-04): core пишет в /app/files и отдаёт их по /files/**; volume — чтобы фото пережили пересборку
+      - core-files:/app/files
     depends_on:
       core-db:
         condition: service_healthy
@@ -68,3 +71,4 @@ services:
 volumes:
   core-db-data:
   order-db-data:
+  core-files:
