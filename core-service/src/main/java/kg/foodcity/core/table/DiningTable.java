@@ -42,6 +42,10 @@ public class DiningTable {
     @Column(nullable = false)
     private boolean bookable;
 
+    /** Зона, в которую входит стол (AT-10); null — стол сам по себе. */
+    @Column(name = "zone_id")
+    private Long zoneId;
+
     /** Стол в работе. Вместо удаления стола с бронями его выключают (active = false). */
     @Column(nullable = false)
     private boolean active = true;
@@ -88,6 +92,14 @@ public class DiningTable {
 
     public void setBookable(boolean bookable) {
         this.bookable = bookable;
+    }
+
+    public Long getZoneId() {
+        return zoneId;
+    }
+
+    public void setZoneId(Long zoneId) {
+        this.zoneId = zoneId;
     }
 
     public boolean isActive() {

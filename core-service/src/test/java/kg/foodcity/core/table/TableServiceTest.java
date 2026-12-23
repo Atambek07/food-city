@@ -43,6 +43,12 @@ class TableServiceTest {
     @Mock
     QrTokenGenerator tokenGenerator;
 
+    @Mock
+    kg.foodcity.core.booking.ZoneRepository zoneRepository;
+
+    @Mock
+    kg.foodcity.core.booking.ReservationRepository reservationRepository;
+
     @InjectMocks
     TableService tableService;
 

@@ -25,8 +25,7 @@ public record TableResponse(
                 table.getCapacity(),
                 table.getQrToken(),
                 table.isBookable(),
-                // shortcut: зон ещё нет (zone_id — AT-10), поэтому всегда null
-                null,
+                table.getZoneId(),
                 table.isActive());
     }
 }
