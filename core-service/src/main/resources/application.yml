@@ -31,6 +31,9 @@ app:
   order-url: ${ORDER_URL}
   # Имя Telegram-бота для ссылки t.me/<бот>?start=r_<токен брони> (тот же бот, что в order, AT-11). Пусто — 503
   telegram-bot-username: ${TELEGRAM_BOT_USERNAME:}
+  # Заявки на бронь с одного IP в минуту (решение по критике дизайна v2) → больше — 429
+  rate-limit:
+    reservations-per-minute: 10
   # Планировщик броней (NO_SHOW, снятие PENDING, истёкший депозит); в тестах выключен
   scheduling:
     enabled: true
