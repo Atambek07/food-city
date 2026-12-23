@@ -11,6 +11,10 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.lang.reflect.Type;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -117,9 +121,8 @@ class OrderWsTest {
         assertThat(ticket.path("etaMinutes").asInt()).isEqualTo(12);
         assertThat(ticket.path("orderNumber").asText()).isEqualTo("F-0001");
         assertThat(ticket.path("subtotal").asText()).as("деньги строкой").isEqualTo("350.00");
-        JsonNode pizzaTicket = next(tezKitchen);
-        assertThat(pizzaTicket.path("venueId").asLong()).as("Tez Tez получает только свой подзаказ").isEqualTo(2);
-        assertThat(tezKitchen.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(keseKitchen.poll(300, TimeUnit.MILLISECONDS)).as("одно сообщение на переход").isNull();
+        assertThat(tezKitchen.poll(100, TimeUnit.MILLISECONDS)).as("подзаказ Tez Tez не менялся").isNull();
     }
 
     @Test
@@ -154,6 +157,39 @@ class OrderWsTest {
         assertThat(paid.path("orderId").asLong()).isEqualTo(online.id());
         assertThat(paid.path("status").asText()).isEqualTo("NEW");
         assertThat(paid.path("paymentStatus").asText()).isEqualTo("PAID");
+    }
+
+    @Test
+    void partialStationReadinessIsSentToKitchen() throws Exception {
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0),
+                CoreFixtures.item(1, 102, 1, "Салат", "Салат", Station.COLD, "200.00", 5)), table(1)));
+        OrderResponse order = create(PaymentMethod.CASH);
+        long kese = order.venueOrders().get(0).id();
+        statusService.accept(kese, 12, COOK);
+        BlockingQueue<JsonNode> kitchen = subscribe(connect(cook(1)), "/topic/kitchen/1");
+
+        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/kitchen/orders/" + kese + "/ready?station=HOT"))
+                .header("Authorization", "Bearer " + cook(1)).POST(HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode ticket = next(kitchen);
+        assertThat(ticket.path("status").asText()).isEqualTo("COOKING");
+        assertThat(ticket.path("items").get(0).path("readyAt").isNull()).as("горячий цех готов").isFalse();
+        assertThat(ticket.path("items").get(1).path("readyAt").isNull()).as("холодный ещё нет").isTrue();
+    }
+
+    @Test
+    void guestCancellingUnpaidOnlineOrderIsNotSentToKitchen() throws Exception {
+        OrderResponse online = create(PaymentMethod.ONLINE);
+        BlockingQueue<JsonNode> guest = subscribe(connect(null), "/topic/orders/" + online.publicToken());
+        BlockingQueue<JsonNode> kitchen = subscribe(connect(cook(1)), "/topic/kitchen/1");
+
+        orderService.cancelByGuest(online.publicToken());
+
+        assertThat(next(guest).path("status").asText()).isEqualTo("CANCELLED");
+        assertThat(kitchen.poll(500, TimeUnit.MILLISECONDS)).as("кухня этот подзаказ не видела").isNull();
     }
 
     @Test

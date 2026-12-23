@@ -159,7 +159,8 @@ public class OrderService {
         order.getVenueOrders().forEach(v -> historyRepository.save(
                 new StatusHistory(order.getId(), v.getId(), null, first.name(), by, now)));
         // новый подзаказ появится на экране кухни (после коммита)
-        events.publishEvent(new OrderChangedEvent(order.getId()));
+        events.publishEvent(new OrderChangedEvent(order.getId(),
+                order.getVenueOrders().stream().map(VenueOrder::getId).toList()));
         return new CreateResult(toResponse(order), true);
     }
 

@@ -1,8 +1,11 @@
 package kg.foodcity.order.order;
 
+import java.util.List;
+
 /**
- * Заказ или его подзаказ изменился в текущей транзакции: создан, сменил статус, позиция цеха готова.
- * {@link OrderWsNotifier} перед коммитом собирает из него сообщения для гостя и кухни.
+ * Заказ изменился в текущей транзакции: создан, оплачен, подзаказ сменил статус, позиция цеха готова.
+ * {@code venueOrderIds} — подзаказы, чьи карточки нужно обновить на кухне (пустой список — только страница гостя).
+ * {@link OrderWsNotifier} собирает все события транзакции и перед коммитом готовит сообщения.
  */
-public record OrderChangedEvent(Long orderId) {
+public record OrderChangedEvent(Long orderId, List<Long> venueOrderIds) {
 }

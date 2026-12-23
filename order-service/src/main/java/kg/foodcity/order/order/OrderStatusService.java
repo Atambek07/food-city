@@ -53,6 +53,9 @@ public class OrderStatusService {
             throw new ConflictException("Заказ отменён");
         }
         order.setPaymentStatus(PaymentStatus.PAID);
+        // метка «не оплачено» меняется у всех живых подзаказов (WebSocket, AT-05)
+        events.publishEvent(new OrderChangedEvent(orderId, order.getVenueOrders().stream()
+                .filter(v -> v.getStatus() != VenueOrderStatus.CANCELLED).map(VenueOrder::getId).toList()));
         VenueOrderStatus next = order.getType() == OrderType.PREORDER ? VenueOrderStatus.SCHEDULED : VenueOrderStatus.NEW;
         order.getVenueOrders().stream()
                 .filter(v -> v.getStatus() == VenueOrderStatus.AWAITING_PAYMENT)
@@ -172,16 +175,18 @@ public class OrderStatusService {
             throw new ConflictException("Подзаказ в статусе " + from + ", перевести в " + target + " нельзя");
         }
         venueOrder.setStatus(target);
+        // WebSocket (AT-05): кухня не видела неоплаченный онлайн-подзаказ — его отмену ей не шлём
+        boolean kitchenSawIt = from != VenueOrderStatus.AWAITING_PAYMENT;
+        events.publishEvent(new OrderChangedEvent(venueOrder.getOrder().getId(),
+                kitchenSawIt || target != VenueOrderStatus.CANCELLED ? List.of(venueOrder.getId()) : List.of()));
         historyRepository.save(new StatusHistory(venueOrder.getOrder().getId(), venueOrder.getId(), from.name(),
                 target.name(), changedBy, now()));
     }
 
     /**
      * Заказ пишется в БД, только если его статус реально изменился: повара разных точек не мешают друг другу.
-     * Сюда приходит каждый переход, поэтому здесь же событие для WebSocket (уйдёт после коммита, AT-05).
      */
     private void syncOrderStatus(Order order, String changedBy) {
-        events.publishEvent(new OrderChangedEvent(order.getId()));
         OrderStatus from = order.getStatus();
         OrderStatus to = OrderStatus.derive(order.getType(), from, order.getPaymentStatus() == PaymentStatus.PAID,
                 order.getVenueOrders().stream().map(VenueOrder::getStatus).toList());

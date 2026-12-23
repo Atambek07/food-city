@@ -1,6 +1,6 @@
 package kg.foodcity.order.order;
 
-import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -24,10 +24,16 @@ public interface VenueOrderRepository extends JpaRepository<VenueOrder, Long> {
             order by o.createdAt, v.id""")
     List<VenueOrder> findForKitchen(Long venueId, Collection<VenueOrderStatus> statuses);
 
-    /** То же за один рабочий день — для выданных и отменённых, иначе список растёт бесконечно. */
+    /**
+     * Выданные или отменённые с {@code since} (начало рабочего дня) — по времени перехода в журнале статусов,
+     * иначе список растёт бесконечно.
+     */
     @Query("""
             select v from VenueOrder v join fetch v.order o
-            where v.venueId = :venueId and v.status = :status and o.businessDate = :day
+            where v.venueId = :venueId and v.status = :status
+              and exists (select h.id from StatusHistory h where h.venueOrderId = v.id
+                          and h.toStatus = :statusName and h.changedAt >= :since)
             order by o.createdAt, v.id""")
-    List<VenueOrder> findForKitchenOnDay(Long venueId, VenueOrderStatus status, LocalDate day);
+    List<VenueOrder> findForKitchenSince(Long venueId, VenueOrderStatus status, String statusName,
+            OffsetDateTime since);
 }

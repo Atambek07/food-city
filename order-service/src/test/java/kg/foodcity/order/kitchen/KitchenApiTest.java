@@ -12,13 +12,21 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,6 +45,11 @@ import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.OrderResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +65,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 @Import(TestcontainersConfiguration.class)
 class KitchenApiTest {
 
@@ -71,6 +85,9 @@ class KitchenApiTest {
 
     @MockitoBean
     CoreClient coreClient;
+
+    @MockitoSpyBean
+    SimpMessagingTemplate brokerTemplate;
 
     @BeforeEach
     void clean() {
@@ -158,6 +175,11 @@ class KitchenApiTest {
 
         assertThat(jdbc.queryForObject("SELECT cancel_reason FROM venue_order WHERE id = ?", String.class, pizzaId))
                 .isEqualTo("Закончилось тесто");
+        mvc.perform(as(get("/api/kitchen/orders?status=CANCELLED"), TEZ_TEZ)).andExpect(jsonPath("$", hasSize(1)));
+        // отменён до начала рабочего дня (по журналу) — во вкладке «за день» его нет
+        jdbc.update("UPDATE status_history SET changed_at = changed_at - interval '2 days' WHERE venue_order_id = ?",
+                pizzaId);
+        mvc.perform(as(get("/api/kitchen/orders?status=CANCELLED"), TEZ_TEZ)).andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
@@ -184,6 +206,56 @@ class KitchenApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("READY"))
                 .andExpect(jsonPath("$.readyAt", notNullValue()));
+        // повторное нажатие цеха по уже готовому подзаказу — не ошибка
+        mvc.perform(as(post(ready + "?station=HOT"), KESE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM status_history WHERE venue_order_id = ?"
+                + " AND to_status = 'READY'", Integer.class, kese)).isEqualTo(1);
+    }
+
+    @Test
+    void twoStationsFinishingAtOnceGiveExactlyOneReadyTransition() throws Exception {
+        QuotedItem salad = item(1, 102, 1, "Салат", "Салат", Station.COLD, "200.00", 5);
+        long kese = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0), salad).venueOrders().get(0).id();
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/accept"), KESE), "{\"etaMinutes\":10}"));
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (String station : List.of("HOT", "COLD")) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return mvc.perform(as(post("/api/kitchen/orders/" + kese + "/ready?station=" + station), KESE))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            for (Future<Integer> result : results) {
+                assertThat(result.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(statusOf(kese)).isEqualTo("READY");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM status_history WHERE venue_order_id = ?"
+                + " AND to_status = 'READY'", Integer.class, kese)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_item i JOIN venue_order v ON v.id = i.venue_order_id"
+                + " WHERE v.id = ? AND i.ready_at IS NULL", Integer.class, kese)).isZero();
+    }
+
+    @Test
+    void brokerFailureAfterCommitStillAnswers200(CapturedOutput output) throws Exception {
+        doThrow(new IllegalStateException("брокер остановлен")).when(brokerTemplate)
+                .convertAndSend(anyString(), any(Object.class));
+        long kese = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0)).venueOrders().get(0).id();
+
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/accept"), KESE), "{\"etaMinutes\":10}"))
+                .andExpect(status().isOk());
+
+        assertThat(statusOf(kese)).isEqualTo("COOKING");
+        assertThat(output).contains("WebSocket: не удалось отправить");
     }
 
     @Test

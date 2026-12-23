@@ -21,6 +21,8 @@ import kg.foodcity.order.order.Station;
 import kg.foodcity.order.order.VenueOrder;
 import kg.foodcity.order.order.VenueOrderRepository;
 import kg.foodcity.order.order.VenueOrderStatus;
+import kg.foodcity.order.setting.SettingKey;
+import kg.foodcity.order.setting.SettingService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,10 +52,11 @@ public class KitchenService {
     private final OwnershipGuard ownershipGuard;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final SettingService settings;
 
     public KitchenService(VenueOrderRepository venueOrderRepository, OrderRepository orderRepository,
             OrderStatusService statusService, OrderNumberService numbers, OwnershipGuard ownershipGuard,
-            ApplicationEventPublisher events, Clock clock) {
+            ApplicationEventPublisher events, Clock clock, SettingService settings) {
         this.venueOrderRepository = venueOrderRepository;
         this.orderRepository = orderRepository;
         this.statusService = statusService;
@@ -61,10 +64,12 @@ public class KitchenService {
         this.ownershipGuard = ownershipGuard;
         this.events = events;
         this.clock = clock;
+        this.settings = settings;
     }
 
     /**
-     * Подзаказы своей точки. {@code status} — одна колонка; выданные и отменённые — только за текущий рабочий день.
+     * Подзаказы своей точки. {@code status} — одна колонка; выданные и отменённые — только те, что выданы или
+     * отменены в текущий рабочий день (по журналу статусов, а не по дню заказа: предзаказ мог быть сделан раньше).
      * {@code station} — планшет одного цеха: подзаказы, где есть его позиции, и только эти позиции.
      */
     @Transactional(readOnly = true)
@@ -78,7 +83,7 @@ public class KitchenService {
         } else if (ACTIVE.contains(status)) {
             found = venueOrderRepository.findForKitchen(venueId, Set.of(status));
         } else {
-            found = venueOrderRepository.findForKitchenOnDay(venueId, status, numbers.businessDate(now()));
+            found = venueOrderRepository.findForKitchenSince(venueId, status, status.name(), workdayStart());
         }
         Predicate<OrderItem> ofStation = item -> station == null || item.getStation() == station;
         return found.stream()
@@ -96,6 +101,7 @@ public class KitchenService {
     /**
      * Без {@code station} — готов весь подзаказ ({@code COOKING → READY}), все позиции отмечаются готовыми.
      * С {@code station} — готовы позиции этого цеха; подзаказ становится {@code READY}, когда готовы все (ТЗ §6.2).
+     * Подзаказ уже {@code READY} — идемпотентный ответ без изменений.
      */
     public KitchenTicket ready(Long venueOrderId, Station station, String cook) {
         Long orderId = checkOwnVenue(venueOrderId);
@@ -111,12 +117,16 @@ public class KitchenService {
                 .filter(v -> v.getId().equals(venueOrderId))
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("Подзаказ не найден"));
-        if (venueOrder.getStatus() != VenueOrderStatus.COOKING) {
-            throw new ConflictException("Подзаказ в статусе " + venueOrder.getStatus() + ": отмечать позиции можно, пока он готовится");
-        }
         List<OrderItem> ofStation = venueOrder.getItems().stream().filter(i -> i.getStation() == station).toList();
         if (ofStation.isEmpty()) {
             throw new BadRequestException("В подзаказе нет позиций цеха " + station);
+        }
+        // соседний цех уже закрыл подзаказ (все позиции готовы): повтор нажатия — не ошибка
+        if (venueOrder.getStatus() == VenueOrderStatus.READY) {
+            return ticket(venueOrder);
+        }
+        if (venueOrder.getStatus() != VenueOrderStatus.COOKING) {
+            throw new ConflictException("Подзаказ в статусе " + venueOrder.getStatus() + ": отмечать позиции можно, пока он готовится");
         }
         OffsetDateTime now = now();
         ofStation.forEach(item -> item.markReady(now));
@@ -124,7 +134,7 @@ public class KitchenService {
             return ticket(statusService.markReady(venueOrderId, cook));
         }
         // статус не изменился, но другие планшеты точки должны увидеть готовые позиции
-        events.publishEvent(new OrderChangedEvent(orderId));
+        events.publishEvent(new OrderChangedEvent(orderId, List.of(venueOrderId)));
         return ticket(venueOrder);
     }
 
@@ -140,7 +150,7 @@ public class KitchenService {
         return ticket(statusService.cancel(venueOrderId, reason.strip(), cook));
     }
 
-    /** Чужая точка → 403, нет подзаказа → 404. Возвращает id заказа. */
+    /** Чужая точка → 403 (order.yaml: «только подзаказы своей точки, иначе 403»), нет подзаказа → 404. */
     private Long checkOwnVenue(Long venueOrderId) {
         Long venueId = venueOrderRepository.findVenueIdById(venueOrderId)
                 .orElseThrow(() -> new NotFoundException("Подзаказ не найден"));
@@ -151,6 +161,12 @@ public class KitchenService {
 
     private KitchenTicket ticket(VenueOrder venueOrder) {
         return KitchenTicket.from(venueOrder, numbers.format(venueOrder.getOrder().getNumber()));
+    }
+
+    /** Начало текущего рабочего дня (⚠ {@code workday.start}, по умолчанию 05:00 по Бишкеку). */
+    private OffsetDateTime workdayStart() {
+        return numbers.businessDate(now()).atTime(settings.getTime(SettingKey.WORKDAY_START))
+                .atZone(clock.getZone()).toOffsetDateTime();
     }
 
     private OffsetDateTime now() {
