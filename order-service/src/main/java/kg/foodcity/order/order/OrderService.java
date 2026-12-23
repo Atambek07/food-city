@@ -42,6 +42,7 @@ public class OrderService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final QuoteService quoteService;
+    private final OrderStatusService statusService;
     private final OrderRepository orderRepository;
     private final StatusHistoryRepository historyRepository;
     private final OrderNumberService numbers;
@@ -51,10 +52,11 @@ public class OrderService {
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    public OrderService(QuoteService quoteService, OrderRepository orderRepository,
+    public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager) {
         this.quoteService = quoteService;
+        this.statusService = statusService;
         this.orderRepository = orderRepository;
         this.historyRepository = historyRepository;
         this.numbers = numbers;
@@ -133,7 +135,7 @@ public class OrderService {
             venue.items().forEach(venueOrder::addItem);
             order.addVenueOrder(venueOrder);
         }
-        order.setStatus(OrderStatus.derive(order.getType(), null, List.of(first)));
+        order.setStatus(OrderStatus.derive(order.getType(), null, false, List.of(first)));
         if (request.type() == OrderType.DELIVERY) {
             DeliveryAddress a = request.delivery();
             order.setDelivery(new Delivery(a.address(), a.landmark(), a.entrance(), a.floor(), a.apartment(),
@@ -186,6 +188,15 @@ public class OrderService {
 
     public OrderResponse getByToken(String token) {
         return tx.execute(status -> toResponse(findByToken(token)));
+    }
+
+    /** Отмена гостем по секретной ссылке; правила — в {@link OrderStatusService#cancelByGuest}. */
+    public OrderResponse cancelByGuest(String token) {
+        return tx.execute(status -> {
+            Order order = findByToken(token);
+            statusService.cancelByGuest(order);
+            return toResponse(order);
+        });
     }
 
     Order findByToken(String token) {

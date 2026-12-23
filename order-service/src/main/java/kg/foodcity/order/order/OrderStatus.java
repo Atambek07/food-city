@@ -11,10 +11,12 @@ public enum OrderStatus {
 
     /**
      * Правила ТЗ §10: все подзаказы отменены → CANCELLED; хоть один ждёт оплаты → AWAITING_PAYMENT;
-     * обычный заказ: все живые подзаказы выданы → COMPLETED; доставка: все готовы → READY_FOR_DELIVERY,
+     * обычный заказ: все живые подзаказы выданы и заказ оплачен → COMPLETED (за столом платят после подачи —
+     * до оплаты заказ остаётся активным в счёте официанта); доставка: все готовы → READY_FOR_DELIVERY,
      * все переданы курьеру → OUT_FOR_DELIVERY. Отменённые подзаказы не мешают завершить остальные (частичная отмена).
      */
-    public static OrderStatus derive(OrderType type, OrderStatus current, List<VenueOrderStatus> parts) {
+    public static OrderStatus derive(OrderType type, OrderStatus current, boolean paid,
+            List<VenueOrderStatus> parts) {
         if (current == COMPLETED) {
             return COMPLETED;
         }
@@ -27,7 +29,7 @@ public enum OrderStatus {
         }
         boolean allHanded = alive.stream().allMatch(s -> s == VenueOrderStatus.HANDED_OVER);
         if (type != OrderType.DELIVERY) {
-            return allHanded ? COMPLETED : ACTIVE;
+            return allHanded && paid ? COMPLETED : ACTIVE;
         }
         if (allHanded) {
             return OUT_FOR_DELIVERY;

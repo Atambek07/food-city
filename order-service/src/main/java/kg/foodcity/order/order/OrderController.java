@@ -58,4 +58,10 @@ public class OrderController {
     public OrderResponse get(@PathVariable String token) {
         return orderService.getByToken(token);
     }
+
+    @Operation(summary = "Гость отменяет заказ (пока кухня не приняла)")
+    @PostMapping("/api/orders/{token}/cancel")
+    public OrderResponse cancel(@PathVariable String token) {
+        return orderService.cancelByGuest(token);
+    }
 }
