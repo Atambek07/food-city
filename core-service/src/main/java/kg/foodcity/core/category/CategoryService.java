@@ -7,6 +7,7 @@ import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.DishRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class CategoryService {
+
+    private static final String HAS_DISHES =
+            "В категории есть блюда, сначала удалите их или перенесите в другую категорию";
 
     private final CategoryRepository categoryRepository;
     private final DishRepository dishRepository;
@@ -60,9 +64,16 @@ public class CategoryService {
     public void delete(Long id) {
         Category category = getOwnCategory(id);
         if (dishRepository.existsByCategoryId(id)) {
-            throw new ConflictException("В категории есть блюда, сначала удалите их или перенесите в другую категорию");
+            throw new ConflictException(HAS_DISHES);
         }
-        categoryRepository.delete(category);
+        try {
+            categoryRepository.delete(category);
+            // DELETE сейчас, а не при коммите. Если между проверкой и удалением кто-то добавил блюдо,
+            // внешний ключ dish → category не даст удалить: отвечаем тем же 409, а не 500
+            categoryRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException(HAS_DISHES);
+        }
     }
 
     /** Нет такой категории → 404; категория другой точки → 403. */

@@ -14,6 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.auth.AppUserRepository;
 import kg.foodcity.core.dish.Dish;
@@ -58,6 +64,9 @@ class CategoryApiTest {
 
     @Autowired
     AppUserRepository userRepository;
+
+    @Autowired
+    DataSource dataSource;
 
     Long kese;
     Long tezTez;
@@ -218,6 +227,59 @@ class CategoryApiTest {
         mvc.perform(get(URL).with(staff("COOK", kese))).andExpect(status().isForbidden());
         mvc.perform(get(URL).with(staff("ADMIN", null))).andExpect(status().isForbidden());
         mvc.perform(get(URL).with(staff("CUSTOMER", null))).andExpect(status().isForbidden());
+    }
+
+    /**
+     * Настоящая гонка в PostgreSQL. Второе соединение добавляет блюдо в категорию и пока не коммитит: наша проверка
+     * «блюд нет» его не видит, а DELETE категории ждёт его блокировку. После коммита база отклоняет удаление
+     * внешним ключом — клиент должен получить 409, а не 500.
+     */
+    @Test
+    void dishAddedWhileCategoryIsBeingDeletedGives409Not500() throws Exception {
+        long category = saveCategory(kese, "Горячее", 0);
+        try (Connection other = dataSource.getConnection()) {
+            other.setAutoCommit(false);
+            try (PreparedStatement insert = other.prepareStatement("""
+                    INSERT INTO dish (venue_id, category_id, name_kg, name_ru, price, prep_minutes)
+                    VALUES (?, ?, 'Лагман', 'Лагман', 350, 20)""")) {
+                insert.setLong(1, kese);
+                insert.setLong(2, category);
+                insert.executeUpdate();
+            }
+
+            CompletableFuture<Integer> deletion = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return mvc.perform(delete(URL + "/{id}", category).with(manager(kese)))
+                            .andReturn().getResponse().getStatus();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            waitUntilSomeoneWaitsForLock(deletion);
+            other.commit();
+
+            assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(409);
+        }
+        assertThat(categoryRepository.existsById(category)).isTrue();
+    }
+
+    /** Ждём, пока DELETE встанет в очередь за блокировкой (pg_locks), — иначе гонка не воспроизведена. */
+    private void waitUntilSomeoneWaitsForLock(CompletableFuture<?> deletion) throws Exception {
+        long deadline = System.currentTimeMillis() + 10_000;
+        try (Connection watcher = dataSource.getConnection();
+                PreparedStatement waiting = watcher.prepareStatement("SELECT count(*) FROM pg_locks WHERE NOT granted")) {
+            while (System.currentTimeMillis() < deadline) {
+                try (ResultSet rs = waiting.executeQuery()) {
+                    rs.next();
+                    if (rs.getLong(1) > 0) {
+                        return;
+                    }
+                }
+                assertThat(deletion).as("DELETE должен ждать блокировку, а не закончиться сразу").isNotDone();
+                Thread.sleep(50);
+            }
+        }
+        throw new AssertionError("DELETE категории так и не стал ждать блокировку");
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, RequestPostProcessor auth, String json)

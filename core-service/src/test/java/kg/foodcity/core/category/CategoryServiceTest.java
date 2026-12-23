@@ -3,6 +3,7 @@ package kg.foodcity.core.category;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -151,6 +153,18 @@ class CategoryServiceTest {
         categoryService.delete(10L);
 
         verify(categoryRepository).delete(own);
+    }
+
+    @Test
+    void dishAddedBetweenCheckAndDeleteIs409Not500() {
+        Category own = category(10L, OWN, Station.HOT);
+        when(categoryRepository.findById(10L)).thenReturn(Optional.of(own));
+        // проверка «блюд нет» прошла, но при DELETE база нашла блюдо (его добавили параллельно)
+        doThrow(new DataIntegrityViolationException("dish_category_fk")).when(categoryRepository).flush();
+
+        assertThatThrownBy(() -> categoryService.delete(10L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("В категории есть блюда, сначала удалите их или перенесите в другую категорию");
     }
 
     @Test
