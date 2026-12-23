@@ -28,6 +28,7 @@ public class BankPayment {
 
     private String callbackUrl;
     private OffsetDateTime callbackSentAt;
+    private int callbackAttempts;
     private OffsetDateTime createdAt;
 
     @Version
@@ -79,6 +80,11 @@ public class BankPayment {
 
     void setCallbackSentAt(OffsetDateTime callbackSentAt) {
         this.callbackSentAt = callbackSentAt;
+    }
+
+    /** Ещё одна неудачная попытка доставить callback; возвращает их число. */
+    int failCallback() {
+        return ++callbackAttempts;
     }
 
     public OffsetDateTime getCreatedAt() {

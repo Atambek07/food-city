@@ -41,6 +41,8 @@ CREATE TABLE bank_payment
     callback_url     varchar(300)   NOT NULL,
     -- NULL у PAID/FAILED — магазин ещё не принял callback, банк повторит
     callback_sent_at timestamptz,
+    -- неудачные попытки доставки: после предела банк перестаёт повторять (ERROR в логе)
+    callback_attempts int            NOT NULL DEFAULT 0,
     created_at       timestamptz    NOT NULL DEFAULT now(),
     version          bigint         NOT NULL DEFAULT 0
 );

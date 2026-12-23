@@ -94,9 +94,14 @@ public class BankService {
         repository.findById(id).ifPresent(b -> b.setCallbackSentAt(OffsetDateTime.now(clock)));
     }
 
+    /** Неудачная попытка доставки callback; возвращает число попыток. */
+    public int markCallbackFailed(String id) {
+        return repository.findById(id).map(BankPayment::failCallback).orElse(0);
+    }
+
     @Transactional(readOnly = true)
-    public List<String> findUndeliveredIds() {
-        return repository.findUndeliveredIds();
+    public List<String> findUndeliveredIds(int maxAttempts) {
+        return repository.findUndeliveredIds(maxAttempts);
     }
 
     private BankPayment finish(String id, BankPayment.Status result) {

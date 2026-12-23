@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +19,7 @@ import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,11 +30,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import kg.foodcity.order.bank.BankCallbackSender;
+import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.security.Hmac;
 import kg.foodcity.order.payment.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -42,14 +47,26 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 class PaymentApiTest extends OrderApiTestBase {
 
-    private static final byte[] SECRET = "test-only-bank-hmac-secret".getBytes(StandardCharsets.UTF_8);
-    private static final String INTERNAL_KEY = "test-only-internal-key";
+    private static final byte[] SECRET = "test-only-bank-hmac-secret-at-least-32-chars".getBytes(StandardCharsets.UTF_8);
+    private static final String INTERNAL_KEY = "test-only-internal-key-at-least-32-chars";
 
     @Autowired
     PaymentService paymentService;
 
     @Autowired
     OrderStatusService statusService;
+
+    @Autowired
+    OrderService orderService;
+
+    @Autowired
+    BankCallbackSender callbackSender;
+
+    @Autowired
+    Clock clock;
+
+    @LocalServerPort
+    int port;
 
     private int phone;
 
@@ -135,7 +152,7 @@ class PaymentApiTest extends OrderApiTestBase {
     @Test
     void forgedCallbackIsRejected() throws Exception {
         Online o = createOnline();
-        byte[] body = callbackBody(o, "PAID", OffsetDateTime.now());
+        byte[] body = callbackBody(o, "PAID", now());
 
         sendCallback(body, "0".repeat(64)).andExpect(status().isForbidden());
         sendCallback(body, null).andExpect(status().isForbidden());
@@ -147,7 +164,7 @@ class PaymentApiTest extends OrderApiTestBase {
                 .getBytes(StandardCharsets.UTF_8);
         sendCallback(tampered, sign(body)).andExpect(status().isForbidden());
         // перехваченный старый callback
-        byte[] stale = callbackBody(o, "PAID", OffsetDateTime.now().minusMinutes(6));
+        byte[] stale = callbackBody(o, "PAID", now().minusMinutes(6));
         sendCallback(stale, sign(stale)).andExpect(status().isForbidden());
 
         assertThat(paymentStatus(o)).isEqualTo("PENDING");
@@ -158,7 +175,7 @@ class PaymentApiTest extends OrderApiTestBase {
     void signedCallbackThatDoesNotMatchPaymentIs400() throws Exception {
         Online o = createOnline();
         byte[] wrongAmount = ("{\"bankPaymentId\":\"" + o.bankId + "\",\"merchantRef\":\"" + o.paymentId
-                + "\",\"amount\":\"1.00\",\"status\":\"PAID\",\"timestamp\":\"" + OffsetDateTime.now() + "\"}")
+                + "\",\"amount\":\"1.00\",\"status\":\"PAID\",\"timestamp\":\"" + now() + "\"}")
                 .getBytes(StandardCharsets.UTF_8);
 
         sendCallback(wrongAmount, sign(wrongAmount)).andExpect(status().isBadRequest());
@@ -170,12 +187,12 @@ class PaymentApiTest extends OrderApiTestBase {
     @Test
     void repeatedCallbackChangesNothing() throws Exception {
         Online o = createOnline();
-        byte[] paid = callbackBody(o, "PAID", OffsetDateTime.now());
+        byte[] paid = callbackBody(o, "PAID", now());
 
         sendCallback(paid, sign(paid)).andExpect(status().isOk());
         int history = historyCount();
         sendCallback(paid, sign(paid)).andExpect(status().isOk());
-        byte[] failedLater = callbackBody(o, "FAILED", OffsetDateTime.now());
+        byte[] failedLater = callbackBody(o, "FAILED", now());
         sendCallback(failedLater, sign(failedLater)).andExpect(status().isOk());
 
         assertThat(historyCount()).isEqualTo(history);
@@ -186,7 +203,7 @@ class PaymentApiTest extends OrderApiTestBase {
     @Test
     void parallelCallbacksPayOnce() throws Exception {
         Online o = createOnline();
-        byte[] paid = callbackBody(o, "PAID", OffsetDateTime.now());
+        byte[] paid = callbackBody(o, "PAID", now());
 
         List<Object> outcomes = runTogether(List.of(
                 () -> call(() -> paymentService.handleCallback(paid, sign(paid))),
@@ -260,7 +277,7 @@ class PaymentApiTest extends OrderApiTestBase {
         List<Callable<Object>> tasks = new ArrayList<>();
         tasks.add(() -> call(paymentService::expireUnpaidOrders));
         for (Online o : orders) {
-            byte[] paid = callbackBody(o, "PAID", OffsetDateTime.now());
+            byte[] paid = callbackBody(o, "PAID", now());
             tasks.add(() -> call(() -> paymentService.handleCallback(paid, sign(paid))));
         }
 
@@ -286,7 +303,7 @@ class PaymentApiTest extends OrderApiTestBase {
         paymentService.expireUnpaidOrders();
 
         mvc.perform(post("/bank/api/payments/{id}/confirm", o.bankId)).andExpect(status().isOk());
-        byte[] again = callbackBody(o, "PAID", OffsetDateTime.now());
+        byte[] again = callbackBody(o, "PAID", now());
         sendCallback(again, sign(again)).andExpect(status().isOk());
 
         assertThat(paymentStatus(o)).isEqualTo("EXPIRED");
@@ -377,16 +394,22 @@ class PaymentApiTest extends OrderApiTestBase {
                 .andReturn().getResponse().getContentAsString();
         Integer id = JsonPath.read(created, "$.id");
         String bankId = JsonPath.read(created, "$.bankPaymentId");
-        // повтор запроса core — тот же платёж
-        deposit(body).andExpect(jsonPath("$.id").value(id));
+        // повтор запроса core — тот же платёж (200), другая сумма по той же брони — 409
+        deposit(body).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        deposit("{\"reservationId\":42,\"amount\":\"7000.00\"}").andExpect(status().isConflict());
         mvc.perform(get("/api/payments/{id}", id).param("token", "x")).andExpect(status().isNotFound());
         refund(id).andExpect(status().isConflict());
 
         mvc.perform(post("/bank/api/payments/{id}/confirm", bankId)).andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT status FROM payment WHERE id = ?", String.class, id)).isEqualTo("PAID");
 
-        refund(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REFUNDED"));
-        refund(id).andExpect(status().isConflict());
+        String refunded = refund(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REFUNDED"))
+                .andReturn().getResponse().getContentAsString();
+        // повтор возврата — тот же ответ, второго возврата в банке нет
+        refund(id).andExpect(status().isOk()).andExpect(content().json(refunded, true));
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM bank_payment", BigDecimal.class))
+                .isEqualByComparingTo("6000.00");
+        mvc.perform(post("/internal/payments/{id}/refund", id)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -394,6 +417,100 @@ class PaymentApiTest extends OrderApiTestBase {
         Online o = createOnline();
         refund(o.paymentId).andExpect(status().isNotFound());
         deposit("{\"reservationId\":42,\"amount\":\"0\"}").andExpect(status().isBadRequest());
+    }
+
+    // ───────────── по ревью ─────────────
+
+    @Test
+    void shopAnswered409AndBankRetriesUntilPaid() throws Exception {
+        Online o = createOnline();
+        String realUrl = jdbc.queryForObject("SELECT callback_url FROM bank_payment", String.class);
+        // магазин «отвечает» 409: callback уходит на confirm уже оплаченного платежа
+        jdbc.update("UPDATE bank_payment SET callback_url = ?",
+                "http://localhost:" + port + "/bank/api/payments/" + o.bankId + "/confirm");
+
+        mvc.perform(post("/bank/api/payments/{id}/confirm", o.bankId)).andExpect(status().isOk());
+
+        assertThat(paymentStatus(o)).isEqualTo("PENDING");
+        assertThat(jdbc.queryForMap("SELECT callback_sent_at, callback_attempts FROM bank_payment"))
+                .containsEntry("callback_sent_at", null).containsEntry("callback_attempts", 1);
+
+        jdbc.update("UPDATE bank_payment SET callback_url = ?", realUrl);
+        callbackSender.retryUndelivered();
+
+        assertThat(paymentStatus(o)).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT callback_sent_at IS NOT NULL FROM bank_payment", Boolean.class)).isTrue();
+    }
+
+    @Test
+    void bankStopsRetryingAfterLimit() throws Exception {
+        Online o = createOnline();
+        jdbc.update("UPDATE bank_payment SET status = 'PAID', callback_attempts = 30, callback_url = ?",
+                "http://localhost:" + port + "/bank/api/payments/" + o.bankId + "/confirm");
+
+        callbackSender.retryUndelivered();
+
+        assertThat(jdbc.queryForObject("SELECT callback_attempts FROM bank_payment", Integer.class)).isEqualTo(30);
+    }
+
+    @Test
+    void failedBankRefundRollsBackCancellation() throws Exception {
+        Online o = createOnline();
+        mvc.perform(post("/bank/api/payments/{id}/confirm", o.bankId)).andExpect(status().isOk());
+        // банк не может вернуть деньги
+        jdbc.update("UPDATE bank_payment SET status = 'FAILED'");
+
+        mvc.perform(post("/api/orders/{token}/cancel", o.token)).andExpect(status().isConflict());
+
+        assertThat(jdbc.queryForList("SELECT status FROM venue_order WHERE order_id = ?", String.class, o.orderId))
+                .containsOnly("NEW");
+        assertThat(paymentStatus(o)).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM payment", BigDecimal.class))
+                .isEqualByComparingTo("0");
+        mvc.perform(get("/api/orders/{token}", o.token)).andExpect(jsonPath("$.paymentStatus").value("PAID"));
+    }
+
+    @Test
+    void twoSimultaneousCancelsRefundOnce() throws Exception {
+        Online o = createOnline();
+        mvc.perform(post("/bank/api/payments/{id}/confirm", o.bankId)).andExpect(status().isOk());
+
+        List<Object> outcomes = runTogether(List.of(
+                () -> call(() -> orderService.cancelByGuest(o.token)),
+                () -> call(() -> orderService.cancelByGuest(o.token))));
+
+        assertThat(outcomes).filteredOn("ok"::equals).hasSize(1);
+        assertThat(outcomes).filteredOn(ConflictException.class::isInstance).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM bank_payment", BigDecimal.class))
+                .isEqualByComparingTo("940.00");
+        assertThat(paymentStatus(o)).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void callbackFromTheFutureIsRejected() throws Exception {
+        Online o = createOnline();
+        byte[] future = callbackBody(o, "PAID", now().plusMinutes(6));
+
+        sendCallback(future, sign(future)).andExpect(status().isForbidden());
+        assertThat(paymentStatus(o)).isEqualTo("PENDING");
+    }
+
+    @Test
+    void signatureCaseDoesNotMatterButEmptyIsRejected() throws Exception {
+        Online o = createOnline();
+        byte[] paid = callbackBody(o, "PAID", now());
+
+        sendCallback(paid, "").andExpect(status().isForbidden());
+        sendCallback(paid, sign(paid).toUpperCase()).andExpect(status().isOk());
+        assertThat(paymentStatus(o)).isEqualTo("PAID");
+    }
+
+    @Test
+    void oversizedCallbackIsRejectedBeforeSignature() throws Exception {
+        byte[] huge = new byte[8 * 1024 + 1];
+        java.util.Arrays.fill(huge, (byte) 'a');
+
+        sendCallback(huge, sign(huge)).andExpect(status().isPayloadTooLarge());
     }
 
     // ───────────── помощники ─────────────
@@ -417,6 +534,10 @@ class PaymentApiTest extends OrderApiTestBase {
         return ("{\"bankPaymentId\":\"" + o.bankId + "\",\"merchantRef\":\"" + o.paymentId
                 + "\",\"amount\":\"940.00\",\"status\":\"" + status + "\",\"timestamp\":\"" + timestamp + "\"}")
                 .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private OffsetDateTime now() {
+        return OffsetDateTime.now(clock);
     }
 
     private static String sign(byte[] body) {

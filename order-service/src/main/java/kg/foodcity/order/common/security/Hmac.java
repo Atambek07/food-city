@@ -21,10 +21,14 @@ public final class Hmac {
         }
     }
 
-    /** Ключ из env: пустой ключ = подпись, которую подделает любой. */
+    /**
+     * Секрет из env, пригодный для защиты: не пустой, не плейсхолдер {@code change-me} из .env.example и не
+     * короче 32 символов (короткий подбирается перебором). Иначе сервис не стартует.
+     */
     public static byte[] requireKey(String key, String envName) {
-        if (key == null || key.isBlank()) {
-            throw new IllegalStateException(envName + " не задан: без ключа подпись callback не защищает");
+        if (key == null || key.isBlank() || key.strip().equalsIgnoreCase("change-me") || key.length() < 32) {
+            throw new IllegalStateException(envName + " не задан, равен change-me или короче 32 символов: "
+                    + "сгенерируйте, например, openssl rand -base64 48");
         }
         return key.getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }

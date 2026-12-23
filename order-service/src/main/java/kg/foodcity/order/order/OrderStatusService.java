@@ -115,7 +115,8 @@ public class OrderStatusService {
 
     /**
      * Гость отменяет весь заказ, только пока кухня не приняла ни один подзаказ (ТЗ §3).
-     * Возврат денег за оплаченный заказ делает модуль оплаты по событию {@link VenueOrdersCancelled} (AT-06).
+     * Возврат денег за оплаченный заказ делает модуль оплаты по событию {@link VenueOrdersCancelled} (AT-06);
+     * возврат баллов и промокода — AT-14a/AT-14b [Э2] (сейчас они не принимаются при создании заказа, AT-04a).
      */
     public Order cancelByGuest(Long orderId) {
         Order order = lockOrder(orderId);

@@ -26,10 +26,8 @@ public class InternalKeyFilter extends OncePerRequestFilter {
     private final HandlerExceptionResolver resolver;
 
     public InternalKeyFilter(String key, HandlerExceptionResolver resolver) {
-        if (key == null || key.isBlank()) {
-            throw new IllegalStateException("INTERNAL_KEY не задан: без него /internal/** открыт пустым заголовком");
-        }
-        this.key = key.getBytes(StandardCharsets.UTF_8);
+        // пустой, change-me или короткий ключ — сервис не стартует (тот же критерий, что у ключа HMAC)
+        this.key = Hmac.requireKey(key, "INTERNAL_KEY");
         this.resolver = resolver;
     }
 

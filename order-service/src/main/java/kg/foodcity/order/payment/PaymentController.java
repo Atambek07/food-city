@@ -7,7 +7,11 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.math.BigDecimal;
+import kg.foodcity.order.common.error.PayloadTooLargeException;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     static final String SIGNATURE_HEADER = "X-Bank-Signature";
+
+    static final int MAX_CALLBACK_BYTES = 8 * 1024;
 
     private final PaymentService paymentService;
 
@@ -52,19 +58,29 @@ public class PaymentController {
         return paymentService.retry(token);
     }
 
-    /** Сырое тело: подпись считается от байтов, которые прислал банк, а не от пересобранного JSON. */
+    /**
+     * Сырое тело: подпись считается от байтов, которые прислал банк, а не от пересобранного JSON. Читается не больше
+     * {@link #MAX_CALLBACK_BYTES}: больше → 413 до расчёта HMAC (callback — ~200 байт, большое тело — мусор).
+     */
     @Operation(summary = "Callback учебного банка (HMAC-SHA256 в X-Bank-Signature)")
     @PostMapping("/api/payments/callback")
-    public void callback(@RequestBody byte[] body,
-            @RequestHeader(value = SIGNATURE_HEADER, required = false) String signature) {
+    public void callback(HttpServletRequest request,
+            @RequestHeader(value = SIGNATURE_HEADER, required = false) String signature) throws IOException {
+        if (request.getContentLengthLong() > MAX_CALLBACK_BYTES) {
+            throw new PayloadTooLargeException(MAX_CALLBACK_BYTES);
+        }
+        byte[] body = request.getInputStream().readNBytes(MAX_CALLBACK_BYTES + 1);
+        if (body.length > MAX_CALLBACK_BYTES) {
+            throw new PayloadTooLargeException(MAX_CALLBACK_BYTES);
+        }
         paymentService.handleCallback(body, signature);
     }
 
-    @Operation(summary = "Платёж депозита брони (core → order)")
+    @Operation(summary = "Платёж депозита брони (core → order): 201 — создан, 200 — повтор")
     @PostMapping("/internal/payments")
-    @ResponseStatus(HttpStatus.CREATED)
-    public PaymentResponse createDeposit(@Valid @RequestBody DepositPaymentRequest request) {
-        return paymentService.createDeposit(request.reservationId(), request.amount());
+    public ResponseEntity<PaymentResponse> createDeposit(@Valid @RequestBody DepositPaymentRequest request) {
+        PaymentService.DepositResult result = paymentService.createDeposit(request.reservationId(), request.amount());
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.payment());
     }
 
     @Operation(summary = "Возврат депозита брони (core → order)")

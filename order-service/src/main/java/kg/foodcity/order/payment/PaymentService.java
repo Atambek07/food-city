@@ -315,29 +315,39 @@ public class PaymentService {
 
     // ───────────── депозит брони (core → order) ─────────────
 
-    /**
-     * Платёж депозита брони в учебном банке (решение 2026-12-21). Повтор запроса core по той же брони, пока
-     * платёж ждёт оплаты или оплачен, возвращает тот же платёж — второй депозит не создаётся.
-     */
-    @Transactional
-    public PaymentResponse createDeposit(Long reservationId, BigDecimal amount) {
-        dbLock.lock("deposit:" + reservationId);
-        return payments.findOpenDeposit(reservationId)
-                .map(PaymentResponse::from)
-                .orElseGet(() -> {
-                    Payment payment = payments.saveAndFlush(
-                            new Payment(null, reservationId, Payment.Provider.TRAINING_BANK, amount, now()));
-                    payment.setProviderRef(provider(Payment.Provider.TRAINING_BANK).createPayment(payment));
-                    return PaymentResponse.from(payment);
-                });
+    /** Результат {@link #createDeposit}: платёж и признак «создан сейчас» (201) или «повтор» (200). */
+    public record DepositResult(PaymentResponse payment, boolean created) {
     }
 
-    /** Возврат депозита при отмене брони раньше срока (решает core): {@code PAID → REFUNDED}. */
+    /**
+     * Платёж депозита брони в учебном банке (решение 2026-12-21). Повтор запроса core по той же брони, пока
+     * платёж ждёт оплаты или оплачен: с той же суммой — тот же платёж, с другой — 409 (второй депозит не создаётся).
+     */
+    @Transactional
+    public DepositResult createDeposit(Long reservationId, BigDecimal amount) {
+        dbLock.lock("deposit:" + reservationId);
+        var existing = payments.findOpenDeposit(reservationId);
+        if (existing.isPresent()) {
+            if (existing.get().getAmount().compareTo(amount) != 0) {
+                throw new ConflictException("По этой брони уже есть депозит на другую сумму");
+            }
+            return new DepositResult(PaymentResponse.from(existing.get()), false);
+        }
+        Payment payment = payments.saveAndFlush(
+                new Payment(null, reservationId, Payment.Provider.TRAINING_BANK, amount, now()));
+        payment.setProviderRef(provider(Payment.Provider.TRAINING_BANK).createPayment(payment));
+        return new DepositResult(PaymentResponse.from(payment), true);
+    }
+
+    /** Возврат депозита при отмене брони раньше срока (решает core): {@code PAID → REFUNDED}; повтор — тот же ответ. */
     @Transactional
     public PaymentResponse refundDeposit(Long paymentId) {
         Payment payment = payments.findByIdForUpdate(paymentId)
                 .filter(p -> p.getReservationId() != null)
                 .orElseThrow(() -> new NotFoundException("Платёж депозита не найден"));
+        if (payment.getStatus() == Payment.Status.REFUNDED) {
+            return PaymentResponse.from(payment);
+        }
         if (payment.getStatus() != Payment.Status.PAID) {
             throw new ConflictException("Депозит в статусе " + payment.getStatus() + ", вернуть нельзя");
         }

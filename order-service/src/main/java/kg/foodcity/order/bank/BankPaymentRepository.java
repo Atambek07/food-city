@@ -13,12 +13,12 @@ public interface BankPaymentRepository extends JpaRepository<BankPayment, String
     @Query("select b from BankPayment b where b.id = :id")
     Optional<BankPayment> findByIdForUpdate(String id);
 
-    /** Результат есть, а магазин его ещё не принял — банк повторит callback. */
+    /** Результат есть, а магазин его ещё не принял — банк повторит callback (пока не исчерпан предел попыток). */
     @Query("""
             select b.id from BankPayment b
-            where b.callbackSentAt is null
+            where b.callbackSentAt is null and b.callbackAttempts < :maxAttempts
               and b.status in (kg.foodcity.order.bank.BankPayment.Status.PAID,
                                kg.foodcity.order.bank.BankPayment.Status.FAILED)
             order by b.createdAt""")
-    List<String> findUndeliveredIds();
+    List<String> findUndeliveredIds(int maxAttempts);
 }
