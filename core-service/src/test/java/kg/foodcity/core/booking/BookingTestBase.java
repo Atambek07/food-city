@@ -61,8 +61,13 @@ abstract class BookingTestBase {
         clean();
     }
 
+    @Autowired
+    kg.foodcity.core.auth.AppUserRepository appUsers;
+
     private void clean() {
         reservationRepository.deleteAll();
+        // клиенты, созданные тестами брони (customer_id); админа других тестов тут нет — их setUp чистит сам
+        appUsers.deleteAll();
         tableRepository.deleteAll();
         zoneRepository.deleteAll();
         hallRepository.deleteAll();

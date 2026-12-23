@@ -1,10 +1,12 @@
 package kg.foodcity.core.booking;
 
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 /**
@@ -14,6 +16,15 @@ import org.springframework.data.jpa.repository.Query;
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
     Optional<Reservation> findByPublicToken(String publicToken);
+
+    /** Строка брони под блокировкой до конца транзакции: переходы статуса идут по очереди. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Reservation r where r.id = :id")
+    Optional<Reservation> findByIdForUpdate(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Reservation r where r.publicToken = :token")
+    Optional<Reservation> findByPublicTokenForUpdate(String token);
 
     List<Reservation> findAllByCustomerIdOrderByStartsAtDesc(Long customerId);
 
