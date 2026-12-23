@@ -1,0 +1,24 @@
+# Caddy для прода (compose.prod.yaml). SITE_ADDRESS из .env, например 203.0.113.10.sslip.io:
+# Caddy сам получает сертификат Let's Encrypt и переводит http → https.
+# Для локальной проверки SITE_ADDRESS=localhost: сертификат от внутреннего CA Caddy (curl -k).
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Межсервисные вызовы только внутри сети Compose; снаружи их как будто нет
+	@internal path /core/internal /core/internal/* /order/internal /order/internal/*
+	respond @internal 404
+
+	# Префикс срезается, внутри сервисов пути как в ТЗ (docs/decisions.md 2026-12-21).
+	# WebSocket /order/ws проходит здесь же: reverse_proxy сам поддерживает Upgrade.
+	handle_path /core/* {
+		reverse_proxy core-service:8081
+	}
+	handle_path /order/* {
+		reverse_proxy order-service:8082
+	}
+
+	# Остальное — SPA (nginx во frontend сам отдаёт index.html на неизвестные пути)
+	handle {
+		reverse_proxy frontend:80
+	}
+}
