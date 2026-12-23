@@ -28,9 +28,25 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 /** Правила подписки на топики и вход по JWT в CONNECT без поднятия сервера. */
 class StompAuthInterceptorTest {
 
+    /** Платёж 7 принадлежит заказу с токеном «good» (AT-06). */
+    private static final PaymentTopicAccess PAYMENTS = (id, token) -> id == 7 && "good".equals(token);
+
     private final JwtDecoder decoder = mock(JwtDecoder.class);
     private final StompAuthInterceptor interceptor =
-            new StompAuthInterceptor(decoder, rolesConverter(), Clock.systemUTC());
+            new StompAuthInterceptor(decoder, rolesConverter(), Clock.systemUTC(), PAYMENTS);
+
+    @Test
+    void paymentTopicNeedsOrderToken() {
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/payments/7", null, "good")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> interceptor.checkSubscribe("/topic/payments/7", null))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> interceptor.checkSubscribe("/topic/payments/7", null, "bad"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> interceptor.checkSubscribe("/topic/payments/8", null, "good"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> interceptor.checkSubscribe("/topic/payments/*", null, "good"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
 
     @Test
     void guestTopicsAreOpenByToken() {
@@ -106,7 +122,7 @@ class StompAuthInterceptorTest {
                 .claim("venueId", 1L).issuedAt(connectedAt).expiresAt(connectedAt.plusSeconds(900)).build();
         var cook = new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_COOK")));
         var later = new StompAuthInterceptor(decoder, rolesConverter(),
-                Clock.fixed(connectedAt.plusSeconds(1200), ZoneOffset.UTC));
+                Clock.fixed(connectedAt.plusSeconds(1200), ZoneOffset.UTC), PAYMENTS);
 
         assertThatThrownBy(() -> later.checkSubscribe("/topic/kitchen/1", cook))
                 .isInstanceOf(AccessDeniedException.class)

@@ -18,6 +18,8 @@ import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.ForbiddenException;
 import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.error.ServiceUnavailableException;
+import kg.foodcity.order.common.ws.PaymentTopicAccess;
+import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.order.DbLock;
 import kg.foodcity.order.order.Order;
 import kg.foodcity.order.order.OrderRepository;
@@ -50,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * автоотмена видит оплаченный заказ), либо приходит в отменённый заказ и сразу возвращается.
  */
 @Service
-public class PaymentService {
+public class PaymentService implements PaymentTopicAccess {
 
     /** Callback старше 5 минут отклоняется: перехваченный запрос нельзя повторить позже (решение 2026-12-22). */
     static final Duration CALLBACK_MAX_AGE = Duration.ofMinutes(5);
@@ -130,14 +132,28 @@ public class PaymentService {
     /** Платёж заказа по id и секретному токену заказа (решение AT-03 №13): без верного токена — 404. */
     @Transactional(readOnly = true)
     public PaymentResponse get(Long id, String orderToken) {
-        NotFoundException notFound = new NotFoundException("Платёж не найден");
-        Payment payment = payments.findById(id).filter(p -> p.getOrderId() != null).orElseThrow(() -> notFound);
-        String expected = orders.findById(payment.getOrderId()).map(Order::getPublicToken).orElseThrow(() -> notFound);
-        if (orderToken == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                orderToken.getBytes(StandardCharsets.UTF_8))) {
-            throw notFound;
+        return payments.findById(id)
+                .filter(p -> tokenMatches(p, orderToken))
+                .map(PaymentResponse::from)
+                .orElseThrow(() -> new NotFoundException("Платёж не найден"));
+    }
+
+    /** Подписка на {@code /topic/payments/{id}} — по тому же правилу, что {@link #get}. */
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canSubscribe(long paymentId, String orderToken) {
+        return payments.findById(paymentId).filter(p -> tokenMatches(p, orderToken)).isPresent();
+    }
+
+    /** Только платёж заказа и только с его publicToken (сравнение за постоянное время). */
+    private boolean tokenMatches(Payment payment, String orderToken) {
+        if (payment.getOrderId() == null || orderToken == null) {
+            return false;
         }
-        return PaymentResponse.from(payment);
+        return orders.findById(payment.getOrderId())
+                .map(o -> MessageDigest.isEqual(o.getPublicToken().getBytes(StandardCharsets.UTF_8),
+                        orderToken.getBytes(StandardCharsets.UTF_8)))
+                .orElse(false);
     }
 
     // ───────────── callback банка ─────────────
@@ -357,10 +373,18 @@ public class PaymentService {
 
     // ───────────── общее ─────────────
 
+    /**
+     * Смена статуса + события. {@link WsEvent} в {@code /topic/payments/{id}} уходит после коммита (WsPublisher),
+     * при откате — никуда; тело — тот же {@code Payment}, что {@code GET /api/payments/{id}}. Платёж депозита в
+     * топик не шлётся: подписаться на него нельзя (его показывает core).
+     */
     private void change(Payment payment, Payment.Status status) {
         payment.setStatus(status);
         events.publishEvent(new PaymentStatusChanged(payment.getId(), payment.getOrderId(), payment.getReservationId(),
                 status));
+        if (payment.getOrderId() != null) {
+            events.publishEvent(new WsEvent("/topic/payments/" + payment.getId(), PaymentResponse.from(payment)));
+        }
     }
 
     private PaymentProvider provider(Payment.Provider type) {
