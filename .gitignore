@@ -13,3 +13,5 @@ AGENTS.md
 team/
 docs/
 CHANGELOG*
+test-results/
+playwright-report/

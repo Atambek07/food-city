@@ -1,0 +1,78 @@
+# Прод (VPS): надстройка над compose.yaml, сам по себе не запускается.
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Наружу открыт только Caddy (80/443): HTTPS для SITE_ADDRESS и маршруты из Caddyfile.
+# Порты сервисов из compose.yaml сброшены (!reset, нужен Docker Compose 2.24+).
+services:
+  core-db:
+    restart: unless-stopped
+
+  order-db:
+    restart: unless-stopped
+
+  core-service:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      FRONTEND_ORIGIN: https://${SITE_ADDRESS:?SITE_ADDRESS не задан в .env}
+    volumes:
+      # Фото блюд (BK-04): core пишет в /app/files и отдаёт их по /files/** (снаружи /core/files/**)
+      - core-files:/app/files
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+
+  order-service:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      FRONTEND_ORIGIN: https://${SITE_ADDRESS}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+
+  frontend:
+    ports: !reset []
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Сертификаты Let's Encrypt: без volume Caddy будет перевыпускать их при каждом пересоздании и упрётся в лимиты
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      core-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  core-files:
+  caddy-data:
+  caddy-config:
