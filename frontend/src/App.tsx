@@ -4,6 +4,7 @@ import { MenuPage } from './features/menu/MenuPage'
 import { GuestLayout } from './features/guest/GuestLayout'
 import { TablePage } from './features/table/TablePage'
 import { CartPage } from './features/cart/CartPage'
+import { CheckoutPage } from './features/checkout/CheckoutPage'
 import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/v/:slug" element={<MenuPage />} />
         <Route path="/t/:tableToken" element={<TablePage />} />
         <Route path="/cart" element={<CartPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
       </Route>
       <Route path="/staff/login" element={<StaffLoginPage />} />
       <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />

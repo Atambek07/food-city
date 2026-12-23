@@ -1,0 +1,300 @@
+import { useEffect, useRef, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client'
+import { problemText } from '../../api/problem'
+import { hhmm, bishkekIso } from '../../components/bishkekTime'
+import { isFullPhone, PhoneField } from '../../components/PhoneField'
+import { useLocalized } from '../../components/useLocalized'
+import { useMoney } from '../../components/useMoney'
+import { useOnline } from '../../components/useOnline'
+import { useAuth } from '../../stores/auth'
+import { useCart } from '../../stores/cart'
+import { useMyOrders } from '../../stores/myOrders'
+import { useCurrentTable } from '../../stores/table'
+import { toCents } from '../menu/money'
+import { cartItems, splitErrors } from '../cart/quote'
+import { preorderDays, preorderSlots } from './slots'
+
+type OrderType = OrderSchemas['OrderType']
+const TYPES: OrderType[] = ['DINE_IN', 'PICKUP', 'PREORDER', 'DELIVERY']
+const emptyAddress = { address: '', entrance: '', floor: '', apartment: '', landmark: '' }
+
+/**
+ * Оформление `/checkout` (дизайн V2-Checkout*, V2-Consent): за столом, с собой, ко времени, доставка;
+ * контакты с маской телефона, оплата онлайн или на месте, обязательное согласие на данные.
+ * Итог и доставку считает сервер (quote), заказ — `POST /api/orders` с Idempotency-Key.
+ */
+export function CheckoutPage() {
+  const { t, i18n } = useTranslation()
+  const l = useLocalized()
+  const money = useMoney()
+  const online = useOnline()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const table = useCurrentTable()
+  const { lines, clear } = useCart()
+  const loggedIn = useAuth((s) => !!s.accessToken)
+  const addOrder = useMyOrders((s) => s.add)
+
+  const wanted = params.get('type') as OrderType | null
+  const types = TYPES.filter((x) => x !== 'DINE_IN' || table)
+  const [type, setType] = useState<OrderType>(wanted && types.includes(wanted) ? wanted : table ? 'DINE_IN' : 'PICKUP')
+  const [serveToTable, setServeToTable] = useState(true)
+  const days = preorderDays()
+  const [dayIndex, setDayIndex] = useState(0)
+  const [slot, setSlot] = useState<number | null>(null)
+  const [address, setAddress] = useState(emptyAddress)
+  const [contact, setContact] = useState({ name: '', phone: '+996', comment: '' })
+  const [payment, setPayment] = useState<OrderSchemas['PaymentMethod']>('ONLINE')
+  const [consent, setConsent] = useState(false)
+  const promo = params.get('promo')
+
+  const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<Schemas['User']>('core', '/api/me'), enabled: loggedIn })
+  useEffect(() => {
+    if (me.data) setContact((c) => ({ ...c, name: c.name || me.data.name, phone: isFullPhone(c.phone) ? c.phone : me.data.phone }))
+  }, [me.data])
+
+  const cartVenues = venues.data?.filter((v) => lines.some((line) => line.venueSlug === v.slug)) ?? []
+  const slots = type === 'PREORDER' ? preorderSlots(days[dayIndex], cartVenues) : []
+
+  const delivery = type === 'DELIVERY' && address.address.trim()
+    ? {
+        address: address.address.trim(),
+        entrance: address.entrance.trim() || null,
+        floor: address.floor.trim() || null,
+        apartment: address.apartment.trim() || null,
+        landmark: address.landmark.trim() || null,
+      }
+    : null
+  const quoteBody: OrderSchemas['QuoteRequest'] = {
+    type,
+    serveToTable: type === 'DINE_IN' ? serveToTable : true,
+    tableQrToken: type === 'DINE_IN' ? table?.qrToken : null,
+    scheduledAt: type === 'PREORDER' && slot !== null ? bishkekIso(days[dayIndex].date, slot) : null,
+    delivery,
+    items: cartItems(lines),
+    promoCode: promo,
+  }
+  // доставке нужен адрес, предзаказу — время: без них сервер ответит 400, считаем после ввода
+  const ready = lines.length > 0 && (type !== 'DELIVERY' || !!delivery) && (type !== 'PREORDER' || slot !== null)
+  const quote = useQuery({
+    // адрес в ключе — только «есть/нет»: стоимость доставки от улицы не зависит, лишних запросов на каждую букву не шлём
+    queryKey: ['quote', { ...quoteBody, delivery: !!delivery }],
+    queryFn: () => api<OrderSchemas['Quote']>('order', '/api/orders/quote', { method: 'POST', body: JSON.stringify(quoteBody) }),
+    enabled: ready,
+    placeholderData: keepPreviousData,
+  })
+  const quoteErrors = splitErrors(quote.data?.errors)
+
+  const attempt = useRef<{ key: string; body: string } | null>(null)
+  const submit = useMutation({
+    mutationFn: () => {
+      const body = JSON.stringify({
+        ...quoteBody,
+        customerName: contact.name.trim(),
+        phone: contact.phone,
+        paymentMethod: payment,
+        lang: i18n.language === 'kg' ? 'kg' : 'ru',
+        comment: contact.comment.trim() || null,
+        consent: true,
+      } satisfies OrderSchemas['CreateOrderRequest'])
+      // тот же ключ на повтор того же тела (двойной клик, обрыв сети), новый — если гость что-то поменял (иначе 409)
+      if (attempt.current?.body !== body) attempt.current = { key: crypto.randomUUID(), body }
+      return api<OrderSchemas['PublicOrder']>('order', '/api/orders', { method: 'POST', headers: { 'Idempotency-Key': attempt.current.key }, body })
+    },
+    onSuccess: (order) => {
+      addOrder({ token: order.publicToken, number: order.number, createdAt: order.createdAt })
+      if (order.paymentMethod === 'ONLINE' && order.paymentId) {
+        // корзину чистим после оплаты: отказ банка или таймаут не должны её терять (дизайн V2-Pay)
+        navigate(`/pay/${order.paymentId}?token=${encodeURIComponent(order.publicToken)}`)
+      } else {
+        clear()
+        navigate(`/o/${encodeURIComponent(order.publicToken)}`)
+      }
+    },
+  })
+
+  if (lines.length === 0) {
+    return (
+      <main className="flex flex-col items-center gap-4 p-8 text-center">
+        <h1 className="text-2xl font-extrabold">{t('cart.empty')}</h1>
+        <Link to="/" className="btn btn-primary">{t('cart.toMenu')}</Link>
+      </main>
+    )
+  }
+
+  const submitErrors = submit.error instanceof ApiError ? splitErrors(submit.error.problem.errors) : null
+  const blockingQuote = quoteErrors.byLine.size > 0 || quoteErrors.byField.size > 0
+  const canSubmit = consent && ready && online && !submit.isPending && !!quote.data && !quote.isPlaceholderData && !blockingQuote
+  const set = (patch: Partial<typeof contact>) => setContact((c) => ({ ...c, ...patch }))
+  const setAddr = (patch: Partial<typeof address>) => setAddress((a) => ({ ...a, ...patch }))
+
+  return (
+    <main className="p-4 pb-36">
+      <div className="flex items-center gap-2">
+        <Link to="/cart" aria-label={t('checkout.backToCart')} className="flex h-11 w-11 items-center justify-center rounded-full text-xl">←</Link>
+        <h1 className="text-2xl font-extrabold">{t('checkout.title')}</h1>
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (canSubmit) submit.mutate()
+        }}
+        className="mt-3 grid gap-4"
+      >
+        <fieldset>
+          <legend className="sr-only">{t('checkout.type')}</legend>
+          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 sm:grid-cols-4">
+            {types.map((x) => (
+              <label key={x} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-xl px-2 text-center text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand ${type === x ? 'bg-brand text-cream' : 'text-ink'}`}>
+                <input type="radio" name="type" value={x} checked={type === x} onChange={() => { setType(x); setSlot(null) }} className="sr-only" />
+                {t(`checkout.types.${x}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {type === 'DINE_IN' && table && (
+          <fieldset className="grid gap-2 rounded-3xl bg-white p-4">
+            <legend className="float-left mb-1 font-bold">{t('table.badge', { number: table.number, hall: l(table.hallName) })}</legend>
+            <Radio name="serve" checked={serveToTable} onChange={() => setServeToTable(true)} label={t('checkout.serveToTable')} />
+            <Radio name="serve" checked={!serveToTable} onChange={() => setServeToTable(false)} label={t('checkout.selfPickup')} />
+          </fieldset>
+        )}
+
+        {type === 'PICKUP' && (
+          <p className="rounded-3xl bg-peach p-4">{t('checkout.pickupHint')}</p>
+        )}
+
+        {type === 'PREORDER' && (
+          <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
+            <legend className="float-left font-bold">{t('checkout.when')}</legend>
+            <div className="clear-both grid grid-cols-2 gap-2">
+              {days.map((d, i) => (
+                <button key={d.date} type="button" aria-pressed={dayIndex === i} onClick={() => { setDayIndex(i); setSlot(null) }} className={`btn ${dayIndex === i ? 'btn-primary' : 'btn-secondary'}`}>
+                  {t(i === 0 ? 'checkout.today' : 'checkout.tomorrow')}
+                </button>
+              ))}
+            </div>
+            {slots.length > 0 ? (
+              <div role="radiogroup" aria-label={t('checkout.time')} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {slots.map((m) => (
+                  <label key={m} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-xl font-semibold tabular-nums has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand ${slot === m ? 'bg-brand text-cream' : 'bg-cream'}`}>
+                    <input type="radio" name="slot" checked={slot === m} onChange={() => setSlot(m)} className="sr-only" />
+                    {hhmm(m)}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted">{venues.isLoading ? t('app.loading') : t('checkout.noSlots')}</p>
+            )}
+            <p className="text-sm text-muted">{t('checkout.preorderHint')}</p>
+            {quoteErrors.byField.has('scheduledAt') && <p role="alert" className="text-sm font-semibold text-st-cancel-ink">{quoteErrors.byField.get('scheduledAt')}</p>}
+          </fieldset>
+        )}
+
+        {type === 'DELIVERY' && (
+          <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
+            <legend className="float-left font-bold">{t('checkout.address')}</legend>
+            <label className="clear-both block font-medium">{t('checkout.street')}
+              <input value={address.address} onChange={(e) => setAddr({ address: e.target.value })} required maxLength={300} autoComplete="street-address" className="field mt-1" />
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="block font-medium">{t('checkout.entrance')}
+                <input value={address.entrance} onChange={(e) => setAddr({ entrance: e.target.value })} inputMode="numeric" maxLength={20} className="field mt-1" />
+              </label>
+              <label className="block font-medium">{t('checkout.floor')}
+                <input value={address.floor} onChange={(e) => setAddr({ floor: e.target.value })} inputMode="numeric" maxLength={20} className="field mt-1" />
+              </label>
+              <label className="block font-medium">{t('checkout.apartment')}
+                <input value={address.apartment} onChange={(e) => setAddr({ apartment: e.target.value })} inputMode="numeric" maxLength={20} className="field mt-1" />
+              </label>
+            </div>
+            <label className="block font-medium">{t('checkout.landmark')}
+              <input value={address.landmark} onChange={(e) => setAddr({ landmark: e.target.value })} maxLength={200} className="field mt-1" />
+            </label>
+            {!delivery && <p className="text-sm text-muted">{t('checkout.addressFirst')}</p>}
+          </fieldset>
+        )}
+
+        <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
+          <legend className="float-left font-bold">{t('checkout.contacts')}</legend>
+          <label className="clear-both block font-medium">{t('form.name')}
+            <input value={contact.name} onChange={(e) => set({ name: e.target.value })} required maxLength={100} autoComplete="name" className="field mt-1" />
+          </label>
+          <PhoneField value={contact.phone} onChange={(phone) => set({ phone })} />
+          <label className="block font-medium">{t('checkout.comment')}
+            <textarea value={contact.comment} onChange={(e) => set({ comment: e.target.value })} maxLength={500} rows={2} className="field mt-1" />
+          </label>
+        </fieldset>
+
+        <fieldset className="grid gap-2 rounded-3xl bg-white p-4">
+          <legend className="float-left mb-1 font-bold">{t('checkout.payment')}</legend>
+          <Radio name="payment" checked={payment === 'ONLINE'} onChange={() => setPayment('ONLINE')} label={t('checkout.payOnline')} />
+          <Radio name="payment" checked={payment === 'CASH'} onChange={() => setPayment('CASH')} label={t(`checkout.payCash.${type}`)} />
+        </fieldset>
+
+        <div className="grid gap-2 rounded-3xl bg-white p-4">
+          <label className="flex min-h-11 items-start gap-3 font-medium">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required className="mt-1 h-6 w-6 shrink-0 accent-brand" />
+            <span>{t('consent.label')} <span className="text-sm font-normal text-muted">{t('consent.lawyer')}</span></span>
+          </label>
+          <Link to="/privacy" className="ml-9 inline-flex min-h-11 items-center font-semibold text-brand underline">{t('consent.policy')}</Link>
+        </div>
+
+        <section aria-label={t('cart.summary')} className="grid gap-1 rounded-3xl bg-white p-4">
+          {quote.data && (
+            <>
+              <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(quote.data.subtotal)}</span></p>
+              {toCents(quote.data.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(quote.data.discount)}</span></p>}
+              {type === 'DELIVERY' && <p className="flex justify-between"><span>{t('checkout.deliveryFee')}</span><span className="tabular-nums">{money(quote.data.deliveryFee)}</span></p>}
+              <p className="flex justify-between text-lg font-extrabold"><span>{t('cart.total')}</span><span data-testid="checkout-total" className="tabular-nums">{quote.isPlaceholderData ? '…' : money(quote.data.total)}</span></p>
+            </>
+          )}
+          {quote.error && <p role="alert">{problemText(quote.error, t)}</p>}
+          {[...quoteErrors.byLine].map(([i, message]) => (
+            <p key={i} role="alert" className="text-sm font-semibold text-st-cancel-ink">{lines[i] ? `${l(lines[i].name)}: ` : ''}{message}</p>
+          ))}
+          {[...quoteErrors.byField].filter(([f]) => f !== 'scheduledAt').map(([f, message]) => (
+            <p key={f} role="alert" className="text-sm font-semibold text-st-cancel-ink">{message}</p>
+          ))}
+          {blockingQuote && <Link to="/cart" className="font-semibold text-brand underline">{t('checkout.fixInCart')}</Link>}
+        </section>
+
+        {submit.error && (
+          <div role="alert" className="rounded-2xl bg-st-cancel p-3 text-st-cancel-ink">
+            {submitErrors && submitErrors.byLine.size > 0
+              ? [...submitErrors.byLine].map(([i, message]) => <p key={i}>{lines[i] ? `${l(lines[i].name)}: ` : ''}{message}</p>)
+              : <p>{problemText(submit.error, t)}</p>}
+          </div>
+        )}
+
+        <div className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-3xl bg-cream/95 p-4 backdrop-blur">
+          {!consent && <p className="mb-1 text-center text-sm text-muted">{t('consent.required')}</p>}
+          <button type="submit" disabled={!canSubmit} className="btn btn-primary min-h-14 w-full text-lg">
+            {submit.isPending
+              ? t('checkout.sending')
+              : !online
+                ? t('cart.offline')
+                : quote.data && !quote.isPlaceholderData
+                  ? t(payment === 'ONLINE' ? 'checkout.pay' : 'checkout.place', { total: money(quote.data.total) })
+                  : t('checkout.placeNoTotal')}
+          </button>
+        </div>
+      </form>
+    </main>
+  )
+}
+
+function Radio({ name, checked, onChange, label }: { name: string; checked: boolean; onChange: () => void; label: string }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="h-5 w-5 accent-brand" />
+      <span>{label}</span>
+    </label>
+  )
+}
