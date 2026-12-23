@@ -1,0 +1,123 @@
+package kg.foodcity.order.order.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.ExpectedCount.times;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.math.BigDecimal;
+import java.net.SocketTimeoutException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import kg.foodcity.order.common.config.CoreClientConfig;
+import kg.foodcity.order.common.error.BadRequestException;
+import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.common.error.ServiceUnavailableException;
+import kg.foodcity.order.order.Station;
+import kg.foodcity.order.order.dto.CartItem;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+/** Клиент core: контракт запроса/ответа core.yaml, ключ в заголовке, 1 повтор, 503 и проброс 400/404. */
+class CoreClientTest {
+
+    private static final String URL = "http://core.test/internal/quote";
+    private static final String OK_BODY = """
+            {"items":[{"index":0,"dishId":301,"venueId":3,"name":{"kg":"Пайдалуу чайы","ru":"Чай"},
+              "station":null,"unitPrice":"190.00","prepMinutes":3,
+              "modifiers":[{"groupName":{"kg":"Кошумча","ru":"Добавки"},"optionName":{"kg":"Бал","ru":"Мёд"},
+                            "priceDelta":"70.00"}]}],
+             "venues":[{"venueId":3,"name":{"kg":"Суусундуктар","ru":"Напитки"},"openAt":true}],
+             "table":{"tableId":7,"number":"1-07","hallId":1,"floor":1},
+             "errors":[]}""";
+
+    private MockRestServiceServer server;
+    private CoreClient client;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = CoreClientConfig.configure(RestClient.builder(), "http://core.test", "secret-key");
+        server = MockRestServiceServer.bindTo(builder).build();
+        client = new CoreClient(builder.build());
+    }
+
+    @Test
+    void sendsKeyAndParsesSnapshot() {
+        server.expect(once(), requestTo(URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Key", "secret-key"))
+                .andExpect(jsonPath("$.items[0].dishId").value(301))
+                .andExpect(jsonPath("$.tableQrToken").value("q7Hn2VdP0xLm4KsR9tYb6WcE1uZa8FgJ"))
+                .andExpect(jsonPath("$.at").value("2026-12-21T13:05:00+06:00"))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        InternalQuoteResponse response = client.quote(request());
+
+        InternalQuoteResponse.QuotedItem item = response.items().getFirst();
+        assertThat(item.station()).isNull();
+        assertThat(item.unitPrice()).isEqualByComparingTo(new BigDecimal("190.00"));
+        assertThat(item.modifiers().getFirst().optionName().ru()).isEqualTo("Мёд");
+        assertThat(response.venues().getFirst().openAt()).isTrue();
+        assertThat(response.table().floor()).isEqualTo(1);
+        assertThat(response.errors()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void retriesOnceAfterTimeout() {
+        server.expect(once(), requestTo(URL)).andRespond(withException(new SocketTimeoutException("2 s")));
+        server.expect(once(), requestTo(URL)).andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        assertThat(client.quote(request()).items()).hasSize(1);
+        server.verify();
+    }
+
+    @Test
+    void twoFailuresGive503() {
+        server.expect(times(2), requestTo(URL)).andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.quote(request())).isInstanceOf(ServiceUnavailableException.class);
+        server.verify();
+    }
+
+    @Test
+    void guestErrorsFromCoreArePassedThroughWithoutRetry() {
+        server.expect(once(), requestTo(URL)).andRespond(withStatus(HttpStatus.NOT_FOUND)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body("{\"status\":404,\"detail\":\"Стол не найден\"}"));
+        assertThatThrownBy(() -> client.quote(request()))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Стол не найден");
+        server.verify();
+
+        server.reset();
+        server.expect(once(), requestTo(URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> client.quote(request())).isInstanceOf(BadRequestException.class);
+        server.verify();
+    }
+
+    @Test
+    void wrongInternalKeyIs503NotGuestError() {
+        server.expect(once(), requestTo(URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        assertThatThrownBy(() -> client.quote(request())).isInstanceOf(ServiceUnavailableException.class);
+    }
+
+    private static InternalQuoteRequest request() {
+        return new InternalQuoteRequest(List.of(new CartItem(301L, 1, List.of(3011L), null)),
+                OffsetDateTime.parse("2026-12-21T13:05:00+06:00"), "q7Hn2VdP0xLm4KsR9tYb6WcE1uZa8FgJ");
+    }
+}
