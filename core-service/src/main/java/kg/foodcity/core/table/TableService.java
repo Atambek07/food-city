@@ -71,6 +71,17 @@ public class TableService {
         return TablePublicResponse.from(table, hall);
     }
 
+    /**
+     * Официант вводит номер стола: ищем только в его зале (claim {@code hallId}) и только включённый стол.
+     * Чужой зал, выключенный или несуществующий стол — один и тот же 404.
+     */
+    public TableResponse findForWaiter(Long hallId, String number) {
+        return tableRepository.findByHallIdAndNumber(hallId, number.strip())
+                .filter(DiningTable::isActive)
+                .map(TableResponse::from)
+                .orElseThrow(() -> new NotFoundException("Стол " + number.strip() + " в вашем зале не найден"));
+    }
+
     @Transactional
     public TableResponse create(TableRequest request) {
         requireHall(request.hallId());

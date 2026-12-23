@@ -53,6 +53,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select coalesce(o.hallId, 0) from Order o where o.id = :id")
     Optional<Long> findHallIdById(Long id);
 
+    /** Заказы клиента для «Мои заказы», свежие сверху (индекс orders_customer_idx). */
+    List<Order> findTop50ByCustomerIdOrderByCreatedAtDescIdDesc(Long customerId);
+
     /** Касса: поиск по номеру — номер сбрасывается каждый день, поэтому свежие сверху. */
     List<Order> findTop20ByNumberOrderByCreatedAtDesc(int number);
 

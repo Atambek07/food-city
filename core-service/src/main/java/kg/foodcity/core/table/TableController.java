@@ -4,10 +4,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import kg.foodcity.core.common.error.ForbiddenException;
 import kg.foodcity.core.table.dto.TablePublicResponse;
 import kg.foodcity.core.table.dto.TableRequest;
 import kg.foodcity.core.table.dto.TableResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,6 +41,17 @@ public class TableController {
     @GetMapping("/api/tables/{qrToken}")
     public TablePublicResponse byQrToken(@PathVariable String qrToken) {
         return tableService.findByQrToken(qrToken);
+    }
+
+    /** Официант принимает заказ у стола без QR: вводит номер, получает стол (с qrToken для заказа). */
+    @Operation(summary = "Официант: стол своего зала по номеру")
+    @GetMapping("/api/waiter/tables")
+    public TableResponse waiterTable(@RequestParam String number, @AuthenticationPrincipal Jwt jwt) {
+        Number hallId = jwt.getClaim("hallId");
+        if (hallId == null) {
+            throw new ForbiddenException("Официант не привязан к залу");
+        }
+        return tableService.findForWaiter(hallId.longValue(), number);
     }
 
     @Operation(summary = "Админка: столы, можно одного зала (?hallId=)")
