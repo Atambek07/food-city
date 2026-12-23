@@ -1,0 +1,159 @@
+import { useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { api, type OrderSchemas, type Schemas } from '../../api/client'
+import { QueryState } from '../../components/QueryState'
+import { useLocalized } from '../../components/useLocalized'
+import { cartTotalCents, useStaffCart } from '../../stores/cart'
+import { DishDialog } from '../menu/DishDialog'
+import { fromCents, toCents } from '../menu/money'
+import { PAY_METHODS } from './roles'
+
+interface Props {
+  /** DINE_IN — официант у стола (POST /api/orders), PICKUP — касса (POST /api/cashier/orders). */
+  type: 'DINE_IN' | 'PICKUP'
+  endpoint: '/api/orders' | '/api/cashier/orders'
+  /** Сразу отметить оплату после создания (официант): путь mark-paid по id заказа. */
+  markPaidPath?: (orderId: number) => string
+  onDone: (order: { id: number; number: string }) => void
+}
+
+/** Код стола из ссылки QR `…/t/{token}` или сам код. */
+export function qrTokenFrom(input: string): string {
+  const match = input.match(/\/t\/([^/?#\s]+)/)
+  return (match ? match[1] : input).trim()
+}
+
+/**
+ * Заказ за гостя (ТЗ §3 «Кассовый заказ», дизайн V2-WaiterOrder): меню точек вкладками, тот же лист блюда,
+ * что у гостя (DishDialog + корзина), имя и телефон гостя. Оплата — наличными на месте (`CASH`).
+ */
+export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) {
+  const { t, i18n } = useTranslation()
+  const l = useLocalized()
+  const { lines, add, setQty, clear } = useStaffCart()
+  const [slug, setSlug] = useState('')
+  const [dish, setDish] = useState<Schemas['Dish'] | null>(null)
+  const [form, setForm] = useState({ customerName: '', phone: '+996', table: '', comment: '', consent: false, payNow: '' })
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
+
+  const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
+  const activeSlug = slug || venues.data?.[0]?.slug || ''
+  const menu = useQuery({
+    queryKey: ['menu', activeSlug],
+    queryFn: () => api<Schemas['Menu']>('core', `/api/venues/${encodeURIComponent(activeSlug)}/menu`),
+    enabled: !!activeSlug,
+  })
+
+  const submit = useMutation({
+    mutationFn: async () => {
+      const body = {
+        type,
+        ...(type === 'DINE_IN' ? { tableQrToken: qrTokenFrom(form.table), serveToTable: true } : {}),
+        items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds })),
+        customerName: form.customerName.trim(),
+        phone: form.phone,
+        paymentMethod: 'CASH',
+        lang: i18n.language === 'kg' ? 'kg' : 'ru',
+        comment: form.comment.trim() || null,
+        consent: true,
+      }
+      const headers = endpoint === '/api/orders' ? { 'Idempotency-Key': idempotencyKey } : undefined
+      const order = await api<OrderSchemas['PublicOrder']>('order', endpoint, { method: 'POST', headers, body: JSON.stringify(body) })
+      if (form.payNow && markPaidPath) {
+        await api('order', markPaidPath(order.id), { method: 'POST', body: JSON.stringify({ method: form.payNow }) })
+      }
+      return order
+    },
+    onSuccess: (order) => {
+      clear()
+      setForm((f) => ({ ...f, customerName: '', phone: '+996', comment: '', consent: false, payNow: '' }))
+      setIdempotencyKey(crypto.randomUUID())
+      onDone(order)
+    },
+  })
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+      <section aria-label={t('staffOrder.venue')}>
+        <QueryState isLoading={venues.isLoading} error={venues.error} onRetry={() => void venues.refetch()} />
+        <div role="group" aria-label={t('staffOrder.venue')} className="flex flex-wrap gap-2">
+          {venues.data?.map((v) => (
+            <button key={v.id} type="button" aria-pressed={v.slug === activeSlug} onClick={() => setSlug(v.slug)} className={`btn ${v.slug === activeSlug ? 'btn-primary' : 'btn-secondary'}`}>
+              {l(v.name)}
+            </button>
+          ))}
+        </div>
+        <QueryState isLoading={menu.isLoading} error={menu.error} onRetry={() => void menu.refetch()} />
+        {menu.data?.categories.map((category) => (
+          <div key={category.id} className="mt-3">
+            <h3 className="mb-1 font-semibold">{l(category.name)}</h3>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {category.dishes.map((d) => (
+                <li key={d.id}>
+                  <button type="button" disabled={!d.available} onClick={() => setDish(d)} className="flex min-h-11 w-full justify-between gap-2 rounded-xl bg-white p-3 text-left disabled:opacity-50">
+                    <span>{l(d.name)}</span>
+                    <span className="font-semibold tabular-nums">{d.available ? t('money', { value: fromCents(toCents(d.price)) }) : t('menu.soldOut')}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
+      <form
+        aria-label={t('staffOrder.cart')}
+        className="grid content-start gap-3 rounded-2xl bg-white p-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit.mutate()
+        }}
+      >
+        <h3 className="text-lg font-bold">{t('staffOrder.cart')}</h3>
+        {lines.length === 0 && <p className="text-muted">{t('staffOrder.emptyCart')}</p>}
+        <ul className="grid gap-1">
+          {lines.map((line) => (
+            <li key={line.key} className="flex items-center gap-2">
+              <span className="flex-1">{l(line.name)}{line.optionNames.length > 0 && <span className="block text-sm text-muted">{line.optionNames.map((n) => l(n)).join(', ')}</span>}</span>
+              <button type="button" aria-label={`− ${l(line.name)}`} onClick={() => setQty(line.key, line.qty - 1)} className="btn btn-secondary w-11 px-0">−</button>
+              <span className="w-6 text-center tabular-nums">{line.qty}</span>
+              <button type="button" aria-label={`+ ${l(line.name)}`} onClick={() => setQty(line.key, line.qty + 1)} className="btn btn-secondary w-11 px-0">+</button>
+            </li>
+          ))}
+        </ul>
+        <p className="flex justify-between font-semibold"><span>{t('cart.total')}</span><span>{t('money', { value: fromCents(cartTotalCents(lines)) })}</span></p>
+        {type === 'DINE_IN' && (
+          <label className="font-medium">{t('staffOrder.tableQr')}
+            <input value={form.table} onChange={(e) => set({ table: e.target.value })} required className="field mt-1" />
+          </label>
+        )}
+        <label className="font-medium">{t('staffOrder.customerName')}
+          <input value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} required maxLength={100} className="field mt-1" />
+        </label>
+        <label className="font-medium">{t('staffOrder.phone')}
+          <input type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value.replace(/[^\d+]/g, '') })} required pattern="\+996\d{9}" className="field mt-1" />
+        </label>
+        <label className="font-medium">{t('staffOrder.comment')}
+          <input value={form.comment} onChange={(e) => set({ comment: e.target.value })} maxLength={500} className="field mt-1" />
+        </label>
+        {markPaidPath && (
+          <label className="font-medium">{t('staff.paid')}
+            <select value={form.payNow} onChange={(e) => set({ payNow: e.target.value })} className="field mt-1">
+              <option value="">{t('staffOrder.payLater')}</option>
+              {PAY_METHODS.map((m) => <option key={m} value={m}>{t(`payMethod.${m}`)}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={form.consent} onChange={(e) => set({ consent: e.target.checked })} required className="h-5 w-5" />
+          {t('staffOrder.consent')}
+        </label>
+        {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{submit.error.message}</p>}
+        <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
+      </form>
+      {dish && <DishDialog dish={dish} venueSlug={activeSlug} onAdd={add} onClose={() => setDish(null)} />}
+    </div>
+  )
+}

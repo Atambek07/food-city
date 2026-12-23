@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import kg.foodcity.order.board.BoardPublisher;
 import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.kitchen.dto.KitchenTicket;
 import kg.foodcity.order.order.dto.OrderResponse;
@@ -22,7 +23,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * что отдаёт {@code GET /api/orders/{token}}; точке {@code /topic/kitchen/{venueId}} — {@link KitchenTicket} только
  * изменившихся подзаказов; официанту зала {@code /topic/waiter/{hallId}} — те же {@link KitchenTicket} заказов за
  * столом с подачей (клиент показывает {@code READY}, по {@code paymentStatus} видит «оплачено»); кассе
- * {@code /topic/cashier} — полный заказ ({@code Order}) при любом изменении (AT-07).
+ * {@code /topic/cashier} — полный заказ ({@code Order}) при любом изменении (AT-07); табло {@code /topic/board} —
+ * всё табло ({@link kg.foodcity.order.board.Board}), если изменился хоть один подзаказ; читается после коммита
+ * ({@link BoardPublisher}, AT-11).
  * <p>
  * События транзакции копятся и перед коммитом превращаются в сообщения один раз на заказ: заказ уже в памяти,
  * ленивые связи читаются, все изменения учтены. Уходят после коммита через
@@ -38,13 +41,15 @@ class OrderWsNotifier {
     private final OrderNumberService numbers;
     private final ApplicationEventPublisher events;
     private final PaymentRepository paymentRepository;
+    private final BoardPublisher boardPublisher;
 
     OrderWsNotifier(OrderRepository orderRepository, OrderNumberService numbers, ApplicationEventPublisher events,
-            PaymentRepository paymentRepository) {
+            PaymentRepository paymentRepository, BoardPublisher boardPublisher) {
         this.orderRepository = orderRepository;
         this.numbers = numbers;
         this.events = events;
         this.paymentRepository = paymentRepository;
+        this.boardPublisher = boardPublisher;
     }
 
     @EventListener
@@ -62,6 +67,14 @@ class OrderWsNotifier {
                 @Override
                 public void beforeCommit(boolean readOnly) {
                     collected.forEach(OrderWsNotifier.this::publish);
+                }
+
+                @Override
+                public void afterCommit() {
+                    // табло читается заново после коммита (BoardPublisher), а не снимком до него
+                    if (collected.values().stream().anyMatch(ids -> !ids.isEmpty())) {
+                        boardPublisher.publish();
+                    }
                 }
 
                 @Override

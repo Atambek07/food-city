@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 /**
  * Общая основа API-тестов заказов: настоящий PostgreSQL (Testcontainers), core подменён mock-клиентом
@@ -30,9 +31,13 @@ abstract class OrderApiTestBase {
     @MockitoBean
     CoreClient coreClient;
 
+    // Telegram: бот без токена выключен, в тестах вместо Bot API — mock (один контекст на все наследники)
+    @MockitoBean
+    TelegramClient telegramClient;
+
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE orders, order_counter, payment, bank_payment RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE orders, order_counter, payment, bank_payment, tg_subscription RESTART IDENTITY CASCADE");
     }
 }

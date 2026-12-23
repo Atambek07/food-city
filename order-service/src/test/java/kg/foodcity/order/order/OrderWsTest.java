@@ -144,6 +144,34 @@ class OrderWsTest {
     }
 
     @Test
+    void boardGetsWholeBoardAfterCommitOnly() throws Exception {
+        BlockingQueue<JsonNode> board = subscribe(connect(null), "/topic/board");
+
+        OrderResponse order = create(PaymentMethod.CASH);
+        JsonNode created = next(board);
+        assertThat(created.path("preparing")).hasSize(2);
+        assertThat(created.path("preparing").get(0).path("orderNumber").asText()).isEqualTo("F-0001");
+        assertThat(created.path("ready")).isEmpty();
+
+        long kese = order.venueOrders().get(0).id();
+        statusService.accept(kese, 12, COOK);
+        next(board);
+        new TransactionTemplate(txManager).executeWithoutResult(tx -> {
+            statusService.markReady(kese, COOK);
+            tx.setRollbackOnly();
+        });
+        assertThat(board.poll(1, TimeUnit.SECONDS)).as("откат — табло не меняется").isNull();
+
+        statusService.markReady(kese, COOK);
+        JsonNode ready = next(board);
+        assertThat(ready.path("ready")).hasSize(1);
+        assertThat(ready.path("ready").get(0).path("venueId").asLong()).isEqualTo(1);
+        assertThat(ready.path("ready").get(0).path("venueName").path("ru").asText()).isEqualTo("KESE Чайкана");
+        assertThat(ready.path("preparing")).hasSize(1);
+        assertThat(ready.toString()).as("без персональных данных").doesNotContain("Айбек", "+996");
+    }
+
+    @Test
     void newOrderAppearsInKitchenButUnpaidOnlineOnlyAfterPayment() throws Exception {
         BlockingQueue<JsonNode> kitchen = subscribe(connect(cook(1)), "/topic/kitchen/1");
 
