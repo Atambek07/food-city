@@ -205,6 +205,21 @@ class TableApiTest {
 
     @Test
     @WithAnonymousUser
+    void inactiveTableIsNotOpenedByQr() throws Exception {
+        String token = "InactiveTableToken0123456789abcd";
+        DiningTable table = table(hall1, "1-08", token);
+        table.setActive(false);
+        tableRepository.save(table);
+
+        // тот же ответ, что у несуществующего токена: гость не узнает, что стол есть
+        mvc.perform(get("/api/tables/{qrToken}", token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("/problems/not-found"))
+                .andExpect(jsonPath("$.detail").value("Стол не найден: проверьте QR-код"));
+    }
+
+    @Test
+    @WithAnonymousUser
     void unknownQrTokenReturns404ProblemDetail() throws Exception {
         mvc.perform(get("/api/tables/{qrToken}", "no-such-token"))
                 .andExpect(status().isNotFound())

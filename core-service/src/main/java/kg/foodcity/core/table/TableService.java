@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TableService {
 
+    private static final String QR_NOT_FOUND = "Стол не найден: проверьте QR-код";
+
     private final DiningTableRepository tableRepository;
     private final HallRepository hallRepository;
     private final QrTokenGenerator tokenGenerator;
@@ -49,7 +51,12 @@ public class TableService {
     /** Гость отсканировал QR: стол и его зал. Токен в текст ошибки не пишем — это секрет. */
     public TablePublicResponse findByQrToken(String qrToken) {
         DiningTable table = tableRepository.findByQrToken(qrToken)
-                .orElseThrow(() -> new NotFoundException("Стол не найден: проверьте QR-код"));
+                .orElseThrow(() -> new NotFoundException(QR_NOT_FOUND));
+        // Выключенный стол гость открыть не может. Ответ тот же, что у несуществующего токена:
+        // по нему нельзя понять, что такой стол есть
+        if (!table.isActive()) {
+            throw new NotFoundException(QR_NOT_FOUND);
+        }
         // Зал есть всегда: hall_id NOT NULL и внешний ключ на hall
         HallResponse hall = hallRepository.findById(table.getHallId())
                 .map(HallResponse::from)

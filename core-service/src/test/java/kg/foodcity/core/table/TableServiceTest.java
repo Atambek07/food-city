@@ -157,6 +157,17 @@ class TableServiceTest {
     }
 
     @Test
+    void inactiveTableByQrTokenIsNotFoundWithSameText() {
+        DiningTable inactive = table(1L, "1-07");
+        inactive.setActive(false);
+        when(tableRepository.findByQrToken(TOKEN)).thenReturn(Optional.of(inactive));
+
+        assertThatThrownBy(() -> tableService.findByQrToken(TOKEN))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Стол не найден: проверьте QR-код");
+    }
+
+    @Test
     void unknownQrTokenThrowsNotFoundWithoutEchoingToken() {
         when(tableRepository.findByQrToken("nope")).thenReturn(Optional.empty());
 
