@@ -16,6 +16,9 @@ public interface DiningTableRepository extends JpaRepository<DiningTable, Long> 
     /** Гость отсканировал QR: стол по секретному токену. */
     Optional<DiningTable> findByQrToken(String qrToken);
 
+    /** Официант вводит номер стола своего зала ({@code GET /api/waiter/tables?number=}). */
+    Optional<DiningTable> findByHallIdAndNumber(Long hallId, String number);
+
     /** Есть ли в зале хоть один стол: такой зал удалять нельзя. */
     boolean existsByHallId(Long hallId);
 

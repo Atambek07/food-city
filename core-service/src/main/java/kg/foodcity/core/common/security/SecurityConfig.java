@@ -64,6 +64,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/cashier/reservations/**").hasAnyRole("CASHIER", "ADMIN")
                         .requestMatchers("/api/cashier/**").hasRole("CASHIER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/waiter/**").hasRole("WAITER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesFromToken()))

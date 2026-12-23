@@ -9,8 +9,10 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import kg.foodcity.order.common.error.BadRequestException;
@@ -22,6 +24,7 @@ import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.OrderResponse;
 import kg.foodcity.order.order.dto.PreorderRequest;
+import kg.foodcity.order.order.dto.StaffOrderResponse;
 import kg.foodcity.order.payment.PaymentRepository;
 import kg.foodcity.order.payment.PaymentService;
 import kg.foodcity.order.setting.SettingKey;
@@ -326,6 +329,26 @@ public class OrderService {
             Long orderId = orderRepository.findIdByPublicToken(token)
                     .orElseThrow(() -> new NotFoundException("Заказ не найден"));
             return toResponse(statusService.cancelByGuest(orderId));
+        });
+    }
+
+    /**
+     * «Мои заказы» клиента (GET /api/me/orders): последние 50, свежие сверху. Схема {@code Order}: это данные самого
+     * клиента, адрес и имя нужны для повтора заказа. Клиент — subject JWT (роль CUSTOMER проверяет SecurityConfig).
+     */
+    public List<StaffOrderResponse> listMine(Jwt caller) {
+        return tx.execute(status -> {
+            // shortcut: последние 50 без пагинации — хватает для повтора; курсор, когда понадобится вся история
+            List<Order> found = orderRepository.findTop50ByCustomerIdOrderByCreatedAtDescIdDesc(
+                    Long.valueOf(caller.getSubject()));
+            Map<Long, Long> paymentIds = new HashMap<>();
+            if (!found.isEmpty()) {
+                paymentRepository.findLastIdsByOrderIds(found.stream().map(Order::getId).toList())
+                        .forEach(row -> paymentIds.put((Long) row[0], (Long) row[1]));
+            }
+            return found.stream()
+                    .map(o -> StaffOrderResponse.from(o, numbers.format(o.getNumber()), paymentIds.get(o.getId())))
+                    .toList();
         });
     }
 
