@@ -24,12 +24,14 @@ describe('MePage', () => {
     useMyOrders.setState({ orders: [] })
   })
 
-  it('гость без входа: заказы с этого устройства и приглашение войти', () => {
+  it('гость без входа: заказы с этого устройства, «Очистить» и приглашение войти', async () => {
     mockFetch({})
     useMyOrders.getState().add({ token: 'tok', number: 'F-0142', createdAt: '2026-12-24T12:00:00+06:00' })
     renderMe()
     expect(screen.getByRole('link', { name: /F-0142/ })).toHaveAttribute('href', '/o/tok')
     expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute('href', '/login?next=/me')
+    await userEvent.click(screen.getByRole('button', { name: 'Очистить' }))
+    expect(screen.queryByRole('link', { name: /F-0142/ })).not.toBeInTheDocument()
   })
 
   it('вошедший: профиль, заказы аккаунта, выход', async () => {

@@ -22,7 +22,7 @@ export function MePage() {
   const l = useLocalized()
   const money = useMoney()
   const { accessToken, logout } = useAuth()
-  const device = useMyOrders((s) => s.orders)
+  const { orders: device, clear: clearDevice } = useMyOrders()
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Schemas['User']>('core', '/api/me'), enabled: !!accessToken })
   const orders = useQuery({
     queryKey: ['me', 'orders'],
@@ -75,7 +75,10 @@ export function MePage() {
       )}
 
       <section aria-label={t('account.deviceOrders')}>
-        <h2 className="mb-2 text-lg font-bold">{t('account.deviceOrders')}</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{t('account.deviceOrders')}</h2>
+          {device.length > 0 && <button type="button" onClick={clearDevice} className="btn text-brand underline">{t('account.clearDevice')}</button>}
+        </div>
         {device.length === 0 ? (
           <p className="text-muted">{t('account.noOrders')}</p>
         ) : (
