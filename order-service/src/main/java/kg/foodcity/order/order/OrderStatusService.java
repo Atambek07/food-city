@@ -6,6 +6,7 @@ import java.util.List;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,13 +29,15 @@ public class OrderStatusService {
     private final VenueOrderRepository venueOrderRepository;
     private final StatusHistoryRepository historyRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public OrderStatusService(OrderRepository orderRepository, VenueOrderRepository venueOrderRepository,
-            StatusHistoryRepository historyRepository, Clock clock) {
+            StatusHistoryRepository historyRepository, Clock clock, ApplicationEventPublisher events) {
         this.orderRepository = orderRepository;
         this.venueOrderRepository = venueOrderRepository;
         this.historyRepository = historyRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     /**
@@ -173,8 +176,12 @@ public class OrderStatusService {
                 target.name(), changedBy, now()));
     }
 
-    /** Заказ пишется в БД, только если его статус реально изменился: повара разных точек не мешают друг другу. */
+    /**
+     * Заказ пишется в БД, только если его статус реально изменился: повара разных точек не мешают друг другу.
+     * Сюда приходит каждый переход, поэтому здесь же событие для WebSocket (уйдёт после коммита, AT-05).
+     */
     private void syncOrderStatus(Order order, String changedBy) {
+        events.publishEvent(new OrderChangedEvent(order.getId()));
         OrderStatus from = order.getStatus();
         OrderStatus to = OrderStatus.derive(order.getType(), from, order.getPaymentStatus() == PaymentStatus.PAID,
                 order.getVenueOrders().stream().map(VenueOrder::getStatus).toList());
