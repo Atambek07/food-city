@@ -11,6 +11,11 @@
 	# Префикс срезается, внутри сервисов пути как в ТЗ (docs/decisions.md 2026-12-21).
 	# WebSocket /order/ws проходит здесь же: reverse_proxy сам поддерживает Upgrade.
 	handle_path /core/* {
+		# Фото блюд до 10 МБ (BK-04). Больше — 413 отдаёт сам Caddy: Tomcat дочитывает лишнее тело
+		# только до 2 МБ (max-swallow-size) и рвёт соединение, клиент не увидел бы 413 от Spring
+		request_body {
+			max_size 10MB
+		}
 		reverse_proxy core-service:8081
 	}
 	handle_path /order/* {
