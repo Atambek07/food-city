@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '../../i18n'
 import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
@@ -53,5 +53,33 @@ describe('KitchenPage', () => {
     renderWithProviders(<KitchenPage />)
     await user.click(await screen.findByRole('button', { name: 'Готово' }))
     expect(fetchMock.mock.calls.some(([url]) => url === '/order/api/kitchen/orders/43/ready?station=HOT')).toBe(true)
+  })
+})
+
+describe('KitchenPage: звук после перезагрузки', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('ru')
+    loginAs({ role: 'COOK', venueId: 1 })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('сохранённый «вкл» без разрешения браузера — баннер, первое касание будит звук', async () => {
+    const resume = vi.fn()
+    class FakeAudio {
+      state = 'suspended'
+      resume = () => {
+        resume()
+        this.state = 'running'
+        return Promise.resolve()
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeAudio)
+    localStorage.setItem('fc-kitchen-sound', 'on')
+    mockFetch({ 'GET /order/api/kitchen/orders': [] })
+    renderWithProviders(<KitchenPage />)
+    const banner = screen.getByRole('button', { name: /Нажмите, чтобы включить звук/ })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(banner).not.toBeInTheDocument())
+    expect(resume).toHaveBeenCalled()
   })
 })

@@ -12,6 +12,7 @@ import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { TicketItems } from '../staff/TicketItems'
 import { minutesSince, PAY_METHODS, upsertById } from '../staff/roles'
 import { beep, useSound } from '../staff/sound'
+import { SoundUnlock } from '../staff/SoundUnlock'
 
 type Ticket = OrderSchemas['KitchenTicket']
 type Tab = 'ready' | 'table' | 'order'
@@ -30,7 +31,7 @@ export function WaiterPage() {
   const { hallId } = useClaims()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>('ready')
-  const [sound, setSound] = useSound('fc-waiter-sound')
+  const [sound, setSound, soundLocked, unlockSound] = useSound('fc-waiter-sound')
   const [notice, setNotice] = useState('')
 
   const ready = useQuery({ queryKey: ['waiter', 'ready'], queryFn: () => api<Ticket[]>('order', '/api/waiter/ready'), refetchInterval: 60_000 })
@@ -51,6 +52,7 @@ export function WaiterPage() {
         </button>
       }
     >
+      <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
       {!hallId && <p role="alert" className="p-4">{t('waiter.noHall')}</p>}
       <nav role="tablist" aria-label={t('waiter.title')} className="flex gap-1 overflow-x-auto bg-white px-2">
         {TABS.map(({ id, label }) => (

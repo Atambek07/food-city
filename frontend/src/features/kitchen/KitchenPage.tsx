@@ -10,6 +10,7 @@ import { StaffShell } from '../staff/StaffShell'
 import { TicketItems } from '../staff/TicketItems'
 import { minutesSince, STATIONS, upsertById } from '../staff/roles'
 import { beep, useSound } from '../staff/sound'
+import { SoundUnlock } from '../staff/SoundUnlock'
 
 type Ticket = OrderSchemas['KitchenTicket']
 type Action = { path: string; body?: unknown }
@@ -40,7 +41,7 @@ export function KitchenPage() {
   const { venueId } = useClaims()
   const queryClient = useQueryClient()
   const [station, setStation] = useState(readStation)
-  const [sound, setSound] = useSound('fc-kitchen-sound')
+  const [sound, setSound, soundLocked, unlockSound] = useSound('fc-kitchen-sound')
   const [accepting, setAccepting] = useState<Ticket | null>(null)
   const [cancelling, setCancelling] = useState<Ticket | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -116,6 +117,7 @@ export function KitchenPage() {
         </>
       }
     >
+      <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
       {!venueId && <p role="alert" className="p-4">{t('kitchen.noVenue')}</p>}
       <QueryState isLoading={tickets.isLoading} error={tickets.error} onRetry={() => void tickets.refetch()} />
       {action.error && !dialogOpen && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
