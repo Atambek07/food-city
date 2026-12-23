@@ -39,6 +39,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                kg.foodcity.order.payment.Payment.Status.PAID)""")
     Optional<Payment> findOpenDeposit(Long reservationId);
 
+    /** Оплаченные депозиты, о которых core ещё не узнал и чей срок повтора подошёл (AT-10b), пачкой до 20. */
+    @Query(value = """
+            SELECT id FROM payment
+            WHERE reservation_id IS NOT NULL AND status = 'PAID'
+              AND deposit_notified_at IS NULL
+              AND (deposit_next_retry_at IS NULL OR deposit_next_retry_at <= :now)
+            ORDER BY id
+            LIMIT 20""", nativeQuery = true)
+    List<Long> findDueDepositNotifications(OffsetDateTime now);
+
     /** Онлайн-заказы, которые ждут оплаты дольше ⚠ {@code payment.online.timeout}. */
     @Query("""
             select o.id from Order o

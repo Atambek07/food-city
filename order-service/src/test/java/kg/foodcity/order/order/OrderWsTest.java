@@ -98,7 +98,16 @@ class OrderWsTest {
 
     @AfterEach
     void disconnect() {
-        sessions.stream().filter(StompSession::isConnected).forEach(StompSession::disconnect);
+        // сервер мог закрыть сессию сам (отказ в подписке) между isConnected и disconnect — это не ошибка теста
+        for (StompSession session : sessions) {
+            try {
+                if (session.isConnected()) {
+                    session.disconnect();
+                }
+            } catch (RuntimeException alreadyClosed) {
+                // сессия уже закрыта сервером
+            }
+        }
     }
 
     @Test

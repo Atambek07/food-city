@@ -23,6 +23,11 @@ spring:
         default_batch_fetch_size: 50
   flyway:
     locations: classpath:db/migration
+  # Два потока планировщика: повторы deposit-paid в core (до 2 с на вызов) не задерживают автоотмену заказов
+  task:
+    scheduling:
+      pool:
+        size: 2
   # Тексты бота KG/RU: messages.properties (RU) и messages_kg.properties; без подмены языком системы
   messages:
     basename: messages

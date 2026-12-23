@@ -58,6 +58,55 @@ public class CoreClient {
         }
     }
 
+    /** Ответ core на deposit-paid: учтён (204, и повтор), отказ (409 — бронь отменена или платёж чужой), повторить позже. */
+    public enum DepositPaidResult { ACCEPTED, REJECTED, RETRY }
+
+    public record DepositPaidRequest(Long paymentId) {
+    }
+
+    /** Только эти 409 core означают «депозит не нужен» → возврат гостю; любой другой 409 — ошибка с повтором. */
+    static final java.util.Set<String> DEPOSIT_REJECTED_TYPES =
+            java.util.Set.of("/problems/reservation-cancelled", "/problems/payment-mismatch");
+
+    /** Путь поля {@code type} ProblemDetail ({@code /problems/<код>}, относительный или абсолютный URI). */
+    private static String type(HttpClientErrorException e) {
+        try {
+            ProblemDetail problem = e.getResponseBodyAs(ProblemDetail.class);
+            return problem != null && problem.getType() != null ? problem.getType().getPath() : null;
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /**
+     * order → core {@code POST /internal/reservations/{id}/deposit-paid} (architecture.md §4 вызов 6, AT-10b).
+     * Одна попытка без исключений наружу: повторяет планировщик (DepositNotifier), в лог — одна строка без стека.
+     * 409 с {@code type} {@link #DEPOSIT_REJECTED_TYPES} → REJECTED (возврат); прочий 409 → RETRY.
+     */
+    public DepositPaidResult depositPaid(Long reservationId, Long paymentId) {
+        try {
+            restClient.post()
+                    .uri("/internal/reservations/{id}/deposit-paid", reservationId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new DepositPaidRequest(paymentId))
+                    .retrieve()
+                    .toBodilessEntity();
+            return DepositPaidResult.ACCEPTED;
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT) && DEPOSIT_REJECTED_TYPES.contains(type(e))) {
+                log.warn("core отклонил депозит {} брони {}: {}", paymentId, reservationId, detail(e, "409"));
+                return DepositPaidResult.REJECTED;
+            }
+            // прочий 409, 403/404/400 — настройка или данные; повтор планировщиком, чтобы деньги не потерялись молча
+            log.error("core deposit-paid брони {} ответил {}: {}", reservationId, e.getStatusCode(),
+                    e.getResponseBodyAsString());
+            return DepositPaidResult.RETRY;
+        } catch (RestClientException e) {
+            log.warn("core deposit-paid брони {} недоступен ({}), повторим позже", reservationId, e.getMessage());
+            return DepositPaidResult.RETRY;
+        }
+    }
+
     private static RuntimeException clientError(HttpClientErrorException e) {
         if (e.getStatusCode().isSameCodeAs(HttpStatus.BAD_REQUEST)) {
             return new BadRequestException(detail(e, "Корзина не прошла проверку"));

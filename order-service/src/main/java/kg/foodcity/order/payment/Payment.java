@@ -53,6 +53,12 @@ public class Payment {
     private OffsetDateTime createdAt;
     private OffsetDateTime paidAt;
 
+    // депозит брони: core ответил на deposit-paid (204 или 409), повторять не нужно (AT-10b)
+    private OffsetDateTime depositNotifiedAt;
+    private int depositNotifyAttempts;
+    private OffsetDateTime depositNextRetryAt;
+    private OffsetDateTime depositNotifyFailedAt;
+
     // callback банка и отмена заказа могут прийти одновременно (решение №20)
     @Version
     private long version;
@@ -147,5 +153,32 @@ public class Payment {
 
     void setPaidAt(OffsetDateTime paidAt) {
         this.paidAt = paidAt;
+    }
+
+    public OffsetDateTime getDepositNotifiedAt() {
+        return depositNotifiedAt;
+    }
+
+    void setDepositNotifiedAt(OffsetDateTime depositNotifiedAt) {
+        this.depositNotifiedAt = depositNotifiedAt;
+    }
+
+    public int getDepositNotifyAttempts() {
+        return depositNotifyAttempts;
+    }
+
+    public OffsetDateTime getDepositNotifyFailedAt() {
+        return depositNotifyFailedAt;
+    }
+
+    /** Неудачная попытка deposit-paid: следующая — в {@code nextRetryAt}. */
+    void recordDepositNotifyFailure(OffsetDateTime nextRetryAt) {
+        depositNotifyAttempts++;
+        depositNextRetryAt = nextRetryAt;
+    }
+
+    /** Попытки исчерпаны — нужен человек (ставится один раз, повторы продолжаются). */
+    void markDepositNotifyFailed(OffsetDateTime failedAt) {
+        depositNotifyFailedAt = failedAt;
     }
 }
