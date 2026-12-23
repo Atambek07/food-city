@@ -70,7 +70,7 @@ class TableApiTest {
     @Test
     void createdTableGetsServerQrTokenAndDefaults() throws Exception {
         create("""
-                {"hallId": %d, "number": "1-07", "capacity": 4, "zoneId": 5}
+                {"hallId": %d, "number": "1-07", "capacity": 4}
                 """.formatted(hall1))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
@@ -80,7 +80,7 @@ class TableApiTest {
                 .andExpect(jsonPath("$.qrToken").value(matchesPattern("[A-Za-z0-9_-]{32}")))
                 .andExpect(jsonPath("$.bookable").value(false))
                 .andExpect(jsonPath("$.active").value(true))
-                // zoneId есть в контракте, но пока не сохраняется (zone_id — AT-10): поле есть, значение null
+                // без зоны: поле есть, значение null (зоны — ZoneApiTest)
                 .andExpect(jsonPath("$.zoneId").hasJsonPath())
                 .andExpect(jsonPath("$.zoneId").value(nullValue()));
     }

@@ -19,6 +19,12 @@ public interface DiningTableRepository extends JpaRepository<DiningTable, Long> 
     /** Есть ли в зале хоть один стол: такой зал удалять нельзя. */
     boolean existsByHallId(Long hallId);
 
+    /** Столы зон (ответ API зон и подбор свободных). */
+    List<DiningTable> findAllByZoneIdIn(java.util.Collection<Long> zoneIds);
+
+    /** В зоне есть столы: такую зону удалять нельзя. */
+    boolean existsByZoneId(Long zoneId);
+
     /** Номер уже занят в этом зале (создание стола). */
     boolean existsByHallIdAndNumber(Long hallId, String number);
 

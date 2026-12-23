@@ -35,6 +35,9 @@ class HallServiceTest {
     @Mock
     AppUserRepository userRepository;
 
+    @Mock
+    kg.foodcity.core.booking.ZoneRepository zoneRepository;
+
     @InjectMocks
     HallService hallService;
 

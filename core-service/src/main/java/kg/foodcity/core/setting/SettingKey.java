@@ -16,7 +16,8 @@ public enum SettingKey {
     BOOKING_DEPOSIT_MIN_GUESTS("booking.deposit.min_guests"),
     BOOKING_DEPOSIT_PER_GUEST("booking.deposit.per_guest"),
     BOOKING_DEPOSIT_REFUND_BEFORE("booking.deposit.refund_before"),
-    BOOKING_DEPOSIT_PAY_TIMEOUT("booking.deposit.pay_timeout");
+    BOOKING_DEPOSIT_PAY_TIMEOUT("booking.deposit.pay_timeout"),
+    BOOKING_PENDING_CANCEL_BEFORE("booking.pending_cancel_before");
 
     private final String key;
 

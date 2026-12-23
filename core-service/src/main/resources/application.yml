@@ -19,12 +19,22 @@ spring:
     open-in-view: false
   flyway:
     locations: classpath:db/migration
+    # Миграции AT-10 — V50+, параллельные V5…V9 применяются после них (decisions 2026-12-24)
+    out-of-order: true
 
 app:
   # Общий секрет подписи JWT (HS256): core выпускает токены, order проверяет (ADR 0002). Не короче 32 байт
   jwt-secret: ${JWT_SECRET}
   # Ключ межсервисных вызовов /internal/** (заголовок X-Internal-Key)
   internal-key: ${INTERNAL_KEY}
+  # order-service для /internal/** (предзаказ, депозит, уведомления брони); таймаут 2 с — BookingClientConfig
+  order-url: ${ORDER_URL}
+  booking:
+    # Напоминание о брони за 1 ч (ТЗ §12; settings.md «Не настройки»)
+    reminder-before: PT1H
+  # Планировщик броней (NO_SHOW, снятие PENDING, истёкший депозит); в тестах выключен
+  scheduling:
+    enabled: true
   access-ttl: PT15M   # ТЗ §14
   # Срок refresh — 30 дней, в БД не храним (решение владельца 2026-12-22)
   refresh-ttl: P30D

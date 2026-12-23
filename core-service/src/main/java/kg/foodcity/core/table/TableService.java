@@ -1,6 +1,8 @@
 package kg.foodcity.core.table;
 
 import java.util.List;
+import kg.foodcity.core.booking.ReservationRepository;
+import kg.foodcity.core.booking.ZoneRepository;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
@@ -27,13 +29,18 @@ public class TableService {
     private final DiningTableRepository tableRepository;
     private final HallRepository hallRepository;
     private final QrTokenGenerator tokenGenerator;
+    private final ZoneRepository zoneRepository;
+    private final ReservationRepository reservationRepository;
 
     // Зависимости через конструктор: в unit-тесте подставляем mock-и без Spring
     public TableService(DiningTableRepository tableRepository, HallRepository hallRepository,
-            QrTokenGenerator tokenGenerator) {
+            QrTokenGenerator tokenGenerator, ZoneRepository zoneRepository,
+            ReservationRepository reservationRepository) {
         this.tableRepository = tableRepository;
         this.hallRepository = hallRepository;
         this.tokenGenerator = tokenGenerator;
+        this.zoneRepository = zoneRepository;
+        this.reservationRepository = reservationRepository;
     }
 
     /** {@code hallId == null} — все столы, иначе столы одного зала (несуществующий зал → пустой список). */
@@ -67,6 +74,7 @@ public class TableService {
     @Transactional
     public TableResponse create(TableRequest request) {
         requireHall(request.hallId());
+        requireZone(request);
         // Проверяем заранее ради понятного текста; от гонки двух запросов защищает UNIQUE в БД (→ тоже 409)
         if (tableRepository.existsByHallIdAndNumber(request.hallId(), request.number())) {
             throw numberTaken(request.number());
@@ -81,6 +89,7 @@ public class TableService {
     public TableResponse update(Long id, TableRequest request) {
         DiningTable table = getTable(id);
         requireHall(request.hallId());
+        requireZone(request);
         if (tableRepository.existsByHallIdAndNumberAndIdNot(request.hallId(), request.number(), id)) {
             throw numberTaken(request.number());
         }
@@ -92,7 +101,10 @@ public class TableService {
     @Transactional
     public void delete(Long id) {
         DiningTable table = getTable(id);
-        // shortcut: броней ещё нет; AT-10 добавит проверку «у стола есть брони → 409, выключите стол (active=false)»
+        // История броней ссылается на стол: такой стол не удаляют, а выключают
+        if (reservationRepository.existsByTableId(id)) {
+            throw new ConflictException("У стола есть брони: выключите его (active = false) вместо удаления");
+        }
         tableRepository.delete(table);
     }
 
@@ -108,6 +120,19 @@ public class TableService {
         }
     }
 
+    /** Зона из запроса есть и стоит в том же зале, что и стол. */
+    private void requireZone(TableRequest request) {
+        if (request.zoneId() == null) {
+            return;
+        }
+        boolean sameHall = zoneRepository.findById(request.zoneId())
+                .map(zone -> zone.getHallId().equals(request.hallId()))
+                .orElseThrow(() -> new BadRequestException("Зона с id " + request.zoneId() + " не найдена"));
+        if (!sameHall) {
+            throw new BadRequestException("Зона стола должна быть в том же зале");
+        }
+    }
+
     private static ConflictException numberTaken(String number) {
         return new ConflictException("Стол с номером «" + number + "» уже есть в этом зале");
     }
@@ -117,6 +142,7 @@ public class TableService {
         table.setNumber(request.number());
         table.setCapacity(request.capacity());
         table.setBookable(request.bookable());
+        table.setZoneId(request.zoneId());
         // Поле не пришло → стол в работе (default true из контракта)
         table.setActive(request.active() == null || request.active());
     }
