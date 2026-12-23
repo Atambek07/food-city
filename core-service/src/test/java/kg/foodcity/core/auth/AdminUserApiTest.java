@@ -119,6 +119,18 @@ class AdminUserApiTest {
     }
 
     @Test
+    void waiterWithUnknownHallIs400AndWithExistingHallIsCreated() throws Exception {
+        send(post(URL), body("+996700000012", "WAITER", null, 999999L, "pass-1234"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Зал с id 999999 не найден"));
+        assertThat(userRepository.findByPhone("+996700000012")).isEmpty();
+
+        send(post(URL), body("+996700000012", "WAITER", null, hallId, "pass-1234"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hallId").value(hallId));
+    }
+
+    @Test
     void venueAndHallAreClearedForOtherRoles() throws Exception {
         send(post(URL), body("+996700000005", "CASHIER", venueId, 7L, "pass-1234"))
                 .andExpect(status().isCreated())
