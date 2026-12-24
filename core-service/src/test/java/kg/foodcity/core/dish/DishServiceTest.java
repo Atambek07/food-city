@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
@@ -22,6 +23,9 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.modifier.ModifierLoader;
+import kg.foodcity.core.modifier.ModifierType;
+import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +59,10 @@ class DishServiceTest {
     @Mock
     FileStorage fileStorage;
 
+    // mock без настройки отдаёт пустой список и пустую карту — у блюд этого теста модификаторов нет
+    @Mock
+    ModifierLoader modifierLoader;
+
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
 
@@ -81,6 +89,25 @@ class DishServiceTest {
         assertThat(dishService.findAll(null)).extracting(DishResponse::id).containsExactly(100L);
         // категория чужой точки: фильтр всё равно по своей точке → пусто
         assertThat(dishService.findAll(20L)).isEmpty();
+    }
+
+    @Test
+    void dishesCarryTheirModifierGroups() {
+        Dish withGroups = dish(100L, OWN, 0L);
+        Dish withoutGroups = dish(101L, OWN, 0L);
+        ModifierGroupResponse porridge = new ModifierGroupResponse(5L, 100L, new LocalizedText("Ботко", "Каша"),
+                ModifierType.SINGLE, 1, 1, true, 0, List.of());
+        when(dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(OWN)).thenReturn(List.of(withGroups, withoutGroups));
+        // группы всего списка — одним вызовом, а не по вызову на блюдо
+        when(modifierLoader.forDishes(List.of(100L, 101L))).thenReturn(Map.of(100L, List.of(porridge)));
+        when(dishRepository.findById(100L)).thenReturn(Optional.of(withGroups));
+        when(modifierLoader.forDish(100L)).thenReturn(List.of(porridge));
+
+        List<DishResponse> all = dishService.findAll(null);
+
+        assertThat(all.get(0).modifierGroups()).containsExactly(porridge);
+        assertThat(all.get(1).modifierGroups()).isEmpty();
+        assertThat(dishService.findById(100L).modifierGroups()).containsExactly(porridge);
     }
 
     @Test

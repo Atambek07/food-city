@@ -3,6 +3,7 @@ package kg.foodcity.core.dish;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.ConflictException;
@@ -11,6 +12,8 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.modifier.ModifierLoader;
+import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,29 +32,36 @@ public class DishService {
     private final CategoryRepository categoryRepository;
     private final OwnershipGuard ownershipGuard;
     private final FileStorage fileStorage;
+    private final ModifierLoader modifierLoader;
 
     public DishService(DishRepository dishRepository, CategoryRepository categoryRepository,
-            OwnershipGuard ownershipGuard, FileStorage fileStorage) {
+            OwnershipGuard ownershipGuard, FileStorage fileStorage, ModifierLoader modifierLoader) {
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
         this.ownershipGuard = ownershipGuard;
         this.fileStorage = fileStorage;
+        this.modifierLoader = modifierLoader;
     }
 
     /**
      * Блюда своей точки, все — и в стоп-листе, и скрытые по расписанию (это админка, не меню гостя).
      * categoryId чужой точки вернёт пустой список: фильтр всегда идёт и по точке из токена.
+     * Модификаторы всех блюд грузим пачкой — два запроса на весь список, а не по запросу на блюдо.
      */
     public List<DishResponse> findAll(Long categoryId) {
         Long venueId = ownershipGuard.currentVenueId();
         List<Dish> dishes = categoryId == null
                 ? dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(venueId)
                 : dishRepository.findAllByVenueIdAndCategoryIdOrderByIdAsc(venueId, categoryId);
-        return dishes.stream().map(DishResponse::from).toList();
+        Map<Long, List<ModifierGroupResponse>> groups =
+                modifierLoader.forDishes(dishes.stream().map(Dish::getId).toList());
+        return dishes.stream()
+                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .toList();
     }
 
     public DishResponse findById(Long id) {
-        return DishResponse.from(getOwnDish(id));
+        return withModifiers(getOwnDish(id));
     }
 
     @Transactional
@@ -62,7 +72,8 @@ public class DishService {
         // точка — из токена, не из запроса; version в POST не нужна — её выдаст Hibernate (0)
         dish.setVenueId(venueId);
         apply(request, dish);
-        return DishResponse.from(dishRepository.save(dish));
+        // у нового блюда групп модификаторов ещё нет
+        return DishResponse.from(dishRepository.save(dish), List.of());
     }
 
     @Transactional
@@ -78,9 +89,10 @@ public class DishService {
         apply(request, dish);
         // UPDATE сейчас, а не при коммите: так в ответ попадёт уже новая version, и следующий PUT с ней пройдёт
         dishRepository.flush();
-        return DishResponse.from(dish);
+        return withModifiers(dish);
     }
 
+    /** Группы и варианты модификаторов удаляет сама БД (ON DELETE CASCADE в V6). */
     @Transactional
     public void delete(Long id) {
         Dish dish = getOwnDish(id);
@@ -108,7 +120,11 @@ public class DishService {
         dish.setImageUrl(newUrl);
         dishRepository.flush();
         fileStorage.deleteAfterCommit(oldUrl);
-        return DishResponse.from(dish);
+        return withModifiers(dish);
+    }
+
+    private DishResponse withModifiers(Dish dish) {
+        return DishResponse.from(dish, modifierLoader.forDish(dish.getId()));
     }
 
     /** Нет такого блюда → 404; блюдо другой точки → 403. */

@@ -6,12 +6,13 @@ import java.time.LocalTime;
 import java.util.List;
 import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.dish.Dish;
+import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 
 /**
  * Блюдо в ответе API (схема {@code Dish} из контракта BK-04). Имена компонентов = имена полей JSON.
  *
  * @param price          строкой "350.00", а не числом: JavaScript хранит числа как double и может потерять копейки
- * @param modifierGroups пока всегда пустой список — модификаторы появятся в BK-05
+ * @param modifierGroups группы модификаторов блюда с вариантами (BK-05), в порядке меню; нет групп — пустой список
  */
 public record DishResponse(
         Long id,
@@ -28,9 +29,9 @@ public record DishResponse(
         @JsonFormat(pattern = "HH:mm") LocalTime availableFrom,
         @JsonFormat(pattern = "HH:mm") LocalTime availableTo,
         Long version,
-        List<Object> modifierGroups) {
+        List<ModifierGroupResponse> modifierGroups) {
 
-    public static DishResponse from(Dish dish) {
+    public static DishResponse from(Dish dish, List<ModifierGroupResponse> modifierGroups) {
         return new DishResponse(
                 dish.getId(),
                 dish.getVenueId(),
@@ -46,6 +47,6 @@ public record DishResponse(
                 dish.getAvailableFrom(),
                 dish.getAvailableTo(),
                 dish.getVersion(),
-                List.of()); // BK-05: здесь будут группы модификаторов блюда
+                List.copyOf(modifierGroups));
     }
 }
