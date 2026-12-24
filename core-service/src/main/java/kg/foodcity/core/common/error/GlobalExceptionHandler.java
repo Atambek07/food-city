@@ -45,11 +45,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatus.FORBIDDEN, "Нет доступа",
             HttpStatus.NOT_FOUND, "Не найдено",
             HttpStatus.CONFLICT, "Действие недоступно",
+            HttpStatus.TOO_MANY_REQUESTS, "Слишком много запросов",
             HttpStatus.SERVICE_UNAVAILABLE, "Сервис временно недоступен",
             HttpStatus.INTERNAL_SERVER_ERROR, "Ошибка сервера");
 
     /** SQLState PostgreSQL «нарушено ограничение UNIQUE». */
     private static final String UNIQUE_VIOLATION = "23505";
+
+    /** SQLState PostgreSQL «нарушено ограничение EXCLUDE» — пересечение броней (ADR 0004). */
+    private static final String EXCLUSION_VIOLATION = "23P01";
 
     /** Ошибка поля для массива {@code errors}. */
     public record FieldError(String field, String message) {
@@ -82,7 +86,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /**
      * Нарушен UNIQUE — гонка двух запросов, которую сервис не успел поймать проверкой (например, два одинаковых
      * slug одновременно): это 409. Остальные нарушения (NOT NULL, CHECK, FK) — ошибка нашего кода, поэтому 500.
-     * EXCLUDE брони (SQLState 23P01) добавит AT-10. Текст SQL-ошибки наружу не отдаём: в нём имена таблиц.
+     * EXCLUDE (23P01) есть только у броней: стол или зона уже заняты на это время другой заявкой (гонка двух броней).
+     * Текст SQL-ошибки наружу не отдаём: в нём имена таблиц.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
@@ -91,7 +96,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return problem(HttpStatus.CONFLICT, "conflict",
                     "Такая запись уже есть", request.getRequestURI());
         }
+        if (ex.getMostSpecificCause() instanceof SQLException sql && EXCLUSION_VIOLATION.equals(sql.getSQLState())) {
+            log.info("Нарушен EXCLUDE: {}", sql.getMessage());
+            // свой type: фронт брони предлагает похожие свободные места только на этот конфликт (AT-10c)
+            return problem(HttpStatus.CONFLICT, "place-taken",
+                    "Это место уже забронировали на это время, выберите другое", request.getRequestURI());
+        }
         return handleUnexpected(ex, request);
+    }
+
+    /**
+     * Строку держит другая транзакция дольше {@code lock_timeout} (бронь): 409 «повторите», а не 500. Свой type
+     * {@code conflict-retry}: order повторяет такой deposit-paid, а не возвращает деньги (контракт AT-10b).
+     */
+    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    ProblemDetail handleLockTimeout(org.springframework.dao.PessimisticLockingFailureException ex,
+            HttpServletRequest request) {
+        log.info("Блокировка не получена: {}", ex.getMessage());
+        return problem(HttpStatus.CONFLICT, "conflict-retry",
+                "Эту бронь сейчас меняют, повторите через несколько секунд", request.getRequestURI());
     }
 
     /** Нет токена, он неверен или истёк (сюда же их передаёт SecurityConfig). */

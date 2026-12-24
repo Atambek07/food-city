@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schemas } from '../../api/client'
 import { useLocalized } from '../../components/useLocalized'
-import { useCart } from '../../stores/cart'
+import { useCart, type CartState } from '../../stores/cart'
 import { fromCents, toCents } from './money'
 import { invalidGroups, priceWithOptions, toggleOption, type Selection } from './modifiers'
 
 /** Карточка блюда: варианты модификаторов (SINGLE — радио, MULTI — флажки) и кнопка «В корзину». */
-export function DishDialog({ dish, venueSlug, onClose }: { dish: Schemas['Dish']; venueSlug: string; onClose: () => void }) {
+export function DishDialog({ dish, venueSlug, onClose, onAdd }: { dish: Schemas['Dish']; venueSlug: string; onClose: () => void; onAdd?: CartState['add'] }) {
   const { t } = useTranslation()
   const l = useLocalized()
-  const add = useCart((s) => s.add)
+  const guestAdd = useCart((s) => s.add)
+  const add = onAdd ?? guestAdd // экран сотрудника передаёт свою корзину
   const [selection, setSelection] = useState<Selection>({})
   const groups = dish.modifierGroups
   const invalid = invalidGroups(groups, selection)

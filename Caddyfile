@@ -4,6 +4,9 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
+	# Секретные ссылки /o/{token}, /pay/…?token= не должны уходить в Referer внешним сайтам (t.me, банк)
+	header Referrer-Policy no-referrer
+
 	# Межсервисные вызовы только внутри сети Compose; снаружи их как будто нет
 	@internal path /core/internal /core/internal/* /order/internal /order/internal/*
 	respond @internal 404

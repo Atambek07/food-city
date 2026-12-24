@@ -3,10 +3,12 @@ package kg.foodcity.order.order;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.OrderResponse;
 import kg.foodcity.order.order.dto.QuoteRequest;
 import kg.foodcity.order.order.dto.QuoteResponse;
+import kg.foodcity.order.order.dto.StaffOrderResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -57,6 +59,12 @@ public class OrderController {
     @GetMapping("/api/orders/{token}")
     public OrderResponse get(@PathVariable String token) {
         return orderService.getByToken(token);
+    }
+
+    @Operation(summary = "Мои заказы (клиент со входом): последние 50, новые сверху")
+    @GetMapping("/api/me/orders")
+    public List<StaffOrderResponse> mine(@AuthenticationPrincipal Jwt caller) {
+        return orderService.listMine(caller);
     }
 
     @Operation(summary = "Гость отменяет заказ (пока кухня не приняла)")

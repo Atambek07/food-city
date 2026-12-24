@@ -34,6 +34,9 @@ public class Payment {
     private Long orderId;
     private Long reservationId;
 
+    /** Токен брони для {@code /pay/{id}?token=} — только у депозита (AT-10c); у платежа заказа null. */
+    private String accessToken;
+
     @Enumerated(EnumType.STRING)
     private Provider provider;
 
@@ -52,6 +55,12 @@ public class Payment {
     private String providerRef;
     private OffsetDateTime createdAt;
     private OffsetDateTime paidAt;
+
+    // депозит брони: core ответил на deposit-paid (204 или 409), повторять не нужно (AT-10b)
+    private OffsetDateTime depositNotifiedAt;
+    private int depositNotifyAttempts;
+    private OffsetDateTime depositNextRetryAt;
+    private OffsetDateTime depositNotifyFailedAt;
 
     // callback банка и отмена заказа могут прийти одновременно (решение №20)
     @Version
@@ -133,6 +142,14 @@ public class Payment {
         return providerRef;
     }
 
+    public String getAccessToken() {
+        return accessToken;
+    }
+
+    void setAccessToken(String accessToken) {
+        this.accessToken = accessToken;
+    }
+
     void setProviderRef(String providerRef) {
         this.providerRef = providerRef;
     }
@@ -147,5 +164,32 @@ public class Payment {
 
     void setPaidAt(OffsetDateTime paidAt) {
         this.paidAt = paidAt;
+    }
+
+    public OffsetDateTime getDepositNotifiedAt() {
+        return depositNotifiedAt;
+    }
+
+    void setDepositNotifiedAt(OffsetDateTime depositNotifiedAt) {
+        this.depositNotifiedAt = depositNotifiedAt;
+    }
+
+    public int getDepositNotifyAttempts() {
+        return depositNotifyAttempts;
+    }
+
+    public OffsetDateTime getDepositNotifyFailedAt() {
+        return depositNotifyFailedAt;
+    }
+
+    /** Неудачная попытка deposit-paid: следующая — в {@code nextRetryAt}. */
+    void recordDepositNotifyFailure(OffsetDateTime nextRetryAt) {
+        depositNotifyAttempts++;
+        depositNextRetryAt = nextRetryAt;
+    }
+
+    /** Попытки исчерпаны — нужен человек (ставится один раз, повторы продолжаются). */
+    void markDepositNotifyFailed(OffsetDateTime failedAt) {
+        depositNotifyFailedAt = failedAt;
     }
 }

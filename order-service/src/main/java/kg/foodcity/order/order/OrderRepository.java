@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByPublicToken(String publicToken);
 
     Optional<Order> findByIdempotencyKey(String idempotencyKey);
+
+    /** Последний предзаказ брони (AT-10b): живой, а если все отменены — последний отменённый. */
+    Optional<Order> findFirstByReservationIdOrderByIdDesc(Long reservationId);
 
     @Query("select o.id from Order o where o.publicToken = :token")
     Optional<Long> findIdByPublicToken(String token);
@@ -49,6 +53,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** Зал заказа без его загрузки (0 — не заказ за столом): официант проверяет «свой зал» до перехода (заказ грузится под блокировкой). */
     @Query("select coalesce(o.hallId, 0) from Order o where o.id = :id")
     Optional<Long> findHallIdById(Long id);
+
+    /** Заказы клиента для «Мои заказы», свежие сверху (индекс orders_customer_idx). */
+    @EntityGraph(attributePaths = "delivery") // обратный @OneToOne грузится жадно — без графа +1 select на заказ
+    List<Order> findTop50ByCustomerIdOrderByCreatedAtDescIdDesc(Long customerId);
 
     /** Касса: поиск по номеру — номер сбрасывается каждый день, поэтому свежие сверху. */
     List<Order> findTop20ByNumberOrderByCreatedAtDesc(int number);

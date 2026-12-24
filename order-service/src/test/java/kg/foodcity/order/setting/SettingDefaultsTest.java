@@ -36,7 +36,8 @@ class SettingDefaultsTest {
         assertThat(settings.getInt(ORDER_NUMBER_DIGITS)).isEqualTo(4);
         assertThat(settings.getDecimal(LOYALTY_EARN_RATE)).isEqualTo(new BigDecimal("0.03"));
         assertThat(settings.getDecimal(LOYALTY_MAX_SPEND_SHARE)).isEqualTo(new BigDecimal("0.30"));
+        assertThat(settings.getDuration(TELEGRAM_SUBSCRIPTION_RETENTION)).isEqualTo(Duration.ofDays(30));
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
-        assertThat(SettingKey.values()).hasSize(11);
+        assertThat(SettingKey.values()).hasSize(12);
     }
 }

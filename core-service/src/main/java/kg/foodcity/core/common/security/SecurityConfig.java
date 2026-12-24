@@ -62,8 +62,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/me/**").hasRole("CUSTOMER")
                         .requestMatchers(PATCH, "/api/manage/dishes/*/availability").hasAnyRole("COOK", "VENUE_MANAGER")
                         .requestMatchers("/api/manage/**").hasRole("VENUE_MANAGER")
+                        // брони у кассы ведёт и админ (AT-10)
+                        .requestMatchers("/api/cashier/reservations/**").hasAnyRole("CASHIER", "ADMIN")
                         .requestMatchers("/api/cashier/**").hasRole("CASHIER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/waiter/**").hasRole("WAITER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesFromToken()))

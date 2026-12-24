@@ -21,7 +21,7 @@ public record TableRequest(
         // Примитив: поле не пришло в JSON → false, как DEFAULT в таблице
         boolean bookable,
 
-        // Есть в контракте, но колонку zone_id добавит AT-10 вместе с зонами: пока не сохраняем
+        // Зона стола (AT-10): должна быть в том же зале; null — без зоны
         Long zoneId,
 
         // Boolean, а не boolean: поле не пришло → null → по умолчанию true (у примитива было бы false)

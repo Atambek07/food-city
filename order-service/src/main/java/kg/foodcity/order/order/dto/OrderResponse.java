@@ -42,18 +42,20 @@ public record OrderResponse(
         String comment,
         Lang lang,
         OffsetDateTime createdAt,
+        String cancelReason,
         DeliveryInfo delivery,
         List<VenueOrderResponse> venueOrders) {
 
     public record VenueOrderResponse(Long id, Long venueId, LocalizedText venueName, VenueOrderStatus status,
             Integer etaMinutes, OffsetDateTime acceptedAt, OffsetDateTime readyAt, OffsetDateTime handedAt,
-            BigDecimal subtotal, List<OrderItemResponse> items) {
+            BigDecimal subtotal, String cancelReason, List<OrderItemResponse> items) {
 
         static VenueOrderResponse from(VenueOrder venueOrder, Lang lang) {
             return new VenueOrderResponse(venueOrder.getId(), venueOrder.getVenueId(),
                     new LocalizedText(venueOrder.getVenueNameKg(), venueOrder.getVenueNameRu()),
                     venueOrder.getStatus(), venueOrder.getEtaMinutes(), venueOrder.getAcceptedAt(),
                     venueOrder.getReadyAt(), venueOrder.getHandedAt(), venueOrder.getSubtotal(),
+                    venueOrder.getCancelReason(),
                     venueOrder.getItems().stream().map(item -> OrderItemResponse.from(item, lang)).toList());
         }
     }
@@ -75,8 +77,24 @@ public record OrderResponse(
                 order.getPaymentMethod(), order.getPaymentStatus(), paymentId, maskPhone(order.getPhone()), order.getTableNumber(), order.isServeToTable(), order.getScheduledAt(),
                 order.getReservationId(), order.getSubtotal(), order.getDiscount(), order.getPointsUsed(),
                 order.getDeliveryFee(), order.getTotal(), order.getPromoCode(), order.getComment(), order.getLang(),
-                order.getCreatedAt(), DeliveryInfo.from(order.getDelivery()),
+                order.getCreatedAt(), cancelReason(order), DeliveryInfo.from(order.getDelivery()),
                 order.getVenueOrders().stream().map(v -> VenueOrderResponse.from(v, order.getLang())).toList());
+    }
+
+    /**
+     * Причина отмены всего заказа — только текст, без того, кто отменил (это в журнале статусов, гостю не видно).
+     * Хранится у подзаказов ({@code venue_order.cancel_reason}); у отменённого заказа — последняя заданная
+     * (подзаказы по id). Гость отменяет без причины — null.
+     */
+    static String cancelReason(Order order) {
+        if (order.getCancelReason() != null) {
+            return order.getCancelReason();
+        }
+        if (order.getStatus() != OrderStatus.CANCELLED) {
+            return null;
+        }
+        return order.getVenueOrders().stream().map(VenueOrder::getCancelReason).filter(r -> r != null)
+                .reduce((first, last) -> last).orElse(null);
     }
 
     /** {@code +996555123442} → {@code +996 *** ** 42}. */
