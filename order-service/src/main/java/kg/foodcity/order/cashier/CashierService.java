@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.delivery.CourierDirectory;
 import kg.foodcity.order.order.Lang;
 import kg.foodcity.order.order.Order;
 import kg.foodcity.order.order.OrderNumberService;
@@ -55,10 +56,11 @@ public class CashierService {
     private final PaymentRepository payments;
     private final OrderNumberService numbers;
     private final TransactionTemplate tx;
+    private final CourierDirectory couriers;
 
     public CashierService(OrderRepository orders, OrderService orderService, OrderStatusService statusService,
             PaymentService paymentService, PaymentRepository payments, OrderNumberService numbers,
-            PlatformTransactionManager txManager) {
+            PlatformTransactionManager txManager, CourierDirectory couriers) {
         this.orders = orders;
         this.orderService = orderService;
         this.statusService = statusService;
@@ -66,6 +68,7 @@ public class CashierService {
         this.payments = payments;
         this.numbers = numbers;
         this.tx = new TransactionTemplate(txManager);
+        this.couriers = couriers;
     }
 
     /**
@@ -132,6 +135,22 @@ public class CashierService {
     @Transactional
     public StaffOrderResponse cancel(Long orderId, String reason, String cashier) {
         return toResponse(cancelRemaining(orderId, reason, cashier, false));
+    }
+
+    /**
+     * Назначить курьера (ТЗ С4, AT-08): курьер — только активный из справочника (нет → 404, выключен → 409),
+     * его имя и телефон сохраняются снимком в доставке — гость видит их на странице заказа.
+     */
+    @Transactional
+    public StaffOrderResponse assignCourier(Long orderId, Long courierId, String cashier) {
+        CourierDirectory.Courier courier = couriers.activeCourier(courierId);
+        return toResponse(statusService.sendToCourier(orderId, courier.id(), courier.name(), courier.phone(), cashier));
+    }
+
+    /** «Доставлено»: заказ завершён (наличная доставка — только после «Оплачено»). */
+    @Transactional
+    public StaffOrderResponse delivered(Long orderId, String cashier) {
+        return toResponse(statusService.delivered(orderId, cashier));
     }
 
     private Order cancelRemaining(Long orderId, String reason, String cashier, boolean refund) {

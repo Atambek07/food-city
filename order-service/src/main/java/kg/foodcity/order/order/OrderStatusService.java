@@ -116,6 +116,55 @@ public class OrderStatusService {
         return venueOrder;
     }
 
+    /**
+     * Доставка: кассир назначил курьера (ТЗ С4, AT-08): {@code READY_FOR_DELIVERY → OUT_FOR_DELIVERY}, все готовые
+     * подзаказы {@code HANDED_OVER} («передано курьеру»). Онлайн-заказ — только оплаченный; наличные платят курьеру,
+     * поэтому {@code CASH} можно отправить без оплаты (решение AT-00 №13).
+     */
+    public Order sendToCourier(Long orderId, Long courierId, String courierName, String courierPhone, String changedBy) {
+        Order order = lockOrder(orderId);
+        if (order.getType() != OrderType.DELIVERY) {
+            throw new ConflictException("Это не доставка: курьера назначают только на доставку");
+        }
+        if (order.getStatus() != OrderStatus.READY_FOR_DELIVERY) {
+            throw new ConflictException(order.getStatus() == OrderStatus.OUT_FOR_DELIVERY
+                    ? "Курьер уже назначен" : "Заказ ещё не готов к отправке (статус " + order.getStatus() + ")");
+        }
+        if (order.getPaymentStatus() != PaymentStatus.PAID && order.getPaymentMethod() != PaymentMethod.CASH) {
+            throw new ConflictException("Заказ не оплачен: онлайн-заказ отправляют только после оплаты");
+        }
+        OffsetDateTime at = now();
+        order.getDelivery().sendWith(courierId, courierName, courierPhone, at);
+        order.getVenueOrders().stream()
+                .filter(v -> v.getStatus() == VenueOrderStatus.READY)
+                .forEach(v -> {
+                    move(v, VenueOrderStatus.HANDED_OVER, changedBy);
+                    v.setHandedAt(at);
+                });
+        syncOrderStatus(order, changedBy);
+        return order;
+    }
+
+    /**
+     * «Доставлено» (ТЗ С4: курьер звонит кассиру): {@code OUT_FOR_DELIVERY → COMPLETED}. Наличная доставка — только
+     * после отметки оплаты (решение AT-00 №13): иначе деньги курьера потеряются в отчётах.
+     */
+    public Order delivered(Long orderId, String changedBy) {
+        Order order = lockOrder(orderId);
+        if (order.getStatus() != OrderStatus.OUT_FOR_DELIVERY) {
+            throw new ConflictException("Заказ не в пути (статус " + order.getStatus() + ")");
+        }
+        if (order.getPaymentStatus() != PaymentStatus.PAID) {
+            throw new ConflictException("Сначала отметьте оплату: курьер привёз наличные");
+        }
+        order.getDelivery().markDelivered(now());
+        order.setStatus(OrderStatus.COMPLETED);
+        historyRepository.save(new StatusHistory(order.getId(), null, OrderStatus.OUT_FOR_DELIVERY.name(),
+                OrderStatus.COMPLETED.name(), changedBy, now()));
+        events.publishEvent(new StatusChangedEvent(order.getId(), null, OrderStatus.COMPLETED.name()));
+        return order;
+    }
+
     /** Кассир или повар отменяет подзаказ с причиной на любом этапе до выдачи (ТЗ §10). */
     public VenueOrder cancel(Long venueOrderId, String reason, String changedBy) {
         VenueOrder venueOrder = change(venueOrderId, VenueOrderStatus.CANCELLED, changedBy);
