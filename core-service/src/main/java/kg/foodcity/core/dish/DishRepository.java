@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -37,6 +38,17 @@ public interface DishRepository extends JpaRepository<Dish, Long> {
             nativeQuery = true)
     Page<Dish> search(@Param("pattern") String pattern, @Param("tags") String tags, @Param("now") LocalTime now,
             Pageable pageable);
+
+    /**
+     * Сброс стоп-листа (BK-07): все блюда на стопе снова доступны. version растёт, как при любом изменении блюда:
+     * менеджер, у которого открыта старая форма, получит 409 и не вернёт блюдо на стоп по ошибке.
+     *
+     * @return сколько блюд вернулось в меню
+     */
+    @Modifying
+    @Query(value = "UPDATE dish SET available = true, version = version + 1 WHERE available = false",
+            nativeQuery = true)
+    int resetStopList();
 
     /** Условие поиска — одно для страницы и для подсчёта, чтобы они не разошлись. */
     String SEARCH_WHERE = """
