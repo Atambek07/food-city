@@ -68,6 +68,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/kitchen/**").hasAnyRole("COOK", "VENUE_MANAGER")
                         // отзывы своей точки: список и ответ (ТЗ §6.10, AT-14b-reviews)
                         .requestMatchers("/api/manage/reviews/**", "/api/manage/reviews").hasRole("VENUE_MANAGER")
+                        // отчёт своей точки (ТЗ §4, AT-13b)
+                        .requestMatchers(GET, "/api/manage/reports/*").hasRole("VENUE_MANAGER")
                         .requestMatchers("/api/waiter/**").hasRole("WAITER")
                         .requestMatchers("/api/cashier/**").hasRole("CASHIER")
                         // список курьеров нужен кассиру для назначения (решение AT-03 №5)

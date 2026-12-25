@@ -31,7 +31,8 @@ public class ReportService {
     private static final String PAID = """
             from orders o join venue_order v on v.order_id = o.id
             where o.payment_status = 'PAID' and v.status <> 'CANCELLED'
-              and o.business_date between :from and :to""";
+              and o.business_date between :from and :to
+              and (cast(:venue as bigint) is null or v.venue_id = :venue)""";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -40,13 +41,22 @@ public class ReportService {
     }
 
     public ReportTable build(String name, LocalDate from, LocalDate to, String groupBy) {
+        return build(name, from, to, groupBy, null);
+    }
+
+    /**
+     * {@code venueId} — отчёт одной точки (менеджер, ТЗ §4 «отчёт по точке», AT-13b): учитываются только её подзаказы;
+     * null — весь фуд-холл (админ).
+     */
+    public ReportTable build(String name, LocalDate from, LocalDate to, String groupBy, Long venueId) {
         if (from.isAfter(to)) {
             throw new BadRequestException("Начало периода позже конца");
         }
         if (ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) {
             throw new BadRequestException("Период не длиннее " + MAX_DAYS + " дней");
         }
-        MapSqlParameterSource p = new MapSqlParameterSource().addValue("from", from).addValue("to", to);
+        MapSqlParameterSource p = new MapSqlParameterSource().addValue("from", from).addValue("to", to)
+                .addValue("venue", venueId, java.sql.Types.BIGINT);
         return switch (parse(name)) {
             case REVENUE -> revenue(p, groupBy == null ? GroupBy.DAY : parse(GroupBy.class, groupBy, "Группировка"));
             case AVERAGE_CHECK -> averageCheck(p);
@@ -106,6 +116,7 @@ public class ReportService {
                 from orders o join venue_order v on v.order_id = o.id
                 where v.status <> 'CANCELLED' and v.accepted_at is not null and v.ready_at is not null
                   and o.business_date between :from and :to
+                  and (cast(:venue as bigint) is null or v.venue_id = :venue)
                 group by v.venue_name_ru order by v.venue_name_ru""", p,
                 (rs, i) -> List.of(rs.getString("venue"), rs.getString("orders"),
                         rs.getBigDecimal("avg_min").toPlainString(), rs.getBigDecimal("max_min").toPlainString()));
@@ -117,7 +128,10 @@ public class ReportService {
         long[] counts = new long[24];
         jdbc.query("""
                 select extract(hour from o.created_at at time zone 'Asia/Bishkek')::int h, count(*) n from orders o
-                where o.status <> 'CANCELLED' and o.business_date between :from and :to group by h""", p,
+                where o.status <> 'CANCELLED' and o.business_date between :from and :to
+                  and (cast(:venue as bigint) is null or exists (
+                    select 1 from venue_order v where v.order_id = o.id and v.venue_id = :venue and v.status <> 'CANCELLED'))
+                group by h""", p,
                 rs -> {
                     counts[rs.getInt("h")] = rs.getLong("n");
                 });

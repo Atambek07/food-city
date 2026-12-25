@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -126,6 +127,38 @@ class ReportApiTest extends OrderApiTestBase {
         mvc.perform(get("/api/admin/reports/revenue" + PERIOD)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/reports/revenue" + PERIOD).header("Authorization", "Bearer " + CASHIER))
                 .andExpect(status().isForbidden());
+    }
+
+    /** AT-13b: менеджер видит отчёт только своей точки (точка из токена), админ-путь ему закрыт. */
+    @Test
+    void managerSeesOnlyOwnVenue() throws Exception {
+        String kese = TestJwt.access("21", "VENUE_MANAGER", Map.of("venueId", 1L));
+        String tez = TestJwt.access("22", "VENUE_MANAGER", Map.of("venueId", 2L));
+        assertThat(manager(kese, "revenue", "")).isEqualTo(new Table(List.of("date", "orders", "revenue"), List.of(
+                List.of("2025-01-10", "1", "700.00"), List.of("2025-01-11", "1", "350.00"))));
+        // у Tez Tez пицца заказа B отменена — остаётся только пицца A
+        assertThat(manager(tez, "revenue", "").rows()).containsExactly(List.of("2025-01-10", "1", "590.00"));
+        assertThat(manager(kese, "top-dishes", "").rows()).extracting(r -> r.get(1)).containsOnly("KESE Чайкана");
+        assertThat(manager(tez, "cooking-time", "").rows()).extracting(r -> r.getFirst()).containsExactly("Tez Tez Pizza");
+        long keseHours = manager(kese, "hourly-load", "").rows().stream().mapToLong(r -> Long.parseLong(r.get(1))).sum();
+        assertThat(keseHours).as("A, B и неоплаченный C — в каждом есть плов KESE").isEqualTo(3);
+
+        mvc.perform(get("/api/manage/reports/revenue" + PERIOD).header("Authorization", "Bearer " + kese)
+                        .accept("text/csv"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("2025-01-10,1,700.00")));
+        mvc.perform(get("/api/admin/reports/revenue" + PERIOD).header("Authorization", "Bearer " + kese))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/manage/reports/revenue" + PERIOD).header("Authorization", "Bearer " + CASHIER))
+                .andExpect(status().isForbidden());
+    }
+
+    private Table manager(String token, String report, String extra) throws Exception {
+        String json = mvc.perform(get("/api/manage/reports/" + report + PERIOD + extra)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return objectMapper.readValue(json, Table.class);
     }
 
     record Table(List<String> columns, List<List<String>> rows) {

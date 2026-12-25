@@ -20,6 +20,7 @@ export function ManagerTabs() {
       <NavLink to="/stop-list" className={tab}>{t('manage.stopList')}</NavLink>
       <NavLink to="/manage/hours" className={tab}>{t('manage.hours')}</NavLink>
       <NavLink to="/manage/cooks" className={tab}>{t('manage.cooks')}</NavLink>
+      <NavLink to="/manage/report" className={tab}>{t('manage.report')}</NavLink>
       <NavLink to="/manage/reviews" className={tab}>{t('reviews.title')}</NavLink>
     </nav>
   )

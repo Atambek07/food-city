@@ -20,6 +20,7 @@ import { ManageCooksPage, ManagerTabs } from './features/manage/ManageCooksPage'
 import { ManageHoursPage } from './features/manage/ManageHoursPage'
 import { ManageMenuPage } from './features/manage/ManageMenuPage'
 import { StopListPage } from './features/manage/StopListPage'
+import { ManageReportPage } from './features/manage/ManageReportPage'
 import { ManageReviewsPage } from './features/reviews/Reviews'
 import { WaiterPage } from './features/waiter/WaiterPage'
 import { CashierPage } from './features/cashier/CashierPage'
@@ -56,6 +57,7 @@ export default function App() {
       <Route path="/manage/menu/*" element={<RequireRole roles={['VENUE_MANAGER']}><ManageMenuPage /></RequireRole>} />
       <Route path="/manage/hours" element={<RequireRole roles={['VENUE_MANAGER']}><ManageHoursPage /></RequireRole>} />
       <Route path="/stop-list" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><StopListPage /></RequireRole>} />
+      <Route path="/manage/report" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReportPage /></RequireRole>} />
       <Route path="/manage/reviews" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReviewsPage tabs={<ManagerTabs />} /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
