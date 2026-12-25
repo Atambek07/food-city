@@ -56,7 +56,8 @@ class VenueApiTest {
                 .andExpect(jsonPath("$.name.ru").value("Кесе Чайкана"))
                 .andExpect(jsonPath("$.ratingAvg").value(0))
                 .andExpect(jsonPath("$.isPaused").value(false))
-                .andExpect(jsonPath("$.isOpenNow").value(true))
+                // часов у новой точки ещё нет — она закрыта (BK-08), пока менеджер или админ не задаст часы
+                .andExpect(jsonPath("$.isOpenNow").value(false))
                 .andExpect(jsonPath("$.hours", hasSize(0)))
                 .andExpect(jsonPath("$.paused").doesNotExist());
 
