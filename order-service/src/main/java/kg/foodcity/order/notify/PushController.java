@@ -83,7 +83,30 @@ public class PushController {
         save(TgSubscription.SubjectType.RESERVATION, token, body);
     }
 
+    /**
+     * Push-сервисы браузеров: Chrome/Edge (FCM), Firefox (Mozilla), Safari (Apple), старый Edge (WNS). Другой хост —
+     * 400: сервер сам шлёт POST на этот адрес, без списка это был бы запрос во внутреннюю сеть по воле гостя (SSRF).
+     */
+    static boolean knownPushService(String endpoint) {
+        try {
+            java.net.URI uri = java.net.URI.create(endpoint);
+            String host = uri.getHost();
+            if (!"https".equals(uri.getScheme()) || host == null || uri.getUserInfo() != null) {
+                return false;
+            }
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            return java.util.Set.of("fcm.googleapis.com", "android.googleapis.com",
+                    "updates.push.services.mozilla.com", "web.push.apple.com").contains(host)
+                    || host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com");
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private void save(TgSubscription.SubjectType type, String token, Subscription body) {
+        if (!knownPushService(body.endpoint())) {
+            throw new BadRequestException("Адрес подписки не от сервиса уведомлений браузера");
+        }
         // повтор того же браузера в лимит не упирается
         if (!subscriptions.exists(type, token, body.endpoint()) && subscriptions.count(type, token) >= MAX_PER_SUBJECT) {
             throw new ConflictException("Слишком много подписок на уведомления");

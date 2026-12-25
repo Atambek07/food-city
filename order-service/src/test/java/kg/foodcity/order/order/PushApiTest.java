@@ -66,6 +66,13 @@ class PushApiTest extends OrderApiTestBase {
 
         subscribe("orders", "A".repeat(32), ENDPOINT).andExpect(status().isNotFound());
         subscribe("orders", order.publicToken(), "http://evil.test/push").andExpect(status().isBadRequest());
+        // не push-сервис браузера: сервер не должен слать POST во внутреннюю сеть (SSRF)
+        subscribe("orders", order.publicToken(), "https://169.254.169.254/latest").andExpect(status().isBadRequest());
+        subscribe("orders", order.publicToken(), "https://core-service:8081/internal/x").andExpect(status().isBadRequest());
+        subscribe("orders", order.publicToken(), "https://fcm.googleapis.com.evil.test/x").andExpect(status().isBadRequest());
+        subscribe("orders", order.publicToken(), "https://updates.push.services.mozilla.com/wpush/v2/abc")
+                .andExpect(status().isNoContent());
+        assertThat(count()).isEqualTo(2);
         mvc.perform(post("/api/orders/{t}/push-subscribe", order.publicToken())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"endpoint\":\"" + ENDPOINT + "\"}"))
                 .andExpect(status().isBadRequest());
