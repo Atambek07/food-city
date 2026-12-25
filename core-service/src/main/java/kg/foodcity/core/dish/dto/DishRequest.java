@@ -5,8 +5,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalTime;
@@ -38,10 +39,14 @@ public record DishRequest(
         @Min(value = 1, message = "Время готовки — от 1 минуты")
         Integer prepMinutes,
 
-        // null или не пришло → пустой список; «острое», «вегетарианское» — до 20 тегов по 50 символов
+        // null или не пришло → пустой список; до 20 тегов. Тег — код латиницей, как в поиске: spicy, vegetarian
+        // (решение Атамбека: KG/RU переводит фронт). Три проверки вместе = ^[a-z0-9-]{1,50}$, но у каждой
+        // своё сообщение. «Spicy» или «острое» → 400, молча в нижний регистр не переводим.
         @Size(max = 20, message = "Не больше 20 тегов")
-        List<@NotBlank(message = "Тег не может быть пустым")
-             @Size(max = 50, message = "Тег — не длиннее 50 символов") String> tags,
+        List<@NotEmpty(message = "Тег не может быть пустым")
+             @Size(max = 50, message = "Тег — не длиннее 50 символов")
+             @Pattern(regexp = "[a-z0-9-]*",
+                      message = "Тег — латиница в нижнем регистре, цифры и дефис, например spicy") String> tags,
 
         // null или не пришло → true (блюдо доступно)
         Boolean available,

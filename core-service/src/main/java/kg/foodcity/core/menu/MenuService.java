@@ -1,0 +1,124 @@
+package kg.foodcity.core.menu;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import kg.foodcity.core.category.Category;
+import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.dish.Dish;
+import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.menu.dto.DishPageResponse;
+import kg.foodcity.core.menu.dto.MenuCategoryResponse;
+import kg.foodcity.core.menu.dto.MenuResponse;
+import kg.foodcity.core.modifier.ModifierLoader;
+import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
+import kg.foodcity.core.venue.VenueService;
+import kg.foodcity.core.venue.dto.VenueResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Публичное меню точки и поиск блюд для гостя (ТЗ §6.2): без входа.
+ * <p>
+ * Меню собирается пачками, а не по запросу на блюдо (нет N+1): точка, категории, блюда, группы, варианты —
+ * 5 запросов к БД при любом числе блюд, а из кэша — 1 (только точка). Поиск — тоже пачками: страница блюд,
+ * затем их модификаторы; поиск не кэшируем — вариантов запросов слишком много.
+ */
+@Service
+@Transactional(readOnly = true)
+public class MenuService {
+
+    /** Блюд на странице поиска (подтвердил Атамбек, BK-06). */
+    public static final int PAGE_SIZE = 20;
+
+    private final VenueService venueService;
+    private final CategoryRepository categoryRepository;
+    private final DishRepository dishRepository;
+    private final ModifierLoader modifierLoader;
+    private final MenuCache menuCache;
+
+    public MenuService(VenueService venueService, CategoryRepository categoryRepository,
+            DishRepository dishRepository, ModifierLoader modifierLoader, MenuCache menuCache) {
+        this.venueService = venueService;
+        this.categoryRepository = categoryRepository;
+        this.dishRepository = dishRepository;
+        this.modifierLoader = modifierLoader;
+        this.menuCache = menuCache;
+    }
+
+    /**
+     * Меню точки по slug из адреса. Нет такой точки → 404. Блюда в стоп-листе остаются, с available=false.
+     * Точка читается каждый раз (её isOpenNow зависит от времени), категории с блюдами — из кэша {@link MenuCache}.
+     */
+    public MenuResponse findBySlug(String slug) {
+        VenueResponse venue = venueService.findBySlug(slug);
+        List<MenuCategoryResponse> categories = menuCache.get(venue.id(), () -> load(venue.id()));
+        return new MenuResponse(venue, visibleNow(categories), List.of());
+    }
+
+    /**
+     * Поиск по всем точкам, в том числе на паузе: текст в названии KG или RU (без учёта регистра) и все теги
+     * из фильтра. Блюда в стоп-листе тоже находятся — с available=false. Порядок — по id: страницы не «прыгают».
+     *
+     * @param q    текст поиска; пусто или null — без условия по названию
+     * @param tags коды тегов ({@code spicy}, {@code vegetarian}); пустые значения и повторы отбрасываем
+     * @param page номер страницы с 0 (проверен в контроллере)
+     */
+    public DishPageResponse search(String q, List<String> tags, int page) {
+        Page<Dish> found = dishRepository.search(containsPattern(q), tagFilter(tags), PageRequest.of(page, PAGE_SIZE));
+        Map<Long, List<ModifierGroupResponse>> groups =
+                modifierLoader.forDishes(found.getContent().stream().map(Dish::getId).toList());
+        List<DishResponse> items = found.getContent().stream()
+                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .toList();
+        return DishPageResponse.from(found, items);
+    }
+
+    /**
+     * Текст гостя → шаблон LIKE «содержит». {@code %} и {@code _} в LIKE — особые символы (любая строка, любой
+     * символ), поэтому экранируем их: «50%» ищет именно «50%», а не всё подряд.
+     */
+    static String containsPattern(String q) {
+        String text = q == null ? "" : q.strip();
+        return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    }
+
+    /** Теги → строка через запятую для {@code string_to_array} в запросе; без тегов — пустая строка. */
+    static String tagFilter(List<String> tags) {
+        if (tags == null) {
+            return "";
+        }
+        return tags.stream().map(String::strip).filter(tag -> !tag.isEmpty()).distinct()
+                .collect(Collectors.joining(","));
+    }
+
+    /** Категории точки (sort_order, id) → их блюда (id) → группы модификаторов с вариантами. */
+    private List<MenuCategoryResponse> load(Long venueId) {
+        List<Category> categories = categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(venueId);
+        List<Dish> dishes = dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(venueId);
+        Map<Long, List<ModifierGroupResponse>> groups =
+                modifierLoader.forDishes(dishes.stream().map(Dish::getId).toList());
+        // LinkedHashMap и toList сохраняют порядок из запроса: внутри категории блюда остаются по id
+        Map<Long, List<DishResponse>> dishesByCategory = dishes.stream()
+                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .collect(Collectors.groupingBy(DishResponse::categoryId, LinkedHashMap::new, Collectors.toList()));
+        return categories.stream()
+                .map(category -> MenuCategoryResponse.from(category,
+                        dishesByCategory.getOrDefault(category.getId(), List.of())))
+                .toList();
+    }
+
+    /**
+     * Что из меню гость видит прямо сейчас. Сюда BK-07 добавит правило расписания: блюдо вне своих часов
+     * (availableFrom–availableTo, Asia/Bishkek; например завтрак после 12:00) в меню не отдаётся.
+     * Фильтр идёт поверх кэша на каждый запрос, потому что зависит от времени. Пока у меню нет правил,
+     * зависящих от времени, поэтому список возвращается как есть.
+     */
+    private static List<MenuCategoryResponse> visibleNow(List<MenuCategoryResponse> categories) {
+        return categories;
+    }
+}

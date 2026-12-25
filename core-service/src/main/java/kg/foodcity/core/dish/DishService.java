@@ -12,6 +12,7 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import org.springframework.stereotype.Service;
@@ -33,14 +34,17 @@ public class DishService {
     private final OwnershipGuard ownershipGuard;
     private final FileStorage fileStorage;
     private final ModifierLoader modifierLoader;
+    private final MenuCache menuCache;
 
     public DishService(DishRepository dishRepository, CategoryRepository categoryRepository,
-            OwnershipGuard ownershipGuard, FileStorage fileStorage, ModifierLoader modifierLoader) {
+            OwnershipGuard ownershipGuard, FileStorage fileStorage, ModifierLoader modifierLoader,
+            MenuCache menuCache) {
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
         this.ownershipGuard = ownershipGuard;
         this.fileStorage = fileStorage;
         this.modifierLoader = modifierLoader;
+        this.menuCache = menuCache;
     }
 
     /**
@@ -72,6 +76,8 @@ public class DishService {
         // точка — из токена, не из запроса; version в POST не нужна — её выдаст Hibernate (0)
         dish.setVenueId(venueId);
         apply(request, dish);
+        // меню гостя изменилось — кэш меню этой точки сбросится после коммита (BK-06)
+        menuCache.evictAfterCommit(venueId);
         // у нового блюда групп модификаторов ещё нет
         return DishResponse.from(dishRepository.save(dish), List.of());
     }
@@ -89,6 +95,7 @@ public class DishService {
         apply(request, dish);
         // UPDATE сейчас, а не при коммите: так в ответ попадёт уже новая version, и следующий PUT с ней пройдёт
         dishRepository.flush();
+        menuCache.evictAfterCommit(dish.getVenueId());
         return withModifiers(dish);
     }
 
@@ -101,6 +108,7 @@ public class DishService {
         dishRepository.flush();
         // фото удаляем только после коммита: если удаление блюда откатится, блюдо останется с живым фото
         fileStorage.deleteAfterCommit(dish.getImageUrl());
+        menuCache.evictAfterCommit(dish.getVenueId());
     }
 
     /**
@@ -120,6 +128,7 @@ public class DishService {
         dish.setImageUrl(newUrl);
         dishRepository.flush();
         fileStorage.deleteAfterCommit(oldUrl);
+        menuCache.evictAfterCommit(dish.getVenueId());
         return withModifiers(dish);
     }
 

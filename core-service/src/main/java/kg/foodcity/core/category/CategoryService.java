@@ -7,6 +7,7 @@ import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.menu.MenuCache;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +26,14 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final DishRepository dishRepository;
     private final OwnershipGuard ownershipGuard;
+    private final MenuCache menuCache;
 
     public CategoryService(CategoryRepository categoryRepository, DishRepository dishRepository,
-            OwnershipGuard ownershipGuard) {
+            OwnershipGuard ownershipGuard, MenuCache menuCache) {
         this.categoryRepository = categoryRepository;
         this.dishRepository = dishRepository;
         this.ownershipGuard = ownershipGuard;
+        this.menuCache = menuCache;
     }
 
     /** Категории только своей точки: чужие в список не попадают вовсе. */
@@ -50,6 +53,8 @@ public class CategoryService {
         // точка — из токена, не из запроса
         category.setVenueId(ownershipGuard.currentVenueId());
         apply(request, category);
+        // меню гостя изменилось — кэш меню этой точки сбросится после коммита (BK-06)
+        menuCache.evictAfterCommit(category.getVenueId());
         return CategoryResponse.from(categoryRepository.save(category));
     }
 
@@ -57,6 +62,7 @@ public class CategoryService {
     public CategoryResponse update(Long id, CategoryRequest request) {
         Category category = getOwnCategory(id);
         apply(request, category);
+        menuCache.evictAfterCommit(category.getVenueId());
         return CategoryResponse.from(category);
     }
 
@@ -74,6 +80,7 @@ public class CategoryService {
         } catch (DataIntegrityViolationException e) {
             throw new ConflictException(HAS_DISHES);
         }
+        menuCache.evictAfterCommit(category.getVenueId());
     }
 
     /** Нет такой категории → 404; категория другой точки → 403. */

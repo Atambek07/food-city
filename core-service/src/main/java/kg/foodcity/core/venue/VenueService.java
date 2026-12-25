@@ -35,6 +35,13 @@ public class VenueService {
         return VenueResponse.from(getVenue(id));
     }
 
+    /** Точка по slug — для публичного меню {@code GET /api/venues/{slug}/menu} (BK-06). Нет такой → 404. */
+    public VenueResponse findBySlug(String slug) {
+        return venueRepository.findBySlug(slug)
+                .map(VenueResponse::from)
+                .orElseThrow(() -> new NotFoundException("Точка не найдена"));
+    }
+
     @Transactional
     public VenueResponse create(VenueRequest request) {
         // Проверяем заранее ради понятного текста ошибки; от гонки двух запросов защищает UNIQUE в БД (→ тоже 409)

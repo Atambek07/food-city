@@ -55,6 +55,25 @@ class VenueServiceTest {
     }
 
     @Test
+    void findBySlugReturnsVenueForPublicMenu() {
+        when(venueRepository.findBySlug("kese")).thenReturn(Optional.of(venue("kese")));
+
+        VenueResponse result = venueService.findBySlug("kese");
+
+        assertThat(result.slug()).isEqualTo("kese");
+        assertThat(result.name()).isEqualTo(new LocalizedText("kese kg", "kese ru"));
+    }
+
+    @Test
+    void findBySlugThrowsNotFoundForUnknownSlug() {
+        when(venueRepository.findBySlug("nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> venueService.findBySlug("nope"))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Точка не найдена");
+    }
+
+    @Test
     void createSavesAllFieldsFromRequest() {
         when(venueRepository.existsBySlug("kese")).thenReturn(false);
         when(venueRepository.save(any(Venue.class))).thenAnswer(call -> call.getArgument(0));

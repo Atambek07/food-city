@@ -23,6 +23,7 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.ModifierType;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
@@ -62,6 +63,9 @@ class DishServiceTest {
     // mock без настройки отдаёт пустой список и пустую карту — у блюд этого теста модификаторов нет
     @Mock
     ModifierLoader modifierLoader;
+
+    @Mock
+    MenuCache menuCache;
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
@@ -124,6 +128,8 @@ class DishServiceTest {
         assertThat(result.tags()).isEmpty();
         assertThat(result.available()).isTrue();
         assertThat(result.modifierGroups()).isEmpty();
+        // меню гостя изменилось — кэш меню своей точки сбросится после коммита
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -143,14 +149,14 @@ class DishServiceTest {
         when(dishRepository.save(any(Dish.class))).thenAnswer(call -> call.getArgument(0));
         DishRequest request = new DishRequest(10L, new LocalizedText("Манты", "Манты"),
                 new LocalizedText("Буу менен", "На пару"), new BigDecimal("280.50"), "325/30 г", 25,
-                List.of("острое"), false, LocalTime.of(8, 0), LocalTime.of(12, 0), null);
+                List.of("spicy"), false, LocalTime.of(8, 0), LocalTime.of(12, 0), null);
 
         DishResponse result = dishService.create(request);
 
         assertThat(result.description()).isEqualTo(new LocalizedText("Буу менен", "На пару"));
         assertThat(result.weight()).isEqualTo("325/30 г");
         assertThat(result.prepMinutes()).isEqualTo(25);
-        assertThat(result.tags()).containsExactly("острое");
+        assertThat(result.tags()).containsExactly("spicy");
         assertThat(result.available()).isFalse();
         assertThat(result.availableFrom()).isEqualTo(LocalTime.of(8, 0));
         assertThat(result.availableTo()).isEqualTo(LocalTime.of(12, 0));
@@ -174,11 +180,12 @@ class DishServiceTest {
         when(dishRepository.findById(100L)).thenReturn(Optional.of(dish(100L, OWN, 3L)));
         ownCategory();
 
-        DishResponse result = dishService.update(100L, request(10L, "400.00", 3L, List.of("вегетарианское"), true));
+        DishResponse result = dishService.update(100L, request(10L, "400.00", 3L, List.of("vegetarian"), true));
 
         assertThat(result.price().toPlainString()).isEqualTo("400.00");
-        assertThat(result.tags()).containsExactly("вегетарианское");
+        assertThat(result.tags()).containsExactly("vegetarian");
         verify(dishRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -246,6 +253,7 @@ class DishServiceTest {
         // сразу не удаляем: файл сотрётся только после коммита транзакции
         verify(fileStorage).deleteAfterCommit("/files/dishes/old.png");
         verify(fileStorage, never()).delete(any());
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -264,6 +272,7 @@ class DishServiceTest {
         verify(fileStorage).deleteAfterCommit("/files/dishes/old.png");
         verify(fileStorage).deleteOnRollback("/files/dishes/new.png");
         verify(fileStorage, never()).delete(any());
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -275,6 +284,7 @@ class DishServiceTest {
         assertThatThrownBy(() -> dishService.uploadImage(200L, file)).isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> dishService.uploadImage(999L, file)).isInstanceOf(NotFoundException.class);
         verify(fileStorage, never()).saveImage(any(), any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     private void ownCategory() {

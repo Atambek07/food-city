@@ -8,6 +8,7 @@ import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.dto.ModifierOptionRequest;
 import kg.foodcity.core.modifier.dto.ModifierOptionResponse;
 import org.springframework.stereotype.Service;
@@ -26,13 +27,15 @@ public class ModifierOptionService {
     private final ModifierGroupRepository groupRepository;
     private final DishRepository dishRepository;
     private final OwnershipGuard ownershipGuard;
+    private final MenuCache menuCache;
 
     public ModifierOptionService(ModifierOptionRepository optionRepository, ModifierGroupRepository groupRepository,
-            DishRepository dishRepository, OwnershipGuard ownershipGuard) {
+            DishRepository dishRepository, OwnershipGuard ownershipGuard, MenuCache menuCache) {
         this.optionRepository = optionRepository;
         this.groupRepository = groupRepository;
         this.dishRepository = dishRepository;
         this.ownershipGuard = ownershipGuard;
+        this.menuCache = menuCache;
     }
 
     /** Варианты группы (и в стоп-листе тоже). Группы нет → пустой список; группа другой точки → 403. */
@@ -55,6 +58,7 @@ public class ModifierOptionService {
         requireOwnGroup(request.groupId());
         ModifierOption option = new ModifierOption();
         apply(request, option);
+        menuChanged();
         return ModifierOptionResponse.from(optionRepository.save(option));
     }
 
@@ -65,6 +69,7 @@ public class ModifierOptionService {
         requireOwnGroup(request.groupId());
         apply(request, option);
         optionRepository.flush();
+        menuChanged();
         return ModifierOptionResponse.from(option);
     }
 
@@ -72,6 +77,15 @@ public class ModifierOptionService {
     public void delete(Long id) {
         optionRepository.delete(getOwnOption(id));
         optionRepository.flush();
+        menuChanged();
+    }
+
+    /**
+     * Меню гостя изменилось — кэш меню точки сбросится после коммита (BK-06). Владение уже проверено:
+     * группа варианта — блюда точки из токена, поэтому точку берём из токена.
+     */
+    private void menuChanged() {
+        menuCache.evictAfterCommit(ownershipGuard.currentVenueId());
     }
 
     /** Нет такого варианта → 404; вариант блюда другой точки → 403. */
