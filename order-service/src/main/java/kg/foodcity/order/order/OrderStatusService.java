@@ -69,6 +69,17 @@ public class OrderStatusService {
         return change(venueOrderId, VenueOrderStatus.NEW, changedBy);
     }
 
+    /**
+     * Планировщик предзаказов (AT-09a): то же, что {@link #release}, но если подзаказ уже не {@code SCHEDULED}
+     * (пока ждали блокировку, его отменили или выпустили) — ничего не делает, без 409.
+     */
+    public void releaseIfScheduled(Long venueOrderId, String changedBy) {
+        VenueOrder venueOrder = findLocked(venueOrderId);
+        if (venueOrder.getStatus() == VenueOrderStatus.SCHEDULED) {
+            moveAndSync(venueOrder, VenueOrderStatus.NEW, changedBy);
+        }
+    }
+
     /** Повар принял подзаказ и подтвердил или изменил время готовности (ТЗ §3): {@code NEW → COOKING}. */
     public VenueOrder accept(Long venueOrderId, int etaMinutes, String changedBy) {
         if (etaMinutes <= 0) {

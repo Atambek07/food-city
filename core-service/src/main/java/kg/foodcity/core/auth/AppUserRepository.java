@@ -24,4 +24,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     List<AppUser> findAllByOrderByIdAsc();
 
     List<AppUser> findAllByRoleOrderByIdAsc(Role role);
+
+    List<AppUser> findAllByRoleAndVenueIdOrderByIdAsc(Role role, Long venueId);
 }

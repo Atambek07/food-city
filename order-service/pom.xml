@@ -69,6 +69,44 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
+        <!-- Web Push (ТЗ §12 [Э2], AT-14b-webpush): VAPID и шифрование aes128gcm (architecture.md §3) -->
+        <dependency>
+            <groupId>nl.martijndwars</groupId>
+            <artifactId>web-push</artifactId>
+            <version>5.1.2</version>
+            <exclusions>
+                <!-- старый bcprov-jdk15on заменён актуальным jdk18on ниже; CLI и второй HTTP-клиент не нужны -->
+                <exclusion>
+                    <groupId>org.bouncycastle</groupId>
+                    <artifactId>bcprov-jdk15on</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.beust</groupId>
+                    <artifactId>jcommander</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.asynchttpclient</groupId>
+                    <artifactId>async-http-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.87</version>
+        </dependency>
+        <!-- PushService шлёт через Apache HttpAsyncClient 4 (у web-push он в runtime, а нам нужен код ответа) -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpasyncclient</artifactId>
+            <version>4.1.5</version>
+        </dependency>
+        <!-- VAPID JWT; PushService.send объявляет JoseException, нужен при компиляции -->
+        <dependency>
+            <groupId>org.bitbucket.b_c</groupId>
+            <artifactId>jose4j</artifactId>
+            <version>0.9.7</version>
+        </dependency>
         <!-- Telegram-бот (ТЗ §12, AT-11): long polling и HTTP-клиент Bot API -->
         <dependency>
             <groupId>org.telegram</groupId>

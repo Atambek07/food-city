@@ -16,10 +16,14 @@ import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
 import { KitchenPage } from './features/kitchen/KitchenPage'
+import { ManageCooksPage } from './features/manage/ManageCooksPage'
 import { WaiterPage } from './features/waiter/WaiterPage'
 import { CashierPage } from './features/cashier/CashierPage'
 import { AdminPage } from './features/admin/AdminPage'
 import { BoardPage } from './features/board/BoardPage'
+import { BookingPage } from './features/booking/BookingPage'
+import { ReservationPage } from './features/booking/ReservationPage'
+import { CashierBookingsPage } from './features/cashier/CashierBookingsPage'
 
 export default function App() {
   useClearOnLogout()
@@ -33,6 +37,8 @@ export default function App() {
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/pay/:paymentId" element={<PayPage />} />
         <Route path="/o/:token" element={<StatusPage />} />
+        <Route path="/booking" element={<BookingPage />} />
+        <Route path="/b/:token" element={<ReservationPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/me" element={<MePage />} />
@@ -41,8 +47,10 @@ export default function App() {
       <Route path="/bank/pay/:id" element={<BankPage />} />
       <Route path="/staff/login" element={<StaffLoginPage />} />
       <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />
+      <Route path="/manage/cooks" element={<RequireRole roles={['VENUE_MANAGER']}><ManageCooksPage /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
+      <Route path="/cashier/bookings" element={<RequireRole roles={['CASHIER', 'ADMIN']}><CashierBookingsPage /></RequireRole>} />
       <Route path="/admin/*" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
       <Route path="/board" element={<BoardPage />} />
     </Routes>

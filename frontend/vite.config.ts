@@ -21,6 +21,8 @@ export default defineConfig({
         start_url: '/',
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
       },
+      // Web Push (AT-14b-webpush): обработчики push и клика по уведомлению — в public/push-sw.js
+      workbox: { importScripts: ['push-sw.js'] },
     }),
   ],
   server: {

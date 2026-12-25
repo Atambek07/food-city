@@ -58,6 +58,60 @@ describe('AdminPage', () => {
     expect(bodyOf(fetchMock, 'PUT /core/api/admin/venues/1')).toMatchObject({ slug: 'kese', isPaused: true, logoUrl: '/kese.png' })
   })
 
+  it('зоны: столы зоны номерами, новая зона; у стола — выбор зоны своего зала', async () => {
+    const zone = { id: 5, hallId: 3, name: { kg: 'Юрта', ru: 'Юрта' }, capacity: 14, tableIds: [11] }
+    const tables = [{ id: 11, hallId: 3, number: '1-07', capacity: 6, bookable: true, zoneId: 5, active: true, qrToken: 'q' }]
+    const fetchMock = mockFetch({
+      'GET /core/api/admin/zones': [zone],
+      'GET /core/api/admin/halls': [...halls, { id: 4, name: { kg: '2-кабат', ru: '2 этаж' }, floor: 2, bookable: true }],
+      'GET /core/api/admin/tables': tables,
+      'POST /core/api/admin/zones': { ...zone, id: 6 },
+      'PUT /core/api/admin/tables/11': tables[0],
+    })
+    const user = userEvent.setup()
+    page('/admin/zones')
+    const row = (await screen.findByText('Юрта')).closest('tr')!
+    expect(await within(row).findByText('1-07')).toBeInTheDocument()
+    expect(within(row).getByText('1 этаж')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Добавить' }))
+    const form = screen.getByRole('form', { name: 'Добавить' })
+    await user.selectOptions(within(form).getByLabelText('Зал'), '3')
+    await user.type(within(form).getByLabelText('Название KG'), 'Терраса')
+    await user.type(within(form).getByLabelText('Название RU'), 'Терраса')
+    await user.click(within(form).getByRole('button', { name: 'Сохранить' }))
+    expect(bodyOf(fetchMock, 'POST /core/api/admin/zones')).toEqual({ hallId: 3, name: { kg: 'Терраса', ru: 'Терраса' }, capacity: 10 })
+
+    await user.click(screen.getByRole('link', { name: 'Столы' }))
+    await user.click(await screen.findByRole('button', { name: 'Изменить' }))
+    const tableForm = screen.getByRole('form', { name: 'Изменить' })
+    expect(within(tableForm).getByLabelText('Зона')).toHaveValue('5')
+    // другой зал — зона прежнего зала не годится
+    await user.selectOptions(within(tableForm).getByLabelText('Зал'), '4')
+    expect(within(tableForm).getByLabelText('Зона')).toHaveValue('')
+    await user.click(within(tableForm).getByRole('button', { name: 'Сохранить' }))
+    expect(bodyOf(fetchMock, 'PUT /core/api/admin/tables/11')).toMatchObject({ hallId: 4, zoneId: null })
+  })
+
+  it('столы: «Все QR (PDF)» скачивает PDF выбранного зала', async () => {
+    const fetchMock = mockFetch({
+      'GET /core/api/admin/tables': [],
+      'GET /core/api/admin/tables?hallId=3': [],
+      'GET /core/api/admin/halls': halls,
+      'GET /core/api/admin/zones': [],
+      'GET /core/api/admin/tables/qr.pdf?hallId=3': {},
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:qr'), revokeObjectURL: vi.fn() }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const user = userEvent.setup()
+    page('/admin/tables')
+    await screen.findByRole('option', { name: '1 этаж' })
+    await user.selectOptions(screen.getByLabelText('Зал'), '3')
+    await user.click(screen.getByRole('button', { name: 'Все QR (PDF)' }))
+    await vi.waitFor(() => expect(click).toHaveBeenCalled())
+    expect(fetchMock.mock.calls.some(([url]) => url === '/core/api/admin/tables/qr.pdf?hallId=3')).toBe(true)
+    click.mockRestore()
+  })
+
   it('ссылка QR стола', () => {
     expect(tableUrl('ab c', 'https://foodcity.kg')).toBe('https://foodcity.kg/t/ab%20c')
   })

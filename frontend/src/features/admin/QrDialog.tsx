@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { useTranslation } from 'react-i18next'
-import type { Schemas } from '../../api/client'
+import { apiBlob, saveBlob, type Schemas } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 
 /** Ссылка стола для гостя: QR ведёт на `/t/{qrToken}` (ТЗ §3, BK-03). */
@@ -32,5 +32,32 @@ export function QrDialog({ table, onClose }: { table: Schemas['Table']; onClose:
         <button type="button" onClick={onClose} className="btn btn-secondary flex-1">{t('cashier.close')}</button>
       </div>
     </Dialog>
+  )
+}
+
+/**
+ * Все QR активных столов одним PDF (ТЗ §6.13, С9; GET /api/admin/tables/qr.pdf, 4 карточки на лист A4).
+ * PDF собирает сервер; файл скачивается — открыть и распечатать.
+ */
+export function QrPdfButton({ hallId }: { hallId: string }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const download = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      saveBlob(await apiBlob('core', `/api/admin/tables/qr.pdf${hallId ? `?hallId=${hallId}` : ''}`), 'food-city-qr.pdf')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col">
+      <button type="button" onClick={() => void download()} disabled={busy} className="btn btn-secondary">{t('admin.qrPdf')}</button>
+      {error && <span role="alert" className="text-sm text-st-cancel-ink">{error}</span>}
+    </div>
   )
 }

@@ -11,7 +11,7 @@ import { VenueHoursText } from '../home/HomePage'
 const item = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-12 items-center justify-between gap-2 rounded-xl px-3 font-semibold ${isActive ? 'bg-brand text-cream' : 'text-ink hover:bg-cream'}`
 
-/** Бургер-меню (дизайн V2-Burger): главная, точки с часами, корзина, мои заказы, вход, язык. Esc и тап по фону закрывают. */
+/** Бургер-меню (дизайн V2-Burger): главная, точки с часами, корзина, бронь стола, мои заказы, вход, язык. Esc и тап по фону закрывают. */
 export function BurgerMenu({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const l = useLocalized()
@@ -30,6 +30,7 @@ export function BurgerMenu({ onClose }: { onClose: () => void }) {
           </NavLink>
         ))}
         <NavLink to="/cart" onClick={onClose} className={item}>{t('cart.title')}</NavLink>
+        <NavLink to="/booking" onClick={onClose} className={item}>{t('booking.title')}</NavLink>
         <NavLink to="/me" onClick={onClose} className={item}>{t('nav.myOrders')}</NavLink>
         {!loggedIn && <NavLink to="/login" onClick={onClose} className={item}>{t('nav.login')}</NavLink>}
         <NavLink to="/privacy" onClick={onClose} className={item}>{t('nav.privacy')}</NavLink>
