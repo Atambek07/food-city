@@ -63,7 +63,8 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
         ...(type === 'DINE_IN' ? { tableQrToken: await resolveTableToken(form.table), serveToTable: true } : {}),
         items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds })),
         customerName: form.customerName.trim(),
-        phone: form.phone,
+        // телефон необязателен: заказ за гостя без телефона (ТЗ С7)
+        phone: form.phone.length > 4 ? form.phone : null,
         paymentMethod: 'CASH',
         lang: i18n.language === 'kg' ? 'kg' : 'ru',
         comment: form.comment.trim() || null,
@@ -144,7 +145,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
           <input value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} required maxLength={100} className="field mt-1" />
         </label>
         <label className="font-medium">{t('staffOrder.phone')}
-          <input type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value.replace(/[^\d+]/g, '') })} required pattern="\+996\d{9}" className="field mt-1" />
+          <input type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value.replace(/[^\d+]/g, '') })} pattern="\+996(\d{9})?" className="field mt-1" />
         </label>
         <label className="font-medium">{t('staffOrder.comment')}
           <input value={form.comment} onChange={(e) => set({ comment: e.target.value })} maxLength={500} className="field mt-1" />

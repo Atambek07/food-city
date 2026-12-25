@@ -29,7 +29,7 @@ public record CreateOrderRequest(
         @Size(max = 50, message = "Промокод длиннее 50 символов") String promoCode,
         BigDecimal pointsToUse,
         @NotBlank(message = "Укажите имя") @Size(max = 100, message = "Имя длиннее 100 символов") String customerName,
-        @NotNull(message = "Укажите телефон")
+        // обязателен для гостя; кассир и официант могут не указывать (ТЗ С7) — проверяет OrderService
         @Pattern(regexp = "^\\+996\\d{9}$", message = "Телефон в формате +996XXXXXXXXX")
         String phone,
         @NotNull(message = "Выберите способ оплаты") PaymentMethod paymentMethod,

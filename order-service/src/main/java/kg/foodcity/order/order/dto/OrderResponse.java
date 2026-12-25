@@ -99,6 +99,9 @@ public record OrderResponse(
 
     /** {@code +996555123442} → {@code +996 *** ** 42}. */
     static String maskPhone(String phone) {
+        if (phone == null) {
+            return null;
+        }
         return "+996 *** ** " + phone.substring(phone.length() - 2);
     }
 }

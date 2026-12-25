@@ -143,6 +143,9 @@ public class PromoService {
         Integer perPhoneLimit = promo.getPerPhoneLimit();
         // счётчик меняет native UPDATE ниже: устаревшую сущность в контексте не оставляем
         entityManager.detach(promo);
+        if (perPhoneLimit != null && phone == null) {
+            throw rejected("Для этого промокода нужен телефон гостя");
+        }
         if (perPhoneLimit != null) {
             dbLock.lock("promo:" + promoId + ":" + phone);
             if (promos.countUsageByPhone(promoId, phone) >= perPhoneLimit) {
