@@ -251,6 +251,7 @@
     "qrTitle": "{{number}} столдун QR",
     "print": "Басып чыгаруу",
     "qrHint": "Столго буйрутма берүү үчүн сканерлеңиз",
+    "qrPdf": "Бардык QR (PDF)",
     "name": "Аты",
     "email": "Email",
     "password": "Сырсөз",

@@ -29,7 +29,17 @@ export type ApiInit = RequestInit & { auth?: boolean }
  * Один вызов API. Префикс /core или /order срезают Vite-proxy и nginx.
  * Токен берётся из стора; язык ответа — по выбранному языку интерфейса.
  */
-export async function api<T>(service: Service, path: string, { auth = true, ...init }: ApiInit = {}): Promise<T> {
+export async function api<T>(service: Service, path: string, init: ApiInit = {}): Promise<T> {
+  const response = await request(service, path, init)
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+/** То же, что {@link api}, но тело — файл (PDF с QR столов). */
+export async function apiBlob(service: Service, path: string, init: ApiInit = {}): Promise<Blob> {
+  return (await request(service, path, init)).blob()
+}
+
+async function request(service: Service, path: string, { auth = true, ...init }: ApiInit): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('Accept-Language', i18n.language)
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
@@ -40,7 +50,7 @@ export async function api<T>(service: Service, path: string, { auth = true, ...i
   if (!response.ok) {
     throw new ApiError(await readProblem(response))
   }
-  return (response.status === 204 ? undefined : await response.json()) as T
+  return response
 }
 
 async function readProblem(response: Response): Promise<ProblemDetail> {

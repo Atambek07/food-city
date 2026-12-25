@@ -251,6 +251,7 @@
     "qrTitle": "QR стола {{number}}",
     "print": "Печать",
     "qrHint": "Отсканируйте, чтобы заказать к столу",
+    "qrPdf": "Все QR (PDF)",
     "name": "Имя",
     "email": "Email",
     "password": "Пароль",
