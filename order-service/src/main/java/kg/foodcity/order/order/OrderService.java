@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -114,6 +115,11 @@ public class OrderService {
         boolean waiter = "WAITER".equals(role);
         // сотрудник оформляет за гостя (официант у стола, кассир на кассе): лимит «1 неоплаченный на стол» не для него
         boolean staff = waiter || "CASHIER".equals(role);
+        // заказ без телефона — только за гостя от сотрудника (ТЗ С7); гость сам указывает телефон для связи
+        if (request.phone() == null && !staff) {
+            throw new BadRequestException("Проверьте поля формы",
+                    List.of(new FieldError("phone", "Укажите телефон")));
+        }
         if (waiter && request.type() != OrderType.DINE_IN) {
             throw new BadRequestException("Официант оформляет только заказ за столом");
         }
@@ -314,8 +320,12 @@ public class OrderService {
      * не проскочили разом.
      */
     private void checkUnpaidLimits(String phone, Long hallId, String tableNumber, boolean staff) {
-        dbLock.lock("phone:" + phone);
-        if (orderRepository.countUnpaidByPhone(phone) >= settings.getInt(SettingKey.CASHIER_UNPAID_PER_PHONE)) {
+        // без телефона (заказ сотрудника за гостя) лимит «на телефон» считать не по чему
+        if (phone != null) {
+            dbLock.lock("phone:" + phone);
+        }
+        if (phone != null
+                && orderRepository.countUnpaidByPhone(phone) >= settings.getInt(SettingKey.CASHIER_UNPAID_PER_PHONE)) {
             throw new ConflictException("На этот телефон уже есть неоплаченный заказ: оплатите его или выберите онлайн-оплату");
         }
         if (tableNumber != null && !staff) {
