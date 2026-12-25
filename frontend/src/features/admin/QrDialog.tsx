@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { useTranslation } from 'react-i18next'
-import { apiBlob, type Schemas } from '../../api/client'
+import { apiBlob, saveBlob, type Schemas } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 
 /** Ссылка стола для гостя: QR ведёт на `/t/{qrToken}` (ТЗ §3, BK-03). */
@@ -47,13 +47,7 @@ export function QrPdfButton({ hallId }: { hallId: string }) {
     setBusy(true)
     setError('')
     try {
-      const blob = await apiBlob('core', `/api/admin/tables/qr.pdf${hallId ? `?hallId=${hallId}` : ''}`)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'food-city-qr.pdf'
-      link.click()
-      URL.revokeObjectURL(url)
+      saveBlob(await apiBlob('core', `/api/admin/tables/qr.pdf${hallId ? `?hallId=${hallId}` : ''}`), 'food-city-qr.pdf')
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
