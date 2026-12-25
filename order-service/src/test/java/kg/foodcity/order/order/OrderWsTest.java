@@ -314,6 +314,13 @@ class OrderWsTest {
                     public void handleFrame(StompHeaders headers, Object payload) {
                         error.complete(String.valueOf(headers.getFirst("message")));
                     }
+
+                    // сервер после ERROR закрывает соединение; иногда клиент видит сначала закрытие, а не кадр —
+                    // это тот же отказ в подписке (в CI тест из-за этого падал по таймауту)
+                    @Override
+                    public void handleTransportError(StompSession session, Throwable exception) {
+                        error.complete("соединение закрыто: " + exception.getMessage());
+                    }
                 }).get(5, TimeUnit.SECONDS);
         sessions.add(session);
         session.subscribe(destination, new StompSessionHandlerAdapter() {
