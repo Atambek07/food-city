@@ -241,6 +241,39 @@ class VenueHoursApiTest {
                 .andExpect(jsonPath("$.errors[0].field").value("setHoursAdmin.hours[0].closeTime"));
     }
 
+    /**
+     * Шаг 5 карточки: список для гостя, админка и меню отдают настоящие часы и isOpenNow. Время запуска теста
+     * неизвестно, поэтому здесь только случаи, которые от него не зависят: 24/7 открыта всегда, без часов — закрыта
+     * всегда, на паузе — закрыта всегда. Переходы в 09:59/10:00 проверяют VenueScheduleTest и VenueServiceTest.
+     */
+    @Test
+    void venueListsAndMenuShowRealHoursAndOpenNow() throws Exception {
+        send(MANAGE, kese, manager(kese), week("00:00", "24:00")).andExpect(status().isOk());
+
+        for (String url : List.of("/api/venues", "/api/admin/venues")) {
+            mvc.perform(get(url).with(staff("ADMIN", null)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.slug == 'kese')].isOpenNow").value(true))
+                    .andExpect(jsonPath("$[?(@.slug == 'kese')].hours[6].dayOfWeek").value(7))
+                    .andExpect(jsonPath("$[?(@.slug == 'kese')].hours[6].closeTime").value("24:00"))
+                    .andExpect(jsonPath("$[?(@.slug == 'tez-tez')].isOpenNow").value(false))
+                    .andExpect(jsonPath("$[?(@.slug == 'tez-tez')].hours[*]", hasSize(0)));
+        }
+        mvc.perform(get("/api/venues/kese/menu"))
+                .andExpect(jsonPath("$.venue.isOpenNow").value(true))
+                .andExpect(jsonPath("$.venue.hours", hasSize(7)));
+
+        Venue paused = venueRepository.findById(kese).orElseThrow();
+        paused.setPaused(true);
+        venueRepository.save(paused);
+
+        mvc.perform(get("/api/admin/venues/{id}", kese).with(staff("ADMIN", null)))
+                .andExpect(jsonPath("$.isPaused").value(true))
+                .andExpect(jsonPath("$.isOpenNow").value(false))
+                .andExpect(jsonPath("$.hours", hasSize(7)));
+        mvc.perform(get("/api/venues/kese/menu")).andExpect(jsonPath("$.venue.isOpenNow").value(false));
+    }
+
     @Test
     void operationIdsMatchContract() throws Exception {
         mvc.perform(get("/v3/api-docs"))
