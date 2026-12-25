@@ -49,6 +49,28 @@ describe('MePage', () => {
     expect(useAuth.getState().accessToken).toBeNull()
   })
 
+  it('баллы: баланс и история операций (ТЗ §6.9)', async () => {
+    loginAs({ role: 'CUSTOMER' })
+    mockFetch({
+      'GET /core/api/me': user,
+      'GET /order/api/me/orders': [],
+      'GET /order/api/me/loyalty': {
+        balance: '76.70',
+        transactions: [
+          { type: 'EARN', amount: '26.70', orderId: 2, createdAt: '2026-12-25T12:00:00+06:00' },
+          { type: 'SPEND', amount: '-50.00', orderId: 2, createdAt: '2026-12-25T11:00:00+06:00' },
+        ],
+      },
+    })
+    renderMe()
+    const card = await screen.findByRole('region', { name: 'Баллы' })
+    expect(card).toHaveTextContent('76')
+    expect(card).toHaveTextContent('Начислено')
+    expect(card).toHaveTextContent('+26.70')
+    expect(card).toHaveTextContent('Оплата баллами')
+    expect(card).toHaveTextContent('-50.00')
+  })
+
   it('заказов у аккаунта нет — пустое состояние', async () => {
     loginAs({ role: 'CUSTOMER' })
     mockFetch({ 'GET /core/api/me': user, 'GET /order/api/me/orders': [], 'GET /core/api/me/reservations': [] })

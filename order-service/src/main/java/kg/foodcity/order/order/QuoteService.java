@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import kg.foodcity.order.loyalty.LoyaltyService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -45,15 +46,23 @@ public class QuoteService {
     private final SettingService settings;
     private final Clock clock;
     private final PromoService promoService;
+    private final LoyaltyService loyalty;
 
-    public QuoteService(CoreClient coreClient, SettingService settings, Clock clock, PromoService promoService) {
+    public QuoteService(CoreClient coreClient, SettingService settings, Clock clock, PromoService promoService,
+            LoyaltyService loyalty) {
         this.coreClient = coreClient;
         this.settings = settings;
         this.clock = clock;
         this.promoService = promoService;
+        this.loyalty = loyalty;
     }
 
     public QuoteResult quote(CartRequest request) {
+        return quote(request, null);
+    }
+
+    /** {@code customerId} — клиент из токена (null — гость или сотрудник): только он платит баллами (ТЗ §6.9). */
+    public QuoteResult quote(CartRequest request, Long customerId) {
         requireFieldsOfType(request);
         OffsetDateTime now = OffsetDateTime.now(clock);
         boolean preorder = request.type() == OrderType.PREORDER;
@@ -84,12 +93,17 @@ public class QuoteService {
                 discount = promo.discount();
             }
         }
-        // [Э2] баллы ещё не подключены (AT-14b): честно говорим об этом, а не молча игнорируем
-        if (request.pointsToUse() != null && request.pointsToUse().signum() > 0) {
-            errors.add(new FieldError("pointsToUse", "Оплата баллами пока недоступна"));
+        BigDecimal pointsUsed = ZERO;
+        if (request.pointsToUse() != null && request.pointsToUse().signum() != 0) {
+            LoyaltyService.Check points = loyalty.check(customerId, request.pointsToUse(), subtotal.subtract(discount));
+            if (points.error() != null) {
+                errors.add(points.error());
+            } else {
+                pointsUsed = points.points();
+            }
         }
-        BigDecimal total = subtotal.subtract(discount).add(deliveryFee);
-        return new QuoteResult(venues, core.table(), subtotal, discount, ZERO, deliveryFee, total,
+        BigDecimal total = subtotal.subtract(discount).subtract(pointsUsed).add(deliveryFee);
+        return new QuoteResult(venues, core.table(), subtotal, discount, pointsUsed, deliveryFee, total,
                 List.copyOf(errors), promo);
     }
 

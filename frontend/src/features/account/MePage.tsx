@@ -63,6 +63,8 @@ export function MePage() {
         </section>
       )}
 
+      {customer && <LoyaltyCard />}
+
       {accessToken && (
         <section aria-label={t('account.orders')}>
           <h2 className="mb-2 text-lg font-bold">{t('account.orders')}</h2>
@@ -130,5 +132,33 @@ export function MePage() {
 
       {accessToken && <button type="button" onClick={logout} className="btn btn-secondary">{t('staff.logout')}</button>}
     </main>
+  )
+}
+
+/** Баллы клиента (ТЗ §6.9, AT-14b-loyalty): баланс и последние операции. */
+function LoyaltyCard() {
+  const { t } = useTranslation()
+  const money = useMoney()
+  const account = useQuery({
+    queryKey: ['loyalty'],
+    queryFn: () => api<{ balance: string; transactions: { type: string; amount: string; orderId: number; createdAt: string }[] }>('order', '/api/me/loyalty'),
+  })
+  // второстепенный блок: пока грузится или не загрузился — не показываем, кабинет работает без него
+  if (!account.data) return null
+  return (
+    <section aria-label={t('loyalty.title')} className="rounded-2xl bg-white p-4">
+      <h2 className="flex justify-between text-lg font-bold"><span>{t('loyalty.title')}</span><span className="tabular-nums">{money(account.data.balance)}</span></h2>
+      <p className="text-sm text-muted">{t('loyalty.rules')}</p>
+      {account.data.transactions.length > 0 && (
+        <ul className="mt-2 grid gap-1 text-sm">
+          {account.data.transactions.slice(0, 10).map((tx) => (
+            <li key={`${tx.orderId}-${tx.type}`} className="flex justify-between">
+              <span>{t(`loyalty.tx.${tx.type}`)} · {new Date(tx.createdAt).toLocaleDateString()}</span>
+              <span className={`tabular-nums ${tx.amount.startsWith('-') ? '' : 'text-brand'}`}>{tx.amount.startsWith('-') ? '' : '+'}{tx.amount}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

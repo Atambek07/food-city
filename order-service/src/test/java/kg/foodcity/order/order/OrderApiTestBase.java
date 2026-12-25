@@ -43,6 +43,6 @@ abstract class OrderApiTestBase {
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE orders, order_counter, payment, bank_payment, tg_subscription, push_subscription RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription RESTART IDENTITY CASCADE");
     }
 }

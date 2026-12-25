@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import kg.foodcity.order.loyalty.LoyaltyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -72,12 +73,13 @@ public class OrderService {
     private final PaymentService paymentService;
     private final PaymentRepository paymentRepository;
     private final PromoService promoService;
+    private final LoyaltyService loyalty;
 
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
             ApplicationEventPublisher events,
-            PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService) {
+            PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService, LoyaltyService loyalty) {
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -92,6 +94,7 @@ public class OrderService {
         this.paymentService = paymentService;
         this.paymentRepository = paymentRepository;
         this.promoService = promoService;
+        this.loyalty = loyalty;
     }
 
     /** Результат оформления: заказ и признак «создан сейчас» (201) или «повтор ключа» (200). */
@@ -114,7 +117,7 @@ public class OrderService {
         if (waiter && request.type() != OrderType.DINE_IN) {
             throw new BadRequestException("Официант оформляет только заказ за столом");
         }
-        QuoteResult quote = validQuote(request);
+        QuoteResult quote = validQuote(request, customerId(caller));
         // официант работает только в своём зале (ТЗ §4)
         if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
             throw new ForbiddenException("Это стол другого зала");
@@ -141,7 +144,7 @@ public class OrderService {
             return replay;
         }
         CreateOrderRequest request = preorder.toCart();
-        QuoteResult quote = validQuote(request);
+        QuoteResult quote = validQuote(request, preorder.customerId());
         try {
             return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder));
         } catch (DataIntegrityViolationException e) {
@@ -200,8 +203,8 @@ public class OrderService {
     }
 
     /** Расчёт без ошибок в корзине и в пределах numeric(10,2). */
-    private QuoteResult validQuote(CreateOrderRequest request) {
-        QuoteResult quote = quoteService.quote(request);
+    private QuoteResult validQuote(CreateOrderRequest request, Long customerId) {
+        QuoteResult quote = quoteService.quote(request, customerId);
         if (!quote.errors().isEmpty()) {
             throw new BadRequestException("Корзину нужно поправить", quote.errors());
         }
@@ -285,6 +288,10 @@ public class OrderService {
         if (quote.promo() != null) {
             // последним шагом: строка промокода под блокировкой до коммита; отказ откатывает заказ целиком
             promoService.redeem(quote.promo(), order.getId(), order.getPhone());
+        }
+        if (quote.pointsUsed().signum() > 0) {
+            // баланс перепроверяется под блокировкой счёта: не хватает — откат всего заказа (400)
+            loyalty.spend(order.getCustomerId(), order.getId(), quote.pointsUsed());
         }
         return new CreateResult(toResponse(order), true);
     }
