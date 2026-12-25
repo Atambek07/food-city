@@ -9,6 +9,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import kg.foodcity.order.common.security.OwnershipGuard;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -23,8 +24,11 @@ public class ReportController {
 
     private final ReportService service;
 
-    public ReportController(ReportService service) {
+    private final OwnershipGuard ownershipGuard;
+
+    public ReportController(ReportService service, OwnershipGuard ownershipGuard) {
         this.service = service;
+        this.ownershipGuard = ownershipGuard;
     }
 
     @Operation(operationId = "adminGetReport", summary = "Отчёт таблицей")
@@ -43,6 +47,30 @@ public class ReportController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String groupBy) {
         byte[] body = service.build(report, from, to, groupBy).toCsv().getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .contentType(CSV)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(report + "_" + from + "_" + to + ".csv").build().toString())
+                .body(body);
+    }
+
+    @Operation(operationId = "manageGetReport", summary = "Отчёт своей точки таблицей (менеджер, AT-13b)")
+    @GetMapping(value = "/api/manage/reports/{report}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ReportTable venueJson(@PathVariable String report,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String groupBy) {
+        return service.build(report, from, to, groupBy, ownershipGuard.currentVenueId());
+    }
+
+    @Operation(operationId = "manageGetReportCsv", summary = "Отчёт своей точки в CSV (Accept: text/csv)")
+    @GetMapping(value = "/api/manage/reports/{report}", produces = "text/csv")
+    public ResponseEntity<byte[]> venueCsv(@PathVariable String report,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String groupBy) {
+        byte[] body = service.build(report, from, to, groupBy, ownershipGuard.currentVenueId()).toCsv()
+                .getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .contentType(CSV)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
