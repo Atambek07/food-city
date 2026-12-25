@@ -1,6 +1,5 @@
 package kg.foodcity.order.order;
 
-import kg.foodcity.order.delivery.CourierDirectory;
 import kg.foodcity.order.notify.PushGateway;
 import kg.foodcity.order.TestcontainersConfiguration;
 import kg.foodcity.order.order.client.CoreClient;
@@ -40,10 +39,6 @@ abstract class OrderApiTestBase {
     // Web Push: в тестах вместо отправки в браузерные сервисы — mock (шифрование проверяет WebPushGatewayTest)
     @MockitoBean
     PushGateway pushGateway;
-
-    // справочник курьеров (BK-09) — в тестах mock: доставка (AT-08) берёт из него только активного курьера
-    @MockitoBean
-    CourierDirectory courierDirectory;
 
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach

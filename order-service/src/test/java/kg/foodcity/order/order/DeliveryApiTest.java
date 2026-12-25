@@ -17,9 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import kg.foodcity.order.TestJwt;
-import kg.foodcity.order.common.error.ConflictException;
-import kg.foodcity.order.common.error.NotFoundException;
-import kg.foodcity.order.delivery.CourierDirectory.Courier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -37,12 +34,20 @@ class DeliveryApiTest extends OrderApiTestBase {
     private static final String CASHIER = TestJwt.access("50", "CASHIER", Map.of());
     private static final String ADDRESS = ",\"delivery\":{\"address\":\"Чуй 100\",\"entrance\":\"2\",\"apartment\":\"12\"}";
 
+    /** Настоящий справочник BK-09: активный и выключенный курьер; несуществующий id — для 404. */
+    long active;
+    long inactive;
+    long missing;
+
     @BeforeEach
     void coreAndCourier() {
         when(coreClient.quote(any())).thenReturn(response(List.of(plov(0)), null));
-        when(courierDirectory.activeCourier(7L)).thenReturn(new Courier(7L, "Бакыт", "+996555777777"));
-        when(courierDirectory.activeCourier(8L)).thenThrow(new ConflictException("Курьер выключен, назначить нельзя"));
-        when(courierDirectory.activeCourier(9L)).thenThrow(new NotFoundException("Курьер не найден"));
+        jdbc.update("DELETE FROM courier");
+        active = jdbc.queryForObject("INSERT INTO courier (name, phone, active) VALUES ('Бакыт', '+996555777777', true) "
+                + "RETURNING id", Long.class);
+        inactive = jdbc.queryForObject("INSERT INTO courier (name, phone, active) VALUES ('Нурлан', '+996555888888', false) "
+                + "RETURNING id", Long.class);
+        missing = inactive + 1000;
     }
 
     @Test
@@ -51,10 +56,10 @@ class DeliveryApiTest extends OrderApiTestBase {
         String token = jdbc.queryForObject("SELECT public_token FROM orders WHERE id = ?", String.class, id);
 
         // кухня ещё готовит — курьера назначить нельзя
-        cashier("/assign-courier", id, "{\"courierId\":7}").andExpect(status().isConflict());
+        cashier("/assign-courier", id, courier(active)).andExpect(status().isConflict());
         allReady(id);
 
-        cashier("/assign-courier", id, "{\"courierId\":7}")
+        cashier("/assign-courier", id, courier(active))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("OUT_FOR_DELIVERY"))
                 .andExpect(jsonPath("$.venueOrders[0].status").value("HANDED_OVER"))
@@ -65,7 +70,7 @@ class DeliveryApiTest extends OrderApiTestBase {
                 .andExpect(jsonPath("$.delivery.courier.phone").value("+996555777777"))
                 .andExpect(jsonPath("$.delivery.address").doesNotExist());
         // повтор назначения — 409
-        cashier("/assign-courier", id, "{\"courierId\":7}").andExpect(status().isConflict());
+        cashier("/assign-courier", id, courier(active)).andExpect(status().isConflict());
 
         // «Доставлено» до оплаты — 409, после «Оплачено» — COMPLETED
         cashier("/delivered", id, null).andExpect(status().isConflict());
@@ -84,14 +89,14 @@ class DeliveryApiTest extends OrderApiTestBase {
         long online = create("ONLINE", null);
         // онлайн-заказ ждёт оплаты: подзаказы ещё не на кухне, ставим готовность вручную, как после оплаты
         allReady(online);
-        cashier("/assign-courier", online, "{\"courierId\":7}")
+        cashier("/assign-courier", online, courier(active))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Заказ не оплачен: онлайн-заказ отправляют только после оплаты"));
 
         long cash = create("CASH", null);
         allReady(cash);
-        cashier("/assign-courier", cash, "{\"courierId\":8}").andExpect(status().isConflict());
-        cashier("/assign-courier", cash, "{\"courierId\":9}").andExpect(status().isNotFound());
+        cashier("/assign-courier", cash, courier(inactive)).andExpect(status().isConflict());
+        cashier("/assign-courier", cash, courier(missing)).andExpect(status().isNotFound());
         cashier("/assign-courier", cash, "{}").andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, cash))
                 .isEqualTo("READY_FOR_DELIVERY");
@@ -104,7 +109,7 @@ class DeliveryApiTest extends OrderApiTestBase {
                         .content(CreateOrderApiTest.body("PICKUP", "CASH", "+996555000009", "", "[{\"dishId\":101,\"qty\":1}]")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(pickup, "$.id")).longValue();
-        cashier("/assign-courier", id, "{\"courierId\":7}")
+        cashier("/assign-courier", id, courier(active))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Это не доставка: курьера назначают только на доставку"));
         mvc.perform(post("/api/cashier/orders/" + id + "/delivered")
@@ -151,6 +156,10 @@ class DeliveryApiTest extends OrderApiTestBase {
     private void allReady(long orderId) {
         jdbc.update("UPDATE venue_order SET status = 'READY' WHERE order_id = ?", orderId);
         jdbc.update("UPDATE orders SET status = 'READY_FOR_DELIVERY' WHERE id = ?", orderId);
+    }
+
+    private static String courier(long id) {
+        return "{\"courierId\":" + id + "}";
     }
 
     private ResultActions cashier(String action, long id, String body) throws Exception {
