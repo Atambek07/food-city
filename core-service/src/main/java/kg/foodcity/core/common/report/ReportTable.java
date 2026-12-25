@@ -18,9 +18,23 @@ public record ReportTable(List<String> columns, List<List<String>> rows) {
             if (i > 0) {
                 csv.append(',');
             }
-            String v = values.get(i);
+            String v = safe(values.get(i));
             csv.append(v.matches("(?s).*[,\"\r\n].*") ? '"' + v.replace("\"", "\"\"") + '"' : v);
         }
         csv.append("\r\n");
+    }
+
+    /**
+     * Защита от CSV-инъекции: текст, который Excel принял бы за формулу (=, +, @, - не перед числом; таб и CR
+     * в начале), получает апостроф. Числа вроде «-50.00» не трогаем.
+     */
+    static String safe(String value) {
+        if (value.isEmpty()) {
+            return value;
+        }
+        char first = value.charAt(0);
+        boolean formula = first == '=' || first == '+' || first == '@' || first == '\t' || first == '\r'
+                || (first == '-' && !value.matches("-\\d+(\\.\\d+)?"));
+        return formula ? "'" + value : value;
     }
 }

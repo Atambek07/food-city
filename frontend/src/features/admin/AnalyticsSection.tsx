@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { api, apiBlob, type OrderSchemas } from '../../api/client'
+import { api, apiBlob, saveBlob, type OrderSchemas } from '../../api/client'
 import { bishkekParts } from '../../components/bishkekTime'
 import { QueryState } from '../../components/QueryState'
 import { SelectField, TextField } from './Fields'
@@ -35,13 +35,7 @@ export function AnalyticsSection() {
   const downloadCsv = async () => {
     setCsvError('')
     try {
-      const blob = await apiBlob(serviceOf(report), path, { headers: { Accept: 'text/csv' } })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${report}_${from}_${to}.csv`
-      link.click()
-      URL.revokeObjectURL(url)
+      saveBlob(await apiBlob(serviceOf(report), path, { headers: { Accept: 'text/csv' } }), `${report}_${from}_${to}.csv`)
     } catch (e) {
       setCsvError(e instanceof Error ? e.message : String(e))
     }
