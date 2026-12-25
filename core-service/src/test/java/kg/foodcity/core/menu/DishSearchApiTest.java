@@ -1,20 +1,25 @@
 package kg.foodcity.core.menu;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import kg.foodcity.core.TestClock;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.auth.AppUserRepository;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.dish.DishSchedule;
 import kg.foodcity.core.modifier.ModifierGroup;
 import kg.foodcity.core.modifier.ModifierGroupRepository;
 import kg.foodcity.core.modifier.ModifierType;
@@ -35,7 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestClock.Config.class})
 class DishSearchApiTest {
 
     private static final String URL = "/api/search";
@@ -58,6 +63,9 @@ class DishSearchApiTest {
     @Autowired
     AppUserRepository userRepository;
 
+    @Autowired
+    TestClock clock;
+
     Long kese;
     Long keseMenu;
     Long lagman;
@@ -69,6 +77,7 @@ class DishSearchApiTest {
 
     @BeforeEach
     void setUp() {
+        clock.setTime(LocalTime.of(12, 30));
         cleanUp();
         // сотрудники других тестов ссылаются на точки — убираем их, чтобы пересоздать точки
         userRepository.deleteAll();
@@ -241,6 +250,47 @@ class DishSearchApiTest {
                 .andExpect(jsonPath("$.totalElements").value(6));
     }
 
+    /**
+     * BK-07: блюдо вне окна расписания поиск не находит, и {@code totalElements} его не считает. Окно в поиске
+     * проверяет SQL, а в меню — Java ({@link DishSchedule}): здесь сверяем, что для всех видов окон и в любое время
+     * суток (границы, полночь, одна граница, пустое окно) SQL отвечает так же, как Java-правило.
+     */
+    @Test
+    void searchHidesDishesOutsideScheduleWithTheSameRuleAsMenu() throws Exception {
+        LocalTime[][] windows = {
+                {null, null}, {t("05:00"), t("12:00")}, {t("22:00"), t("02:00")},
+                {t("18:00"), null}, {null, t("12:00")}, {t("10:00"), t("10:00")}};
+        for (int i = 0; i < windows.length; i++) {
+            Long id = saveDish(kese, keseMenu, "Терезе " + i, "Окно " + i, List.of(), true);
+            Dish dish = dishRepository.findById(id).orElseThrow();
+            dish.setAvailableFrom(windows[i][0]);
+            dish.setAvailableTo(windows[i][1]);
+            dishRepository.save(dish);
+        }
+
+        for (String time : List.of("00:00", "01:59", "02:00", "04:59", "05:00", "09:00", "10:00", "11:59", "12:00",
+                "13:00", "17:59", "18:00", "21:59", "22:00", "23:00", "23:59")) {
+            LocalTime now = t(time);
+            clock.setTime(now);
+            List<String> expected = new ArrayList<>();
+            for (int i = 0; i < windows.length; i++) {
+                if (DishSchedule.isVisibleAt(windows[i][0], windows[i][1], now)) {
+                    expected.add("Окно " + i);
+                }
+            }
+
+            String body = mvc.perform(get(URL).param("q", "окно"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            List<String> found = JsonPath.read(body, "$.items[*].name.ru");
+            int total = JsonPath.read(body, "$.totalElements");
+            assertThat(found).as("в %s", time).isEqualTo(expected);
+            assertThat(total).as("totalElements в %s", time)
+                    .isEqualTo(expected.size());
+        }
+    }
+
     @Test
     void operationIdMatchesFrontendContract() throws Exception {
         mvc.perform(get("/v3/api-docs"))
@@ -263,6 +313,10 @@ class DishSearchApiTest {
         category.setNameKg("Меню");
         category.setNameRu("Меню");
         return categoryRepository.save(category).getId();
+    }
+
+    private static LocalTime t(String time) {
+        return LocalTime.parse(time);
     }
 
     private Long saveDish(Long venueId, Long categoryId, String nameKg, String nameRu, List<String> tags,

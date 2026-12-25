@@ -13,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
+import kg.foodcity.core.TestClock;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.auth.AppUserRepository;
 import kg.foodcity.core.category.Category;
@@ -44,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestClock.Config.class})
 class MenuApiTest {
 
     private static final String MENU = "/api/venues/kese/menu";
@@ -70,6 +72,9 @@ class MenuApiTest {
     @Autowired
     AppUserRepository userRepository;
 
+    @Autowired
+    TestClock clock;
+
     Long kese;
     Long hot;
     Long breakfast;
@@ -84,6 +89,7 @@ class MenuApiTest {
 
     @BeforeEach
     void setUp() {
+        clock.setTime(LocalTime.of(12, 30));
         cleanUp();
         // сотрудники других тестов ссылаются на точки — убираем их, чтобы пересоздать точки
         userRepository.deleteAll();
@@ -113,6 +119,35 @@ class MenuApiTest {
     void cleanUp() {
         dishRepository.deleteAll();
         categoryRepository.deleteAll();
+    }
+
+    /**
+     * Критерий BK-07: завтрак 05:00–12:00 в 09:00 в меню есть, в 13:00 — нет (часы теста, Бишкек). Окно через
+     * полночь 22:00–02:00 видно в 23:00. Меню между запросами лежит в кэше — расписание проверяется поверх него.
+     */
+    @Test
+    void dishIsHiddenOutsideItsScheduleWindow() throws Exception {
+        setWindow(porridge, LocalTime.of(5, 0), LocalTime.of(12, 0));
+        setWindow(tea, LocalTime.of(22, 0), LocalTime.of(2, 0));
+
+        clock.setTime(LocalTime.of(9, 0));
+        mvc.perform(get(MENU))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[0].dishes[*].id").value(contains(porridge.intValue())))
+                .andExpect(jsonPath("$.categories[0].dishes[0].availableFrom").value("05:00"))
+                .andExpect(jsonPath("$.categories[1].dishes", hasSize(0)));
+
+        clock.setTime(LocalTime.of(13, 0));
+        mvc.perform(get(MENU))
+                .andExpect(status().isOk())
+                // категория «Завтраки» осталась, но без каши; горячее — весь день
+                .andExpect(jsonPath("$.categories[0].id").value(breakfast))
+                .andExpect(jsonPath("$.categories[0].dishes", hasSize(0)))
+                .andExpect(jsonPath("$.categories[2].dishes[*].id").value(contains(lagman.intValue(), manty.intValue())));
+
+        clock.setTime(LocalTime.of(23, 0));
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories[1].dishes[*].id").value(contains(tea.intValue())));
     }
 
     /** Критерий карточки: меню KESE одним запросом, категории по sort_order, блюда по id, без входа. */
@@ -281,6 +316,14 @@ class MenuApiTest {
         category.setStation(station);
         category.setSortOrder(sortOrder);
         return categoryRepository.save(category).getId();
+    }
+
+    /** Окно расписания прямо в БД (мимо API): кэш этой точки ещё пуст, в тесте меню читается впервые после. */
+    private void setWindow(Long dishId, LocalTime from, LocalTime to) {
+        Dish dish = dishRepository.findById(dishId).orElseThrow();
+        dish.setAvailableFrom(from);
+        dish.setAvailableTo(to);
+        dishRepository.save(dish);
     }
 
     private Long saveDish(Long venueId, Long categoryId, String name, String price, boolean available) {

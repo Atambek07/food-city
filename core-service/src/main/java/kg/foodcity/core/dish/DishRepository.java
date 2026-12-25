@@ -1,5 +1,6 @@
 package kg.foodcity.core.dish;
 
+import java.time.LocalTime;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,21 +23,33 @@ public interface DishRepository extends JpaRepository<Dish, Long> {
     /**
      * Поиск гостя во всех точках (BK-06): название на KG или RU содержит текст без учёта регистра,
      * и у блюда есть <b>все</b> теги фильтра ({@code tags @> ...} — работает GIN-индекс {@code dish_tags_idx}).
+     * Блюда вне своего окна расписания в момент {@code now} не находятся (BK-07) — то же правило, что
+     * {@link DishSchedule#isVisibleAt}: пустые границы — весь день; начало входит, конец нет; from > to — через
+     * полночь; одна граница — открыто с другой стороны; from = to — не видно. Условие в SQL, а не после запроса:
+     * иначе на странице было бы меньше 20 блюд, а {@code totalElements} считал бы и скрытые.
      *
      * @param pattern шаблон LIKE: {@code %текст%}, в тексте {@code %}, {@code _} и {@code \} экранированы
      * @param tags    коды тегов через запятую; пустая строка — без фильтра ({@code string_to_array('', ',')} = {})
+     * @param now     текущее время суток по Бишкеку
      */
-    @Query(value = """
-            SELECT * FROM dish
-            WHERE (lower(name_kg) LIKE lower(:pattern) ESCAPE '\\' OR lower(name_ru) LIKE lower(:pattern) ESCAPE '\\')
-              AND tags @> string_to_array(:tags, ',')
-            ORDER BY id
-            """,
-            countQuery = """
-            SELECT count(*) FROM dish
-            WHERE (lower(name_kg) LIKE lower(:pattern) ESCAPE '\\' OR lower(name_ru) LIKE lower(:pattern) ESCAPE '\\')
-              AND tags @> string_to_array(:tags, ',')
-            """,
+    @Query(value = "SELECT * FROM dish WHERE " + SEARCH_WHERE + " ORDER BY id",
+            countQuery = "SELECT count(*) FROM dish WHERE " + SEARCH_WHERE,
             nativeQuery = true)
-    Page<Dish> search(@Param("pattern") String pattern, @Param("tags") String tags, Pageable pageable);
+    Page<Dish> search(@Param("pattern") String pattern, @Param("tags") String tags, @Param("now") LocalTime now,
+            Pageable pageable);
+
+    /** Условие поиска — одно для страницы и для подсчёта, чтобы они не разошлись. */
+    String SEARCH_WHERE = """
+            (lower(name_kg) LIKE lower(:pattern) ESCAPE '\\' OR lower(name_ru) LIKE lower(:pattern) ESCAPE '\\')
+            AND tags @> string_to_array(:tags, ',')
+            AND (
+                (available_from IS NULL AND available_to IS NULL)
+                OR (available_to IS NULL AND CAST(:now AS time) >= available_from)
+                OR (available_from IS NULL AND CAST(:now AS time) < available_to)
+                OR (available_from < available_to
+                    AND CAST(:now AS time) >= available_from AND CAST(:now AS time) < available_to)
+                OR (available_from > available_to
+                    AND (CAST(:now AS time) >= available_from OR CAST(:now AS time) < available_to))
+            )
+            """;
 }
