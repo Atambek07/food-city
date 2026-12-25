@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
+import { bishkekParts } from '../../components/bishkekTime'
 import i18n from '../../i18n'
 import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
 import { AdminPage } from './AdminPage'
@@ -109,6 +110,33 @@ describe('AdminPage', () => {
     await user.click(screen.getByRole('button', { name: 'Все QR (PDF)' }))
     await vi.waitFor(() => expect(click).toHaveBeenCalled())
     expect(fetchMock.mock.calls.some(([url]) => url === '/core/api/admin/tables/qr.pdf?hallId=3')).toBe(true)
+    click.mockRestore()
+  })
+
+  it('аналитика: таблица с подписями, группировка по типам, CSV и бронь из core', async () => {
+    const today = bishkekParts().date
+    const period = `from=${today.slice(0, 8)}01&to=${today}`
+    const fetchMock = mockFetch({
+      [`GET /order/api/admin/reports/revenue?${period}&groupBy=day`]: { columns: ['date', 'orders', 'revenue'], rows: [['2025-01-10', '1', '1290.00']] },
+      [`GET /order/api/admin/reports/revenue?${period}&groupBy=type`]: { columns: ['type', 'orders', 'revenue'], rows: [['PICKUP', '2', '1640.00']] },
+      [`GET /core/api/admin/reports/booking-occupancy?${period}`]: { columns: ['floor', 'hall', 'reservations', 'guests', 'hours', 'noShows'], rows: [] },
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:csv'), revokeObjectURL: vi.fn() }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const user = userEvent.setup()
+    page('/admin/analytics')
+    expect(await screen.findByRole('columnheader', { name: 'Выручка, сом' })).toBeInTheDocument()
+    expect(screen.getByText('1290.00')).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Группировка'), 'type')
+    expect(await screen.findByText('С собой')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Скачать CSV' }))
+    await vi.waitFor(() => expect(click).toHaveBeenCalled())
+    const csvCall = fetchMock.mock.calls.find(([, init]) => new Headers(init?.headers).get('Accept') === 'text/csv')
+    expect(csvCall?.[0]).toBe(`/order/api/admin/reports/revenue?${period}&groupBy=type`)
+
+    await user.selectOptions(screen.getByLabelText('Отчёт'), 'booking-occupancy')
+    expect(await screen.findByText('За этот период данных нет')).toBeInTheDocument()
     click.mockRestore()
   })
 
