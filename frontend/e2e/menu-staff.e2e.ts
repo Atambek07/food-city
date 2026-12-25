@@ -66,7 +66,10 @@ test('менеджер: «Меню» → «Комбо» → новое комб�
     'GET /core/api/manage/dishes': () => [pizza, cola],
     'POST /core/api/manage/combos': (body) => { sent = body; return combo },
   })
+  // блюда для слотов грузятся отдельным запросом — форму открываем, когда они пришли
+  const dishesLoaded = page.waitForResponse((r) => r.url().endsWith('/core/api/manage/dishes'))
   await page.goto('/manage/menu/combos')
+  await dishesLoaded
   await page.getByRole('button', { name: 'Добавить' }).click()
   const form = page.getByRole('form', { name: 'Добавить' })
   await form.getByLabel('Название KG').first().fill('Пицца + суусундук')
