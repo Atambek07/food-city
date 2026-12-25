@@ -57,7 +57,8 @@ export function saveBlob(blob: Blob, filename: string): void {
 async function request(service: Service, path: string, { auth = true, ...init }: ApiInit): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('Accept-Language', i18n.language)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  // FormData (загрузка фото) — Content-Type с границей ставит сам браузер
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const token = auth && !path.startsWith('/api/auth/') ? await ensureFreshToken() : null
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
