@@ -1,6 +1,10 @@
 package kg.foodcity.core.venue;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.venue.dto.VenueRequest;
@@ -13,32 +17,47 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * По умолчанию методы только читают ({@code readOnly = true}); методы, которые меняют данные,
  * помечены {@code @Transactional} отдельно: изменения либо сохраняются целиком, либо откатываются.
+ * <p>
+ * В каждом ответе — часы работы и {@code isOpenNow} по ним на текущее время Бишкека (BK-08, {@link VenueSchedule}).
  */
 @Service
 @Transactional(readOnly = true)
 public class VenueService {
 
     private final VenueRepository venueRepository;
+    private final VenueHoursRepository hoursRepository;
+    private final Clock clock;
 
     // Зависимость через конструктор: в unit-тесте подставляем mock без Spring
-    public VenueService(VenueRepository venueRepository) {
+    public VenueService(VenueRepository venueRepository, VenueHoursRepository hoursRepository, Clock clock) {
         this.venueRepository = venueRepository;
+        this.hoursRepository = hoursRepository;
+        this.clock = clock;
     }
 
+    /** Часы всех точек — одним запросом, не по запросу на точку. */
     public List<VenueResponse> findAll() {
-        return venueRepository.findAllByOrderBySortOrderAscIdAsc().stream()
-                .map(VenueResponse::from)
+        List<Venue> venues = venueRepository.findAllByOrderBySortOrderAscIdAsc();
+        if (venues.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<VenueHours>> hoursByVenue = hoursRepository
+                .findByVenueIdInOrderByVenueIdAscDayOfWeekAsc(venues.stream().map(Venue::getId).toList()).stream()
+                .collect(Collectors.groupingBy(VenueHours::getVenueId));
+        LocalDateTime now = LocalDateTime.now(clock);
+        return venues.stream()
+                .map(venue -> toResponse(venue, hoursByVenue.getOrDefault(venue.getId(), List.of()), now))
                 .toList();
     }
 
     public VenueResponse findById(Long id) {
-        return VenueResponse.from(getVenue(id));
+        return toResponse(getVenue(id));
     }
 
     /** Точка по slug — для публичного меню {@code GET /api/venues/{slug}/menu} (BK-06). Нет такой → 404. */
     public VenueResponse findBySlug(String slug) {
         return venueRepository.findBySlug(slug)
-                .map(VenueResponse::from)
+                .map(this::toResponse)
                 .orElseThrow(() -> new NotFoundException("Точка не найдена"));
     }
 
@@ -50,7 +69,8 @@ public class VenueService {
         }
         Venue venue = new Venue();
         apply(request, venue);
-        return VenueResponse.from(venueRepository.save(venue));
+        // у новой точки часов ещё нет — она закрыта, пока менеджер или админ не задаст часы (решение Атамбека)
+        return toResponse(venueRepository.save(venue), List.of(), LocalDateTime.now(clock));
     }
 
     @Transactional
@@ -61,7 +81,18 @@ public class VenueService {
         }
         apply(request, venue);
         // save() не нужен: entity из транзакции отслеживается, Hibernate сам сделает UPDATE при коммите
-        return VenueResponse.from(venue);
+        return toResponse(venue);
+    }
+
+    /** Одна точка: её неделя — отдельным запросом. */
+    private VenueResponse toResponse(Venue venue) {
+        return toResponse(venue, hoursRepository.findByVenueIdOrderByDayOfWeekAsc(venue.getId()),
+                LocalDateTime.now(clock));
+    }
+
+    /** {@code now} — время Бишкека (зона бина Clock); пауза или нет часов на сегодня → isOpenNow = false. */
+    private static VenueResponse toResponse(Venue venue, List<VenueHours> week, LocalDateTime now) {
+        return VenueResponse.from(venue, week, VenueSchedule.isOpenAt(venue.isPaused(), week, now));
     }
 
     private Venue getVenue(Long id) {
