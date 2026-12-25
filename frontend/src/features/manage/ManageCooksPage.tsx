@@ -14,10 +14,11 @@ export function ManagerTabs() {
   const { role } = useClaims()
   if (role !== 'VENUE_MANAGER') return null
   return (
-    <nav aria-label={t('manage.sections')} className="flex gap-1">
+    <nav aria-label={t('manage.sections')} className="flex flex-wrap gap-1">
       <NavLink to="/kitchen" className={tab}>{t('manage.kitchen')}</NavLink>
       <NavLink to="/manage/menu" className={tab}>{t('manage.menu')}</NavLink>
       <NavLink to="/stop-list" className={tab}>{t('manage.stopList')}</NavLink>
+      <NavLink to="/manage/hours" className={tab}>{t('manage.hours')}</NavLink>
       <NavLink to="/manage/cooks" className={tab}>{t('manage.cooks')}</NavLink>
       <NavLink to="/manage/reviews" className={tab}>{t('reviews.title')}</NavLink>
     </nav>
