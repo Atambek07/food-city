@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * HTTP-вход для баннеров акций (контракт BK-11): CRUD {@code /api/admin/banners} для админа.
- * Роль ADMIN проверяет SecurityConfig по пути {@code /api/admin/**}. Контроллер тонкий: принял DTO → один вызов
- * сервиса → вернул DTO. Ошибки ловит GlobalExceptionHandler.
+ * HTTP-вход для баннеров акций (контракт BK-11): {@code GET /api/banners} для гостя (путь открыт в SecurityConfig)
+ * и CRUD {@code /api/admin/banners} для админа (роль ADMIN проверяет SecurityConfig по пути {@code /api/admin/**}).
+ * Контроллер тонкий: принял DTO → один вызов сервиса → вернул DTO. Ошибки ловит GlobalExceptionHandler.
  */
 @RestController
 @Tag(name = "Баннеры", description = "Баннеры акций на главной")
@@ -29,6 +29,13 @@ public class BannerController {
 
     public BannerController(BannerService bannerService) {
         this.bannerService = bannerService;
+    }
+
+    /** Гость: баннеры на главной — только активные сейчас (время Бишкека), по sortOrder. */
+    @Operation(operationId = "listBanners", summary = "Баннеры на главной: только активные сейчас, по sortOrder")
+    @GetMapping("/api/banners")
+    public List<BannerResponse> list() {
+        return bannerService.findActive();
     }
 
     @Operation(operationId = "adminListBanners", summary = "Админка: все баннеры, включая неактивные")
