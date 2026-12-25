@@ -93,7 +93,7 @@ class DishApiTest {
         long id = createdId(send(post(URL), manager(kese), """
                 {"categoryId": %d, "name": {"kg": "Манты", "ru": "Манты"},
                  "description": {"kg": "Буу менен", "ru": "На пару"}, "price": "350.00", "weight": "325/30 г",
-                 "prepMinutes": 25, "tags": ["острое", "вегетарианское"], "available": false,
+                 "prepMinutes": 25, "tags": ["spicy", "vegetarian"], "available": false,
                  "availableFrom": "08:00", "availableTo": "12:00"}
                 """.formatted(keseHot))
                 .andExpect(status().isCreated())
@@ -107,7 +107,7 @@ class DishApiTest {
                 .andExpect(jsonPath("$.weight").value("325/30 г"))
                 .andExpect(jsonPath("$.prepMinutes").value(25))
                 .andExpect(jsonPath("$.tags", hasSize(2)))
-                .andExpect(jsonPath("$.tags[0]").value("острое"))
+                .andExpect(jsonPath("$.tags[0]").value("spicy"))
                 .andExpect(jsonPath("$.available").value(false))
                 .andExpect(jsonPath("$.availableFrom").value("08:00"))
                 .andExpect(jsonPath("$.availableTo").value("12:00"))
@@ -124,7 +124,7 @@ class DishApiTest {
         // после чтения из БД теги и время те же
         mvc.perform(get(URL + "/" + id).with(manager(kese)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tags[1]").value("вегетарианское"))
+                .andExpect(jsonPath("$.tags[1]").value("vegetarian"))
                 .andExpect(jsonPath("$.availableTo").value("12:00"))
                 .andExpect(jsonPath("$.price").value("350.00"));
     }
@@ -186,13 +186,13 @@ class DishApiTest {
         send(post(URL), manager(kese), dishWith("\"weight\": \"%s\"".formatted("г".repeat(51))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.field == 'weight')]").exists());
-        send(post(URL), manager(kese), dishWith("\"tags\": [%s]".formatted(tags(21, "острое"))))
+        send(post(URL), manager(kese), dishWith("\"tags\": [%s]".formatted(tags(21, "spicy"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.field == 'tags')]").exists());
-        send(post(URL), manager(kese), dishWith("\"tags\": [\"%s\"]".formatted("т".repeat(51))))
+        send(post(URL), manager(kese), dishWith("\"tags\": [\"%s\"]".formatted("a".repeat(51))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.field == 'tags[0]')]").exists());
-        send(post(URL), manager(kese), dishWith("\"tags\": [\"острое\", \" \"]"))
+        send(post(URL), manager(kese), dishWith("\"tags\": [\"spicy\", \"\"]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.field == 'tags[1]')]").exists());
         send(post(URL), manager(kese), """
@@ -208,9 +208,41 @@ class DishApiTest {
         send(post(URL), manager(kese), """
                 {"categoryId": %d, "name": {"kg": "%s", "ru": "Манты"}, "price": "100", "prepMinutes": 10,
                  "weight": "%s", "tags": [%s]}
-                """.formatted(keseHot, "а".repeat(1000), "г".repeat(50), tags(20, "т".repeat(50))))
+                """.formatted(keseHot, "а".repeat(1000), "г".repeat(50), tags(20, "a".repeat(50))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tags.length()").value(20));
+    }
+
+    /**
+     * Тег — код латиницей, как в поиске {@code tags=spicy} (решение Атамбека по BK-06). «острое» и «Spicy» → 400
+     * с понятным текстом, молча в нижний регистр не переводим. Правило одно для POST и PUT.
+     */
+    @Test
+    void tagMustBeLowercaseLatinCode() throws Exception {
+        String formatError = "Тег — латиница в нижнем регистре, цифры и дефис, например spicy";
+        for (String badTag : new String[] {"острое", "Spicy", "spicy food", "spicy_hot"}) {
+            send(post(URL), manager(kese), dishWith("\"tags\": [\"%s\"]".formatted(badTag)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("tags[0]"))
+                    .andExpect(jsonPath("$.errors[0].message").value(formatError));
+        }
+        assertThat(dishRepository.count()).isZero();
+
+        long id = createdId(send(post(URL), manager(kese),
+                dishWith("\"tags\": [\"vegetarian\", \"gluten-free\", \"18-plus\"]"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tags[0]").value("vegetarian"))
+                .andExpect(jsonPath("$.tags[2]").value("18-plus")));
+
+        // PUT с русским тегом → 400, в блюде остались старые теги
+        send(put(URL + "/" + id), manager(kese), withVersion(dishWith("\"tags\": [\"вегетарианское\"]"), 0))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value(formatError));
+        mvc.perform(get(URL + "/" + id).with(manager(kese)))
+                .andExpect(jsonPath("$.tags", hasSize(3)))
+                .andExpect(jsonPath("$.tags[0]").value("vegetarian"))
+                .andExpect(jsonPath("$.version").value(0));
     }
 
     @Test
