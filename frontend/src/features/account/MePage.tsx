@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client'
 import { bishkekParts } from '../../components/bishkekTime'
+import { ReviewForm } from '../reviews/Reviews'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
@@ -77,6 +78,8 @@ export function MePage() {
                   </span>
                   <span className="block text-sm text-muted">{t(`orderStatus.${o.status}`)} · {o.venueOrders.flatMap((v) => v.items.map((i) => l(i.name))).join(', ')}</span>
                 </Link>
+                {/* отзыв — после завершения заказа, на каждую выданную точку (ТЗ §6.10) */}
+                {o.status === 'COMPLETED' && o.venueOrders.filter((v) => v.status === 'HANDED_OVER').map((v) => <ReviewForm key={v.id} venueOrder={v} />)}
               </li>
             ))}
           </ul>
