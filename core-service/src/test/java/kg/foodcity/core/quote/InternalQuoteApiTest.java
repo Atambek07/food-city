@@ -34,6 +34,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -70,6 +71,8 @@ class InternalQuoteApiTest {
     DiningTableRepository tableRepository;
     @Autowired
     AppUserRepository userRepository;
+    @Autowired
+    JdbcTemplate jdbc;
 
     Long kese;
     Long tezTez;
@@ -220,6 +223,21 @@ class InternalQuoteApiTest {
                 .andExpect(jsonPath("$.table").doesNotExist());
     }
 
+    /** AT-09b: часы точки (BK-08) — на момент at. Tez Tez 10:00–24:00: в 13:05 открыта, предзаказ на 02:00 — закрыта. */
+    @Test
+    void venueHoursAreCheckedAtTheMomentOfTheOrder() throws Exception {
+        setHours(tezTez, "10:00", "24:00");
+        String body = """
+                {"at":"%s","items":[{"dishId":%d,"qty":1,"optionIds":[%d]}]}""";
+
+        quote(body.formatted(AT, pizza, big)).andExpect(jsonPath("$.venues[0].openAt").value(true));
+        quote(body.formatted("2026-12-26T02:00:00+06:00", pizza, big))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.venues[0].openAt").value(false));
+        // 04:00 UTC = 10:00 Бишкек — уже открыта
+        quote(body.formatted("2026-12-26T04:00:00Z", pizza, big)).andExpect(jsonPath("$.venues[0].openAt").value(true));
+    }
+
     @Test
     void invalidBodyIs400AndKeyIsRequired() throws Exception {
         quote("""
@@ -239,12 +257,23 @@ class InternalQuoteApiTest {
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** Точка 24/7 (как после миграции V8 BK-08): часы проверяет отдельный тест. */
     private Long saveVenue(String slug, String name) {
         Venue venue = new Venue();
         venue.setSlug(slug);
         venue.setNameKg(name);
         venue.setNameRu(name);
-        return venueRepository.save(venue).getId();
+        Long id = venueRepository.save(venue).getId();
+        setHours(id, "00:00", "24:00");
+        return id;
+    }
+
+    private void setHours(Long venueId, String open, String close) {
+        jdbc.update("DELETE FROM venue_hours WHERE venue_id = ?", venueId);
+        for (int day = 1; day <= 7; day++) {
+            jdbc.update("INSERT INTO venue_hours (venue_id, day_of_week, open_time, close_time) "
+                    + "VALUES (?, ?, CAST(? AS time), CAST(? AS time))", venueId, day, open, close);
+        }
     }
 
     private Long saveCategory(Long venueId, Station station) {
