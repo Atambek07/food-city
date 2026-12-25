@@ -28,9 +28,10 @@ export function CashierTabs() {
   const today = useQuery(bookingsQuery(bishkekParts().date))
   const pending = today.data?.filter((r) => r.status === 'PENDING').length ?? 0
   return (
-    <nav aria-label={t('cashier.sections')} className="flex gap-1">
+    <nav aria-label={t('cashier.sections')} className="flex flex-wrap gap-1">
       {/* /cashier — только CASHIER; ADMIN видит лишь брони */}
       {role === 'CASHIER' && <NavLink to="/cashier" end className={tab}>{t('cashier.orders')}</NavLink>}
+      {role === 'CASHIER' && <NavLink to="/cashier/delivery" className={tab}>{t('delivery.title')}</NavLink>}
       <NavLink to="/cashier/bookings" className={tab}>{t('cashier.bookings')}{pending > 0 && ` · ${pending}`}</NavLink>
     </nav>
   )
