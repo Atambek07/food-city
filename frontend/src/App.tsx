@@ -17,6 +17,7 @@ import { useClearOnLogout } from './auth/useClearOnLogout'
 import { StaffLoginPage } from './features/staff/StaffLoginPage'
 import { KitchenPage } from './features/kitchen/KitchenPage'
 import { ManageCooksPage, ManagerTabs } from './features/manage/ManageCooksPage'
+import { ManageHoursPage } from './features/manage/ManageHoursPage'
 import { ManageMenuPage } from './features/manage/ManageMenuPage'
 import { StopListPage } from './features/manage/StopListPage'
 import { ManageReviewsPage } from './features/reviews/Reviews'
@@ -52,6 +53,7 @@ export default function App() {
       <Route path="/kitchen" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><KitchenPage /></RequireRole>} />
       <Route path="/manage/cooks" element={<RequireRole roles={['VENUE_MANAGER']}><ManageCooksPage /></RequireRole>} />
       <Route path="/manage/menu/*" element={<RequireRole roles={['VENUE_MANAGER']}><ManageMenuPage /></RequireRole>} />
+      <Route path="/manage/hours" element={<RequireRole roles={['VENUE_MANAGER']}><ManageHoursPage /></RequireRole>} />
       <Route path="/stop-list" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><StopListPage /></RequireRole>} />
       <Route path="/manage/reviews" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReviewsPage tabs={<ManagerTabs />} /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
