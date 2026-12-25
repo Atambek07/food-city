@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, type Schemas } from '../../api/client'
+import { VenueReviews } from '../reviews/Reviews'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { CartPanel } from '../cart/CartPanel'
@@ -63,6 +64,7 @@ export function MenuPage() {
       )}
       {openDish && <DishDialog dish={openDish} venueSlug={slug} onClose={() => setOpenDish(null)} />}
       <CartPanel />
+      {venue && <VenueReviews venueId={venue.id} />}
     </main>
   )
 }

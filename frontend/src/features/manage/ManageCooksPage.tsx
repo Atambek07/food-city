@@ -8,7 +8,7 @@ import { StaffShell } from '../staff/StaffShell'
 
 const tab = ({ isActive }: { isActive: boolean }) => `btn ${isActive ? 'bg-peach text-brand-dark' : 'text-cream'}`
 
-/** Вкладки менеджера точки «Кухня | Повара» (у повара их нет — у него только кухня). */
+/** Вкладки менеджера точки «Кухня | Повара | Отзывы» (у повара их нет — у него только кухня). */
 export function ManagerTabs() {
   const { t } = useTranslation()
   const { role } = useClaims()
@@ -17,6 +17,7 @@ export function ManagerTabs() {
     <nav aria-label={t('manage.sections')} className="flex gap-1">
       <NavLink to="/kitchen" className={tab}>{t('manage.kitchen')}</NavLink>
       <NavLink to="/manage/cooks" className={tab}>{t('manage.cooks')}</NavLink>
+      <NavLink to="/manage/reviews" className={tab}>{t('reviews.title')}</NavLink>
     </nav>
   )
 }

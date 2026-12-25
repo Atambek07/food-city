@@ -139,4 +139,10 @@ public class Venue {
     public int getRatingCount() {
         return ratingCount;
     }
+
+    /** Рейтинг пишет только order-service после отзыва ({@code PUT /internal/venues/{id}/rating}). */
+    public void setRating(java.math.BigDecimal ratingAvg, int ratingCount) {
+        this.ratingAvg = ratingAvg;
+        this.ratingCount = ratingCount;
+    }
 }
