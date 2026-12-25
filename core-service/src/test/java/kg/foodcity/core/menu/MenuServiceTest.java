@@ -17,6 +17,8 @@ import kg.foodcity.core.TestClock;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.category.Station;
+import kg.foodcity.core.combo.ComboRepository;
+import kg.foodcity.core.combo.dto.ComboResponse;
 import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.dish.Dish;
@@ -59,6 +61,10 @@ class MenuServiceTest {
 
     @Mock
     ModifierLoader modifierLoader;
+
+    // по умолчанию комбо нет (mock отдаёт пустой список)
+    @Mock
+    ComboRepository comboRepository;
 
     // настоящий кэш в памяти (как в приложении), а не mock: проверяем, что второй запрос не идёт в БД
     @Spy
@@ -239,5 +245,29 @@ class MenuServiceTest {
         dish.setNameRu(name);
         dish.setPrice(new BigDecimal("350.00"));
         return dish;
+    }
+
+    /** AT-14a: комбо видно в своём окне; блюда на стопе и вне меню убираются из слота; пустой слот прячет комбо. */
+    @Test
+    void combosAreFilteredByWindowAndOrderableDishes() {
+        DishResponse pizza = DishResponse.from(dish(201L, 10L, "Пицца"), List.of());
+        Dish colaOnStop = dish(301L, 10L, "Кола");
+        colaOnStop.setAvailable(false);
+        DishResponse cola = DishResponse.from(colaOnStop, List.of());
+        DishResponse tea = DishResponse.from(dish(302L, 10L, "Чай"), List.of());
+        List<MenuCategoryResponse> visible = List.of(
+                new MenuCategoryResponse(10L, KESE, new LocalizedText("a", "a"), null, 0, List.of(pizza, cola, tea)));
+        ComboResponse.Slot pizzas = new ComboResponse.Slot(1L, new LocalizedText("П", "Пицца"), 0, List.of(201L));
+        ComboResponse.Slot drinks = new ComboResponse.Slot(2L, new LocalizedText("Н", "Напиток"), 1, List.of(301L, 302L));
+        ComboResponse.Slot onlyCola = new ComboResponse.Slot(3L, new LocalizedText("Н", "Напиток"), 1, List.of(301L));
+        ComboResponse lunch = new ComboResponse(1L, KESE, new LocalizedText("Л", "Ланч"), new BigDecimal("700.00"),
+                LocalTime.of(12, 0), LocalTime.of(15, 0), null, List.of(pizzas, drinks));
+        ComboResponse colaCombo = new ComboResponse(2L, KESE, new LocalizedText("К", "С колой"),
+                new BigDecimal("650.00"), null, null, null, List.of(pizzas, onlyCola));
+
+        List<ComboResponse> at13 = MenuService.visibleCombos(List.of(lunch, colaCombo), visible, LocalTime.of(13, 0));
+        assertThat(at13).extracting(ComboResponse::id).containsExactly(1L);
+        assertThat(at13.getFirst().slots().get(1).dishIds()).containsExactly(302L);
+        assertThat(MenuService.visibleCombos(List.of(lunch), visible, LocalTime.of(15, 0))).isEmpty();
     }
 }

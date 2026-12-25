@@ -5,9 +5,12 @@ import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.combo.ComboRepository;
+import kg.foodcity.core.combo.dto.ComboResponse;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.dish.DishSchedule;
@@ -46,15 +49,18 @@ public class MenuService {
     private final DishRepository dishRepository;
     private final ModifierLoader modifierLoader;
     private final MenuCache menuCache;
+    private final ComboRepository comboRepository;
     private final Clock clock;
 
     public MenuService(VenueService venueService, CategoryRepository categoryRepository,
-            DishRepository dishRepository, ModifierLoader modifierLoader, MenuCache menuCache, Clock clock) {
+            DishRepository dishRepository, ModifierLoader modifierLoader, MenuCache menuCache,
+            ComboRepository comboRepository, Clock clock) {
         this.venueService = venueService;
         this.categoryRepository = categoryRepository;
         this.dishRepository = dishRepository;
         this.modifierLoader = modifierLoader;
         this.menuCache = menuCache;
+        this.comboRepository = comboRepository;
         this.clock = clock;
     }
 
@@ -66,7 +72,10 @@ public class MenuService {
     public MenuResponse findBySlug(String slug) {
         VenueResponse venue = venueService.findBySlug(slug);
         List<MenuCategoryResponse> categories = menuCache.get(venue.id(), () -> load(venue.id()));
-        return new MenuResponse(venue, visibleAt(categories, LocalTime.now(clock)), List.of());
+        List<ComboResponse> combos = menuCache.getCombos(venue.id(), () -> comboRepository.findByVenue(venue.id()));
+        LocalTime now = LocalTime.now(clock);
+        List<MenuCategoryResponse> visible = visibleAt(categories, now);
+        return new MenuResponse(venue, visible, visibleCombos(combos, visible, now));
     }
 
     /**
@@ -106,6 +115,24 @@ public class MenuService {
         }
         return tags.stream().map(String::strip).filter(tag -> !tag.isEmpty()).distinct()
                 .collect(Collectors.joining(","));
+    }
+
+    /**
+     * Комбо, которые гость может заказать в момент {@code now} (AT-14a): окно комбо открыто (правило как у блюда),
+     * в слотах остаются только видимые и доступные блюда; слот без блюд прячет всё комбо.
+     */
+    static List<ComboResponse> visibleCombos(List<ComboResponse> combos, List<MenuCategoryResponse> visible,
+            LocalTime now) {
+        Set<Long> orderable = visible.stream().flatMap(category -> category.dishes().stream())
+                .filter(DishResponse::available).map(DishResponse::id).collect(Collectors.toSet());
+        return combos.stream()
+                .filter(combo -> DishSchedule.isVisibleAt(combo.activeFrom(), combo.activeTo(), now))
+                .map(combo -> combo.withSlots(combo.slots().stream()
+                        .map(slot -> slot.withDishIds(slot.dishIds().stream().filter(orderable::contains).toList()))
+                        .toList()))
+                .filter(combo -> !combo.slots().isEmpty()
+                        && combo.slots().stream().noneMatch(slot -> slot.dishIds().isEmpty()))
+                .toList();
     }
 
     /** Категории точки (sort_order, id) → их блюда (id) → группы модификаторов с вариантами. */
