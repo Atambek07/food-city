@@ -38,13 +38,15 @@ import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedVenue;
 import kg.foodcity.core.table.DiningTable;
 import kg.foodcity.core.table.DiningTableRepository;
 import kg.foodcity.core.venue.Venue;
+import kg.foodcity.core.venue.VenueHoursService;
 import kg.foodcity.core.venue.VenueRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Расчёт корзины для order-service (ТЗ §6.3, §8; AT-04b): цены из БД, модификаторы по правилам группы, стоп-лист
- * блюда и варианта, расписание блюда в момент {@code at} (Бишкек), «временно закрыто» точки и стол из QR.
+ * блюда и варианта, расписание блюда в момент {@code at} (Бишкек), часы работы и «временно закрыто» точки в момент
+ * {@code at} (BK-08, AT-09b: у предзаказа — время предзаказа) и стол из QR.
  * <p>
  * Корзина целиком не отклоняется: ошибка позиции — в {@code errors} с полем {@code items[i]}, позиция в ответ не
  * попадает. Точка каждого найденного блюда есть в {@code venues}, даже закрытая, — «точка закрыта» пишет order.
@@ -61,11 +63,13 @@ public class QuoteService {
     private final DiningTableRepository tableRepository;
     private final HallRepository hallRepository;
     private final ComboRepository comboRepository;
+    private final VenueHoursService venueHoursService;
     private final Clock clock;
 
     public QuoteService(DishRepository dishRepository, CategoryRepository categoryRepository,
             VenueRepository venueRepository, ModifierLoader modifierLoader, DiningTableRepository tableRepository,
-            HallRepository hallRepository, ComboRepository comboRepository, Clock clock) {
+            HallRepository hallRepository, ComboRepository comboRepository, VenueHoursService venueHoursService,
+            Clock clock) {
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
         this.venueRepository = venueRepository;
@@ -73,6 +77,7 @@ public class QuoteService {
         this.tableRepository = tableRepository;
         this.hallRepository = hallRepository;
         this.comboRepository = comboRepository;
+        this.venueHoursService = venueHoursService;
         this.clock = clock;
     }
 
@@ -107,7 +112,7 @@ public class QuoteService {
         }
         List<QuotedVenue> quotedVenues = venues.values().stream()
                 .map(venue -> new QuotedVenue(venue.getId(), new LocalizedText(venue.getNameKg(), venue.getNameRu()),
-                        isOpen(venue)))
+                        venueHoursService.isOpenAt(venue.getId(), request.at())))
                 .toList();
         return new InternalQuoteResponse(items, quotedVenues, table(request.tableQrToken()), errors);
     }
@@ -216,15 +221,6 @@ public class QuoteService {
             matched += count;
         }
         return matched == chosen.size() ? null : "Вариант не относится к этому блюду";
-    }
-
-    /**
-     * Работает ли точка в момент заказа.
-     * shortcut: только «временно закрыто», без часов работы — часы и {@code isOpenAt} делает BK-08; после его
-     * слияния заменить на {@code venueHoursService.isOpenAt(venueId, request.at())} (AT-09b).
-     */
-    private static boolean isOpen(Venue venue) {
-        return !venue.isPaused();
     }
 
     /** Стол по токену QR: нет токена, нет стола или стол выключен → null (order сам пишет «Стол не найден»). */
