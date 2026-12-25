@@ -39,7 +39,7 @@ public final class VenueSchedule {
     }
 
     /** «HH:mm» → минуты от начала суток; «24:00» → 1440. Строку уже проверил DTO запроса или вернула БД. */
-    static int minutes(String time) {
+    public static int minutes(String time) {
         if (MIDNIGHT.equals(time)) {
             return MINUTES_PER_DAY;
         }
