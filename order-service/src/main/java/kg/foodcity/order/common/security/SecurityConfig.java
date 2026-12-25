@@ -58,6 +58,9 @@ public class SecurityConfig {
                         // гость: заказ и статус по секретному токену, оплата, учебный банк (callback проверяет HMAC)
                         .requestMatchers("/api/orders/**", "/api/payments/**", "/bank/**").permitAll()
                         .requestMatchers(GET, "/api/board", "/api/reviews").permitAll()
+                        // Web Push: ключ VAPID и подписка браузера на бронь по её секретному токену (AT-14b-webpush)
+                        .requestMatchers(GET, "/api/push/public-key").permitAll()
+                        .requestMatchers(POST, "/api/reservations/*/push-subscribe").permitAll()
                         // рукопожатие WebSocket открыто: JWT и права на топики проверяет StompAuthInterceptor
                         .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(POST, "/api/reviews").hasRole("CUSTOMER")

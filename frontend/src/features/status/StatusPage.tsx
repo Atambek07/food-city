@@ -6,6 +6,7 @@ import { api, type OrderSchemas } from '../../api/client'
 import { problemText } from '../../api/problem'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
 import { Dialog } from '../../components/Dialog'
+import { PushButton } from '../../components/PushButton'
 import { QueryState } from '../../components/QueryState'
 import { StaleBanner } from '../../components/StaleBanner'
 import { useLocalized } from '../../components/useLocalized'
@@ -141,6 +142,7 @@ export function StatusPage() {
       {telegramUrl && !cancelled && (
         <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">{t('status.telegram')}</a>
       )}
+      {!cancelled && <PushButton subject="orders" token={token} />}
 
       {canCancel && (
         <>

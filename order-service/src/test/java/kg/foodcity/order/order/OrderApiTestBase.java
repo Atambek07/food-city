@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import kg.foodcity.order.notify.PushGateway;
 import kg.foodcity.order.TestcontainersConfiguration;
 import kg.foodcity.order.order.client.CoreClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,9 +36,13 @@ abstract class OrderApiTestBase {
     @MockitoBean
     TelegramClient telegramClient;
 
+    // Web Push: в тестах вместо отправки в браузерные сервисы — mock (шифрование проверяет WebPushGatewayTest)
+    @MockitoBean
+    PushGateway pushGateway;
+
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE orders, order_counter, payment, bank_payment, tg_subscription RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE orders, order_counter, payment, bank_payment, tg_subscription, push_subscription RESTART IDENTITY CASCADE");
     }
 }
