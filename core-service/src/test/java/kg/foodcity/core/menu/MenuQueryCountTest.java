@@ -46,8 +46,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(TestcontainersConfiguration.class)
 class MenuQueryCountTest {
 
-    /** Меню с нуля: точка, категории, блюда, группы модификаторов, варианты — по одному запросу на каждое. */
-    static final long MENU_QUERIES = 5;
+    /** Меню с нуля: точка, её часы (BK-08), категории, блюда, группы модификаторов, варианты — по запросу на каждое. */
+    static final long MENU_QUERIES = 6;
 
     @Autowired
     MockMvc mvc;
@@ -108,7 +108,7 @@ class MenuQueryCountTest {
         assertThat(withTenDishes).isEqualTo(withOneDish);
     }
 
-    /** Повторный запрос берёт категории, блюда и модификаторы из кэша: в БД — только точка. */
+    /** Повторный запрос берёт категории, блюда и модификаторы из кэша: в БД — только точка и её часы. */
     @Test
     void repeatedMenuRequestReadsOnlyVenueFromDatabase() throws Exception {
         addDishesWithModifiers(10);
@@ -120,7 +120,7 @@ class MenuQueryCountTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories[*].dishes[*]", hasSize(10)));
 
-        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
     }
 
     /**
