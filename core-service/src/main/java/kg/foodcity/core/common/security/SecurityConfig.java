@@ -61,6 +61,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/me").authenticated()
                         .requestMatchers("/api/me/**").hasRole("CUSTOMER")
                         .requestMatchers(PATCH, "/api/manage/dishes/*/availability").hasAnyRole("COOK", "VENUE_MANAGER")
+                        .requestMatchers(PATCH, "/api/manage/modifier-options/*/availability").hasAnyRole("COOK", "VENUE_MANAGER")
                         .requestMatchers("/api/manage/**").hasRole("VENUE_MANAGER")
                         // брони у кассы ведёт и админ (AT-10)
                         .requestMatchers("/api/cashier/reservations/**").hasAnyRole("CASHIER", "ADMIN")
