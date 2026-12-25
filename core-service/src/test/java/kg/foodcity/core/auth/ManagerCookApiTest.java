@@ -14,6 +14,7 @@ import kg.foodcity.core.hall.HallRepository;
 import kg.foodcity.core.table.DiningTableRepository;
 import kg.foodcity.core.venue.Venue;
 import kg.foodcity.core.venue.VenueRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +69,12 @@ class ManagerCookApiTest {
         kese = saveVenue("kese");
         tezTez = saveVenue("tez-tez");
         managerToken = jwtService.access(saveUser("+996700000001", Role.VENUE_MANAGER, kese));
+    }
+
+    // БД общая: сотрудники со ссылкой на точку мешают тестам, которые удаляют точки (VenueApiTest)
+    @AfterEach
+    void cleanUp() {
+        userRepository.deleteAll();
     }
 
     @Test
