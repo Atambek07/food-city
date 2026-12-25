@@ -46,6 +46,12 @@ app:
     callback-url: ${BANK_CALLBACK_URL:http://localhost:${server.port}/api/payments/callback}
   # Telegram-бот (ТЗ §12, AT-11): без токена (пусто или change-me) бот выключен, сервис работает.
   # username — имя бота без @ для ссылки https://t.me/<username>?start=<token>
+  # Web Push (ТЗ §12 [Э2], AT-14b-webpush): VAPID-ключи base64url. Пусто — Web Push выключен, сервис работает.
+  # subject — контакт для сервисов браузеров: адрес сайта
+  push:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${FRONTEND_ORIGIN:http://localhost:5173}
   telegram:
     token: ${TELEGRAM_BOT_TOKEN:}
     username: ${TELEGRAM_BOT_USERNAME:}
