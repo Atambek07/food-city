@@ -3,10 +3,12 @@ package kg.foodcity.core.menu;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import kg.foodcity.core.category.Category;
@@ -17,6 +19,7 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.menu.dto.DishPageResponse;
 import kg.foodcity.core.menu.dto.MenuCategoryResponse;
 import kg.foodcity.core.menu.dto.MenuResponse;
 import kg.foodcity.core.modifier.ModifierLoader;
@@ -29,9 +32,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Unit-тест сборки меню: без Spring и БД. Проверяем, что категории, блюда и модификаторы встают на свои места. */
+/** Unit-тест меню и поиска: без Spring и БД. Сборка меню по местам, шаблон поиска и фильтр тегов. */
 @ExtendWith(MockitoExtension.class)
 class MenuServiceTest {
 
@@ -100,6 +106,46 @@ class MenuServiceTest {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Точка не найдена");
         verifyNoInteractions(categoryRepository, dishRepository, modifierLoader);
+    }
+
+    @Test
+    void searchEscapesLikeCharactersCleansTagsAndAddsModifiers() {
+        Dish lagman = dish(101L, 10L, "Лагман");
+        when(dishRepository.search(any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(lagman), PageRequest.of(2, MenuService.PAGE_SIZE), 41));
+        ModifierGroupResponse extras = new ModifierGroupResponse(7L, 101L, new LocalizedText("Кошумча", "Добавки"),
+                ModifierType.MULTI, 0, 2, false, 0, List.of());
+        when(modifierLoader.forDishes(List.of(101L))).thenReturn(Map.of(101L, List.of(extras)));
+
+        DishPageResponse result = menuService.search("  50%_\\ ", Arrays.asList(" spicy ", "", "spicy", "vegetarian"), 2);
+
+        // % и _ ищутся как обычные символы; пробелы по краям, пустые теги и повторы отброшены
+        verify(dishRepository).search("%50\\%\\_\\\\%", "spicy,vegetarian", PageRequest.of(2, 20));
+        assertThat(result.page()).isEqualTo(2);
+        assertThat(result.totalElements()).isEqualTo(41);
+        assertThat(result.totalPages()).isEqualTo(3);
+        assertThat(result.items()).extracting(DishResponse::id).containsExactly(101L);
+        assertThat(result.items().get(0).modifierGroups()).containsExactly(extras);
+    }
+
+    @Test
+    void searchWithoutTextAndTagsMatchesAllDishes() {
+        when(dishRepository.search(any(), any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
+        when(modifierLoader.forDishes(List.of())).thenReturn(Map.of());
+
+        DishPageResponse result = menuService.search(null, null, 0);
+
+        verify(dishRepository).search("%%", "", PageRequest.of(0, 20));
+        assertThat(result.items()).isEmpty();
+        assertThat(result.totalPages()).isZero();
+        assertThat(result.totalElements()).isZero();
+    }
+
+    @Test
+    void blankTextIsNoNameFilter() {
+        assertThat(MenuService.containsPattern("   ")).isEqualTo("%%");
+        assertThat(MenuService.containsPattern(" Лагман ")).isEqualTo("%Лагман%");
+        assertThat(MenuService.tagFilter(List.of(" ", ""))).isEmpty();
     }
 
     private static VenueResponse venue() {

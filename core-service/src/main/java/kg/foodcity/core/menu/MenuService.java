@@ -9,24 +9,30 @@ import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.menu.dto.DishPageResponse;
 import kg.foodcity.core.menu.dto.MenuCategoryResponse;
 import kg.foodcity.core.menu.dto.MenuResponse;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import kg.foodcity.core.venue.VenueService;
 import kg.foodcity.core.venue.dto.VenueResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Публичное меню точки для гостя (ТЗ §6.2): без входа, одним ответом — точка, категории, блюда, модификаторы.
+ * Публичное меню точки и поиск блюд для гостя (ТЗ §6.2): без входа.
  * <p>
  * Меню собирается пачками, а не по запросу на блюдо (нет N+1): точка, категории, блюда, группы, варианты —
- * 5 запросов к БД при любом числе блюд.
+ * 5 запросов к БД при любом числе блюд. Поиск — так же: страница блюд, затем их модификаторы пачкой.
  */
 @Service
 @Transactional(readOnly = true)
 public class MenuService {
+
+    /** Блюд на странице поиска (подтвердил Атамбек, BK-06). */
+    public static final int PAGE_SIZE = 20;
 
     private final VenueService venueService;
     private final CategoryRepository categoryRepository;
@@ -45,6 +51,42 @@ public class MenuService {
     public MenuResponse findBySlug(String slug) {
         VenueResponse venue = venueService.findBySlug(slug);
         return new MenuResponse(venue, visibleNow(load(venue.id())), List.of());
+    }
+
+    /**
+     * Поиск по всем точкам, в том числе на паузе: текст в названии KG или RU (без учёта регистра) и все теги
+     * из фильтра. Блюда в стоп-листе тоже находятся — с available=false. Порядок — по id: страницы не «прыгают».
+     *
+     * @param q    текст поиска; пусто или null — без условия по названию
+     * @param tags коды тегов ({@code spicy}, {@code vegetarian}); пустые значения и повторы отбрасываем
+     * @param page номер страницы с 0 (проверен в контроллере)
+     */
+    public DishPageResponse search(String q, List<String> tags, int page) {
+        Page<Dish> found = dishRepository.search(containsPattern(q), tagFilter(tags), PageRequest.of(page, PAGE_SIZE));
+        Map<Long, List<ModifierGroupResponse>> groups =
+                modifierLoader.forDishes(found.getContent().stream().map(Dish::getId).toList());
+        List<DishResponse> items = found.getContent().stream()
+                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .toList();
+        return DishPageResponse.from(found, items);
+    }
+
+    /**
+     * Текст гостя → шаблон LIKE «содержит». {@code %} и {@code _} в LIKE — особые символы (любая строка, любой
+     * символ), поэтому экранируем их: «50%» ищет именно «50%», а не всё подряд.
+     */
+    static String containsPattern(String q) {
+        String text = q == null ? "" : q.strip();
+        return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    }
+
+    /** Теги → строка через запятую для {@code string_to_array} в запросе; без тегов — пустая строка. */
+    static String tagFilter(List<String> tags) {
+        if (tags == null) {
+            return "";
+        }
+        return tags.stream().map(String::strip).filter(tag -> !tag.isEmpty()).distinct()
+                .collect(Collectors.joining(","));
     }
 
     /** Категории точки (sort_order, id) → их блюда (id) → группы модификаторов с вариантами. */
