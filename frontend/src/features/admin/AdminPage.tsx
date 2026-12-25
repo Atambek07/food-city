@@ -8,10 +8,11 @@ import { useLocalized } from '../../components/useLocalized'
 import { StaffShell } from '../staff/StaffShell'
 import { ROLES } from '../staff/roles'
 import { AdminCrud } from './AdminCrud'
+import { AnalyticsSection } from './AnalyticsSection'
 import { CheckField, SelectField, TextField } from './Fields'
 import { QrDialog, QrPdfButton } from './QrDialog'
 
-const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables'] as const
+const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables', 'analytics'] as const
 
 /** Справочники для выпадающих списков — тот же ключ, что у списка раздела, поэтому обновляются вместе. */
 function useAdminList<T>(path: string) {
@@ -43,6 +44,7 @@ export function AdminPage() {
             <Route path="halls" element={<HallsSection />} />
             <Route path="zones" element={<ZonesSection />} />
             <Route path="tables" element={<TablesSection />} />
+            <Route path="analytics" element={<AnalyticsSection />} />
           </Routes>
         </div>
       </div>
