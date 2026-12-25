@@ -1,5 +1,7 @@
 package kg.foodcity.core.menu;
 
+import java.time.Clock;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +10,7 @@ import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.dish.DishSchedule;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.menu.dto.DishPageResponse;
 import kg.foodcity.core.menu.dto.MenuCategoryResponse;
@@ -27,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Меню собирается пачками, а не по запросу на блюдо (нет N+1): точка, категории, блюда, группы, варианты —
  * 5 запросов к БД при любом числе блюд, а из кэша — 1 (только точка). Поиск — тоже пачками: страница блюд,
  * затем их модификаторы; поиск не кэшируем — вариантов запросов слишком много.
+ * <p>
+ * Блюдо вне своего окна расписания ({@link DishSchedule}, BK-07) гость не видит ни в меню, ни в поиске. «Сейчас» —
+ * из бина {@link Clock} (Asia/Bishkek), чтобы тест мог подставить своё время.
  */
 @Service
 @Transactional(readOnly = true)
@@ -40,36 +46,42 @@ public class MenuService {
     private final DishRepository dishRepository;
     private final ModifierLoader modifierLoader;
     private final MenuCache menuCache;
+    private final Clock clock;
 
     public MenuService(VenueService venueService, CategoryRepository categoryRepository,
-            DishRepository dishRepository, ModifierLoader modifierLoader, MenuCache menuCache) {
+            DishRepository dishRepository, ModifierLoader modifierLoader, MenuCache menuCache, Clock clock) {
         this.venueService = venueService;
         this.categoryRepository = categoryRepository;
         this.dishRepository = dishRepository;
         this.modifierLoader = modifierLoader;
         this.menuCache = menuCache;
+        this.clock = clock;
     }
 
     /**
-     * Меню точки по slug из адреса. Нет такой точки → 404. Блюда в стоп-листе остаются, с available=false.
-     * Точка читается каждый раз (её isOpenNow зависит от времени), категории с блюдами — из кэша {@link MenuCache}.
+     * Меню точки по slug из адреса. Нет такой точки → 404. Блюда в стоп-листе остаются, с available=false;
+     * блюда вне своего окна расписания не отдаются. Точка читается каждый раз (её isOpenNow зависит от времени),
+     * категории с блюдами — из кэша {@link MenuCache}, а расписание проверяется поверх кэша.
      */
     public MenuResponse findBySlug(String slug) {
         VenueResponse venue = venueService.findBySlug(slug);
         List<MenuCategoryResponse> categories = menuCache.get(venue.id(), () -> load(venue.id()));
-        return new MenuResponse(venue, visibleNow(categories), List.of());
+        return new MenuResponse(venue, visibleAt(categories, LocalTime.now(clock)), List.of());
     }
 
     /**
      * Поиск по всем точкам, в том числе на паузе: текст в названии KG или RU (без учёта регистра) и все теги
-     * из фильтра. Блюда в стоп-листе тоже находятся — с available=false. Порядок — по id: страницы не «прыгают».
+     * из фильтра. Блюда в стоп-листе тоже находятся — с available=false; блюда вне своего окна расписания — нет
+     * (это условие в SQL, поэтому {@code totalElements} и страницы считаются без них). Порядок — по id: страницы
+     * не «прыгают».
      *
      * @param q    текст поиска; пусто или null — без условия по названию
      * @param tags коды тегов ({@code spicy}, {@code vegetarian}); пустые значения и повторы отбрасываем
      * @param page номер страницы с 0 (проверен в контроллере)
      */
     public DishPageResponse search(String q, List<String> tags, int page) {
-        Page<Dish> found = dishRepository.search(containsPattern(q), tagFilter(tags), PageRequest.of(page, PAGE_SIZE));
+        Page<Dish> found = dishRepository.search(containsPattern(q), tagFilter(tags), LocalTime.now(clock),
+                PageRequest.of(page, PAGE_SIZE));
         Map<Long, List<ModifierGroupResponse>> groups =
                 modifierLoader.forDishes(found.getContent().stream().map(Dish::getId).toList());
         List<DishResponse> items = found.getContent().stream()
@@ -113,12 +125,16 @@ public class MenuService {
     }
 
     /**
-     * Что из меню гость видит прямо сейчас. Сюда BK-07 добавит правило расписания: блюдо вне своих часов
-     * (availableFrom–availableTo, Asia/Bishkek; например завтрак после 12:00) в меню не отдаётся.
-     * Фильтр идёт поверх кэша на каждый запрос, потому что зависит от времени. Пока у меню нет правил,
-     * зависящих от времени, поэтому список возвращается как есть.
+     * Что из меню гость видит в момент {@code now}: блюдо вне своего окна расписания (например, завтрак 05:00–12:00
+     * в 13:00) убираем. Фильтр идёт поверх кэша на каждый запрос, потому что зависит от времени. Категория, в
+     * которой ничего не осталось, приходит с {@code dishes: []} — как пустая категория.
      */
-    private static List<MenuCategoryResponse> visibleNow(List<MenuCategoryResponse> categories) {
-        return categories;
+    static List<MenuCategoryResponse> visibleAt(List<MenuCategoryResponse> categories, LocalTime now) {
+        return categories.stream()
+                .map(category -> new MenuCategoryResponse(category.id(), category.venueId(), category.name(),
+                        category.station(), category.sortOrder(), category.dishes().stream()
+                                .filter(dish -> DishSchedule.isVisibleAt(dish.availableFrom(), dish.availableTo(), now))
+                                .toList()))
+                .toList();
     }
 }

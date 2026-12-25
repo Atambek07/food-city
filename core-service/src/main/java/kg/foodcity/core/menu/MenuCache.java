@@ -68,6 +68,29 @@ public class MenuCache {
         });
     }
 
+    /**
+     * Меню всех точек изменилось (сброс стоп-листа, BK-07): сбросить весь кэш после коммита. Откатилась —
+     * сбрасывать нечего. Вне транзакции — сразу.
+     */
+    public void evictAllAfterCommit() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            evictAll();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                evictAll();
+            }
+        });
+    }
+
+    private void evictAll() {
+        // версия есть у каждой точки, чьё меню уже попадало в кэш, — значит, устареют все записи
+        versions.values().forEach(AtomicLong::incrementAndGet);
+        cache.clear();
+    }
+
     private void evict(Long venueId) {
         version(venueId).incrementAndGet();
         cache.evict(venueId);

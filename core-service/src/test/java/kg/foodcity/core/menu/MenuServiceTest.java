@@ -9,9 +9,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import kg.foodcity.core.TestClock;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.category.Station;
@@ -61,6 +63,10 @@ class MenuServiceTest {
     // настоящий кэш в памяти (как в приложении), а не mock: проверяем, что второй запрос не идёт в БД
     @Spy
     MenuCache menuCache = new MenuCache(new ConcurrentMapCacheManager());
+
+    // часы, на которых тест сам ставит «сейчас» (по умолчанию 12:30 по Бишкеку)
+    @Spy
+    TestClock clock = new TestClock();
 
     @InjectMocks
     MenuService menuService;
@@ -127,6 +133,35 @@ class MenuServiceTest {
         assertThat(menu.combos()).isEmpty();
     }
 
+    /**
+     * Критерий BK-07: завтрак 05:00–12:00 в 09:00 виден, в 13:00 нет. Фильтр идёт поверх кэша: меню из БД
+     * читается один раз, а видимость считается на каждый запрос. Опустевшая категория остаётся с dishes: [].
+     */
+    @Test
+    void dishOutsideItsScheduleIsHiddenOnEveryRequestOverCache() {
+        when(venueService.findBySlug("kese")).thenReturn(venue());
+        when(categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(KESE))
+                .thenReturn(List.of(category(20L, "Завтраки"), category(10L, "Горячее")));
+        Dish porridge = dish(102L, 20L, "Каша");
+        porridge.setAvailableFrom(LocalTime.of(5, 0));
+        porridge.setAvailableTo(LocalTime.of(12, 0));
+        when(dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE))
+                .thenReturn(List.of(dish(101L, 10L, "Лагман"), porridge));
+        when(modifierLoader.forDishes(any())).thenReturn(Map.of());
+
+        clock.setTime(LocalTime.of(9, 0));
+        MenuResponse morning = menuService.findBySlug("kese");
+        clock.setTime(LocalTime.of(13, 0));
+        MenuResponse afternoon = menuService.findBySlug("kese");
+
+        assertThat(morning.categories().get(0).dishes()).extracting(DishResponse::id).containsExactly(102L);
+        assertThat(morning.categories().get(1).dishes()).extracting(DishResponse::id).containsExactly(101L);
+        assertThat(afternoon.categories()).extracting(MenuCategoryResponse::id).containsExactly(20L, 10L);
+        assertThat(afternoon.categories().get(0).dishes()).isEmpty();
+        assertThat(afternoon.categories().get(1).dishes()).extracting(DishResponse::id).containsExactly(101L);
+        verify(dishRepository, times(1)).findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE);
+    }
+
     @Test
     void unknownSlugIsNotFoundAndMenuIsNotLoaded() {
         when(venueService.findBySlug("nope")).thenThrow(new NotFoundException("Точка не найдена"));
@@ -140,7 +175,7 @@ class MenuServiceTest {
     @Test
     void searchEscapesLikeCharactersCleansTagsAndAddsModifiers() {
         Dish lagman = dish(101L, 10L, "Лагман");
-        when(dishRepository.search(any(), any(), any()))
+        when(dishRepository.search(any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(lagman), PageRequest.of(2, MenuService.PAGE_SIZE), 41));
         ModifierGroupResponse extras = new ModifierGroupResponse(7L, 101L, new LocalizedText("Кошумча", "Добавки"),
                 ModifierType.MULTI, 0, 2, false, 0, List.of());
@@ -149,7 +184,8 @@ class MenuServiceTest {
         DishPageResponse result = menuService.search("  50%_\\ ", Arrays.asList(" spicy ", "", "spicy", "vegetarian"), 2);
 
         // % и _ ищутся как обычные символы; пробелы по краям, пустые теги и повторы отброшены
-        verify(dishRepository).search("%50\\%\\_\\\\%", "spicy,vegetarian", PageRequest.of(2, 20));
+        verify(dishRepository).search("%50\\%\\_\\\\%", "spicy,vegetarian", LocalTime.of(12, 30),
+                PageRequest.of(2, 20));
         assertThat(result.page()).isEqualTo(2);
         assertThat(result.totalElements()).isEqualTo(41);
         assertThat(result.totalPages()).isEqualTo(3);
@@ -159,12 +195,14 @@ class MenuServiceTest {
 
     @Test
     void searchWithoutTextAndTagsMatchesAllDishes() {
-        when(dishRepository.search(any(), any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
+        when(dishRepository.search(any(), any(), any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
         when(modifierLoader.forDishes(List.of())).thenReturn(Map.of());
+        clock.setTime(LocalTime.of(7, 15));
 
         DishPageResponse result = menuService.search(null, null, 0);
 
-        verify(dishRepository).search("%%", "", PageRequest.of(0, 20));
+        // время для окна расписания — из часов (Бишкек), а не из системы
+        verify(dishRepository).search("%%", "", LocalTime.of(7, 15), PageRequest.of(0, 20));
         assertThat(result.items()).isEmpty();
         assertThat(result.totalPages()).isZero();
         assertThat(result.totalElements()).isZero();

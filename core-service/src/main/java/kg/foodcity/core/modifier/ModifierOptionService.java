@@ -73,6 +73,20 @@ public class ModifierOptionService {
         return ModifierOptionResponse.from(option);
     }
 
+    /**
+     * Стоп-лист варианта (BK-07): повар или менеджер своей точки одной кнопкой ставит вариант на стоп
+     * ({@code false}, например закончилась пшённая крупа) или возвращает ({@code true}). Остальные поля не трогаем —
+     * в отличие от PUT, повару не нужно присылать название и доплату. Чужая точка → 403. Кэш меню сбрасывается.
+     */
+    @Transactional
+    public ModifierOptionResponse setAvailability(Long id, boolean available) {
+        ModifierOption option = getOwnOption(id);
+        option.setAvailable(available);
+        optionRepository.flush();
+        menuChanged();
+        return ModifierOptionResponse.from(option);
+    }
+
     @Transactional
     public void delete(Long id) {
         optionRepository.delete(getOwnOption(id));

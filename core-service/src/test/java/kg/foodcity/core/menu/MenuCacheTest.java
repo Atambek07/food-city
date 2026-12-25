@@ -60,6 +60,53 @@ class MenuCacheTest {
         assertThat(tezTez.calls.get()).isEqualTo(1);
     }
 
+    /** Сброс стоп-листа (BK-07) меняет меню всех точек: после коммита кэш сброшен у каждой, после отката — ни у одной. */
+    @Test
+    void evictAllAfterCommitClearsEveryVenueOnlyAfterCommit() {
+        CountingLoader kese = new CountingLoader("Горячее");
+        CountingLoader tezTez = new CountingLoader("Пицца");
+        menuCache.get(KESE, kese);
+        menuCache.get(TEZ_TEZ, tezTez);
+
+        inTransaction(menuCache::evictAllAfterCommit, false);
+        menuCache.get(KESE, kese);
+        menuCache.get(TEZ_TEZ, tezTez);
+        assertThat(kese.calls.get()).isEqualTo(1);
+        assertThat(tezTez.calls.get()).isEqualTo(1);
+
+        inTransaction(() -> {
+            menuCache.evictAllAfterCommit();
+            menuCache.get(KESE, kese);
+            assertThat(kese.calls.get()).isEqualTo(1);
+        }, true);
+        menuCache.get(KESE, kese);
+        menuCache.get(TEZ_TEZ, tezTez);
+        assertThat(kese.calls.get()).isEqualTo(2);
+        assertThat(tezTez.calls.get()).isEqualTo(2);
+
+        // вне транзакции — сразу
+        menuCache.evictAllAfterCommit();
+        menuCache.get(TEZ_TEZ, tezTez);
+        assertThat(tezTez.calls.get()).isEqualTo(3);
+    }
+
+    /** Гонка, как ниже, но со сбросом всего кэша: меню, собранное во время сброса, в кэше не задерживается. */
+    @Test
+    void menuReadDuringResetOfAllVenuesIsNotServedFromCacheLater() {
+        AtomicInteger calls = new AtomicInteger();
+        Supplier<List<MenuCategoryResponse>> loader = () -> {
+            if (calls.incrementAndGet() == 1) {
+                menuCache.evictAllAfterCommit();
+                return menu("Старое");
+            }
+            return menu("Новое");
+        };
+
+        assertThat(name(menuCache.get(KESE, loader))).isEqualTo("Старое");
+        assertThat(name(menuCache.get(KESE, loader))).isEqualTo("Новое");
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
     @Test
     void outsideTransactionEvictIsImmediate() {
         CountingLoader kese = new CountingLoader("Горячее");

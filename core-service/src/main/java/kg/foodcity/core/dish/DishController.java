@@ -5,12 +5,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import kg.foodcity.core.dish.dto.AvailabilityRequest;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -22,8 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * HTTP-вход для блюд (контракт BK-04): CRUD {@code /api/manage/dishes} и загрузка фото блюда.
- * Роль VENUE_MANAGER проверяет SecurityConfig по пути {@code /api/manage/**}, «своя точка» — сервис.
+ * HTTP-вход для блюд (контракт BK-04): CRUD {@code /api/manage/dishes} и загрузка фото блюда; стоп-лист блюда (BK-07).
+ * Роль VENUE_MANAGER проверяет SecurityConfig по пути {@code /api/manage/**} (стоп-лист — ещё и COOK),
+ * «своя точка» — сервис.
  */
 @RestController
 @RequestMapping("/api/manage/dishes")
@@ -72,6 +75,19 @@ public class DishController {
     @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public DishResponse uploadImage(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
         return dishService.uploadImage(id, file);
+    }
+
+    @Operation(operationId = "setDishAvailability",
+            summary = "Стоп-лист блюда: повар или менеджер своей точки (available=false — на стоп)",
+            responses = {
+                @ApiResponse(responseCode = "200", description = "Новое состояние"),
+                @ApiResponse(responseCode = "400", description = "Нет поля available"),
+                @ApiResponse(responseCode = "403", description = "Другая роль или блюдо другой точки"),
+                @ApiResponse(responseCode = "404", description = "Блюда нет")
+            })
+    @PatchMapping("/{id}/availability")
+    public DishResponse setAvailability(@PathVariable Long id, @Valid @RequestBody AvailabilityRequest request) {
+        return dishService.setAvailability(id, request.available());
     }
 
     @Operation(operationId = "deleteDish", summary = "Удалить блюдо")
