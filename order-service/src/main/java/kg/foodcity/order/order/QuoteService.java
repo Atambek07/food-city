@@ -23,13 +23,14 @@ import kg.foodcity.order.order.client.InternalQuoteResponse.QuotedTable;
 import kg.foodcity.order.order.client.InternalQuoteResponse.QuotedVenue;
 import kg.foodcity.order.order.dto.CartItem;
 import kg.foodcity.order.order.dto.CartRequest;
+import kg.foodcity.order.promo.PromoService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
 import org.springframework.stereotype.Service;
 
 /**
  * Расчёт корзины на сервере (ТЗ §6.3): цены, модификаторы, стоп-лист и часы работы проверяет core
- * ({@code /internal/quote}), здесь — разбивка по точкам, бар этажа, доставка по настройкам и итог.
+ * ({@code /internal/quote}), здесь — разбивка по точкам, бар этажа, доставка по настройкам, промокод и итог.
  * Деньги — {@code BigDecimal}, HALF_UP (ТЗ §15); цена с фронта не принимается вовсе.
  * <p>
  * Не хватает поля для типа заказа → 400. Остальные проблемы (стоп-лист, точка закрыта, сумма доставки) — в
@@ -43,11 +44,13 @@ public class QuoteService {
     private final CoreClient coreClient;
     private final SettingService settings;
     private final Clock clock;
+    private final PromoService promoService;
 
-    public QuoteService(CoreClient coreClient, SettingService settings, Clock clock) {
+    public QuoteService(CoreClient coreClient, SettingService settings, Clock clock, PromoService promoService) {
         this.coreClient = coreClient;
         this.settings = settings;
         this.clock = clock;
+        this.promoService = promoService;
     }
 
     public QuoteResult quote(CartRequest request) {
@@ -69,15 +72,25 @@ public class QuoteService {
         List<VenueQuote> venues = groupByVenue(request, core, errors, preorder);
         BigDecimal subtotal = venues.stream().map(VenueQuote::subtotal).reduce(ZERO, BigDecimal::add);
         BigDecimal deliveryFee = request.type() == OrderType.DELIVERY ? deliveryFee(subtotal, errors) : ZERO;
-        // [Э2] промокоды и баллы ещё не подключены: честно говорим об этом, а не молча игнорируем
+        BigDecimal discount = ZERO;
+        PromoService.Applied promo = null;
         if (request.promoCode() != null && !request.promoCode().isBlank()) {
-            errors.add(new FieldError("promoCode", "Промокоды пока не принимаются"));
+            PromoService.Check check = promoService.check(request.promoCode(), request.type(), venues, subtotal,
+                    deliveryFee, now);
+            if (check.error() != null) {
+                errors.add(check.error());
+            } else {
+                promo = check.applied();
+                discount = promo.discount();
+            }
         }
+        // [Э2] баллы ещё не подключены (AT-14b): честно говорим об этом, а не молча игнорируем
         if (request.pointsToUse() != null && request.pointsToUse().signum() > 0) {
             errors.add(new FieldError("pointsToUse", "Оплата баллами пока недоступна"));
         }
-        BigDecimal total = subtotal.add(deliveryFee);
-        return new QuoteResult(venues, core.table(), subtotal, ZERO, ZERO, deliveryFee, total, List.copyOf(errors));
+        BigDecimal total = subtotal.subtract(discount).add(deliveryFee);
+        return new QuoteResult(venues, core.table(), subtotal, discount, ZERO, deliveryFee, total,
+                List.copyOf(errors), promo);
     }
 
     private static void requireFieldsOfType(CartRequest request) {
