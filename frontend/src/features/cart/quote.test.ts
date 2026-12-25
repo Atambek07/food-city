@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { quoteItemsByLine, splitErrors } from './quote'
+import { cartItems, quoteItemsByLine, splitErrors } from './quote'
 
 describe('splitErrors', () => {
   it('ошибки позиций — по индексу строки, остальные — по полю', () => {
@@ -26,5 +26,13 @@ describe('quoteItemsByLine', () => {
     // количество изменили, quote старый — не подставляем
     expect(quoteItemsByLine([line('kese', 1, 3, [11])], quote, bySlug)).toEqual([undefined])
   })
-})
 
+  it('комбо: сервер разложил его на блюда — строке комбо достаётся первое, следующая строка — после всех блюд комбо', () => {
+    const combo = { ...line('tez', 201, 1), comboId: 7, comboItems: [{ dishId: 201, optionIds: [] }, { dishId: 211, optionIds: [] }] }
+    const lines = [combo, line('tez', 5)]
+    const quote = { venues: [{ venueId: 2, venueName: { kg: '', ru: '' }, items: [item(201, '700.00'), item(211, '0.00'), item(5, '685.00')], subtotal: '0' }], subtotal: '0', discount: '0', pointsUsed: '0', deliveryFee: '0', total: '0', errors: [] }
+    expect(quoteItemsByLine(lines, quote, () => 2).map((i) => i?.lineTotal)).toEqual(['700.00', '685.00'])
+    expect(cartItems(lines)[0]).toEqual({ comboId: 7, qty: 1, optionIds: [], comboItems: combo.comboItems })
+    expect(cartItems(lines)[1]).toEqual({ dishId: 5, qty: 1, optionIds: [] })
+  })
+})

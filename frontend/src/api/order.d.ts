@@ -118,8 +118,55 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Подписка на Web Push по заказу `[Э2]` */
+        /**
+         * Подписка на Web Push по заказу `[Э2]`
+         * @description AT-14b-webpush. `PushSubscription.toJSON()` браузера; `endpoint` только https на хост push-сервиса браузера (FCM, Mozilla, Apple, WNS), иначе 400 (защита от SSRF). Повтор того же браузера — 204 без
+         *     дубля; больше 5 браузеров на заказ — 409. Уведомления: подзаказ «готово» (кроме доставки), доставка «в пути»;
+         *     payload service worker — `{title, body, url: "/o/{token}", tag}`. Подписка удаляется при 404/410 от сервиса
+         *     браузера, через 30 дней и через сутки после завершения заказа.
+         */
         post: operations["subscribeOrderPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reservations/{token}/push-subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подписка на Web Push по брони `[Э2]`
+         * @description AT-14b-webpush. Токен брони из core (32 символа) не проверяется — брони живут в core, как у Telegram `r_<token>`.
+         *     Уведомления — по `POST /internal/notify` (`CONFIRMED`, `REMINDER`), `url: "/b/{token}"`. Правила — как у заказа.
+         */
+        post: operations["subscribeReservationPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * VAPID-ключ для подписки браузера `[Э2]`
+         * @description 503 — Web Push выключен (нет `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`): кнопку не показывать.
+         */
+        get: operations["getPushPublicKey"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -271,23 +318,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/loyalty": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Баллы и история операций `[Э2]` */
-        get: operations["getMyLoyalty"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/me/addresses": {
         parameters: {
             query?: never;
@@ -323,6 +353,108 @@ export interface paths {
          * @description Только после `COMPLETED`, один на подзаказ, только свой заказ (ТЗ §6.10). Иначе 409/403.
          */
         post: operations["createReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Отзывы своей точки со скрытыми `[Э2]`
+         * @description AT-14b-reviews. Точка — из токена менеджера; новые сверху, до 100.
+         */
+        get: operations["manageListReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/reviews/{id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ответ менеджера на отзыв своей точки `[Э2]`
+         * @description Решение AT-03 №19. Тело `{reply}` (1–1000 символов); повторный PUT заменяет ответ. Чужая точка → 403.
+         */
+        put: operations["replyReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Отзывы точки со скрытыми `[Э2]` */
+        get: operations["adminListReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reviews/{id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Скрыть или показать отзыв `[Э2]`
+         * @description Решение AT-03 №19. Тело `{hidden}`. Рейтинг точки пересчитывается и уходит в core.
+         */
+        patch: operations["adminHideReview"];
+        trace?: never;
+    };
+    "/api/me/loyalty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Баллы клиента — баланс и последние 50 операций `[Э2]`
+         * @description AT-14b-loyalty, ТЗ §6.9. Операции EARN (3 % после COMPLETED от оплаченного за блюда), SPEND (оплата баллами,
+         *     до 30 % суммы блюд после скидки), REFUND (возврат при полной отмене заказа). `amount` со знаком.
+         */
+        get: operations["getMyLoyalty"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -754,8 +886,16 @@ export interface paths {
         };
         /**
          * Отчёты `[Э2]`
-         * @description ТЗ §11 задаёт только `GET /api/admin/reports/*`; отчёты — из ТЗ §6.13. Имена отчётов, параметры и формат
-         *     таблицы — **ПРЕДЛОЖЕНИЕ — подтвердить**. CSV — по `Accept: text/csv`.
+         * @description ТЗ §6.13, AT-14b-analytics. Период — рабочие дни `business_date` включительно, не длиннее 366 дней
+         *     (иначе 400). Считаются оплаченные заказы, отменённые подзаказы не входят; выручка — сумма подзаказов (по
+         *     блюдам: без доставки, скидок и баллов); названия — снимок RU. Колонки:
+         *     `revenue` — `date|venue|type, orders, revenue` (по точкам и типам — доходные сверху);
+         *     `average-check` — `date, orders, revenue, averageCheck` + строка `total`;
+         *     `top-dishes` — `dish, venue, qty, revenue` (20 позиций);
+         *     `cooking-time` — `venue, orders, avgMinutes, maxMinutes` (от «принял» до «готово», оплата не важна);
+         *     `hourly-load` — `hour, orders`, 24 строки по Бишкеку (все неотменённые заказы).
+         *     Заполняемость брони — `GET /api/admin/reports/booking-occupancy` в core. CSV — по `Accept: text/csv`
+         *     (UTF-8 с BOM, CRLF, `Content-Disposition: attachment`).
          */
         get: operations["adminGetReport"];
         put?: never;
@@ -1027,9 +1167,19 @@ export interface components {
          * @enum {string}
          */
         Station: "HOT" | "COLD" | "GRILL" | "BAKERY" | "PIZZA" | "KITCHEN" | "BAR_1" | "BAR_2" | "BAR_3";
-        /** @description Позиция корзины (ТЗ §6.3). Цены не передаются — их считает сервер. */
+        /**
+         * @description Позиция корзины (ТЗ §6.3). Цены не передаются — их считает сервер.
+         *     Либо блюдо (`dishId` + `optionIds`), либо комбо (`comboId` + `comboItems` — по одному блюду на слот в порядке
+         *     слотов, AT-14a). Оба сразу или ни одного → 400 (`items[i].dishXorCombo`).
+         */
         CartItem: {
-            dishId: components["schemas"]["Id"];
+            dishId?: components["schemas"]["Id"];
+            comboId?: components["schemas"]["Id"];
+            comboItems?: {
+                dishId: components["schemas"]["Id"];
+                /** @default [] */
+                optionIds: components["schemas"]["Id"][];
+            }[];
             qty: number;
             /**
              * @description Выбранные варианты модификаторов (`modifier_option.id`). Сервер проверяет min/max/required.
@@ -1111,7 +1261,7 @@ export interface components {
         };
         CreateOrderRequest: components["schemas"]["QuoteRequest"] & {
             customerName: string;
-            phone: components["schemas"]["Phone"];
+            phone?: components["schemas"]["Phone"];
             paymentMethod: components["schemas"]["PaymentMethod"];
             lang?: components["schemas"]["Lang"];
             /** @description Комментарий к заказу (ТЗ §6.3, `orders.comment`, решение AT-03 №17). */
@@ -1265,6 +1415,8 @@ export interface components {
              * @description Цех отметил позицию готовой (ТЗ §6.2); в quote всегда null.
              */
             readyAt?: string | null;
+            /** @description Блюдо из комбо (AT-14a) — название комбо; цена комбо у первого блюда комбо, у остальных 0 + доплаты. */
+            comboName?: components["schemas"]["LocalizedText"] | null;
         };
         /**
          * @description В ТЗ §9 `order_item_mod.group_name/option_name` — одна строка; снимок на двух языках — открытый вопрос
@@ -1366,6 +1518,8 @@ export interface components {
             text?: string | null;
             /** @description Ответ менеджера точки. */
             reply?: string | null;
+            /** @description Скрыт админом (в публичной ленте всегда false, AT-14b-reviews). */
+            hidden?: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1898,6 +2052,56 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    subscribeReservationPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscription"];
+            };
+        };
+        responses: {
+            /** @description Подписка сохранена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getPushPublicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Публичный ключ base64url */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        publicKey: string;
+                    };
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getOrderTelegramLink: {
@@ -2054,28 +2258,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    getMyLoyalty: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Баланс и операции */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Loyalty"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     listMyAddresses: {
         parameters: {
             query?: never;
@@ -2147,6 +2329,142 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    manageListReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отзывы */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    replyReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reply: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Отзыв с ответом */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adminListReviews: {
+        parameters: {
+            query: {
+                venueId: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отзывы */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"][];
+                };
+            };
+        };
+    };
+    adminHideReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hidden: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Отзыв */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyLoyalty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Баланс и операции */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        balance: components["schemas"]["Money"];
+                        transactions: {
+                            /** @enum {string} */
+                            type: "EARN" | "SPEND" | "REFUND";
+                            amount: components["schemas"]["Money"];
+                            orderId: components["schemas"]["Id"];
+                            /** Format: date-time */
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listKitchenOrders: {
@@ -2783,12 +3101,12 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                /** @description Для `revenue` — по дням, точкам или типам заказа. */
+                /** @description Для `revenue` — по дням (по умолчанию), точкам или типам заказа; другие значения → 400. */
                 groupBy?: "day" | "venue" | "type";
             };
             header?: never;
             path: {
-                report: "revenue" | "average-check" | "top-dishes" | "cooking-time" | "hourly-load" | "floor2-occupancy";
+                report: "revenue" | "average-check" | "top-dishes" | "cooking-time" | "hourly-load";
             };
             cookie?: never;
         };

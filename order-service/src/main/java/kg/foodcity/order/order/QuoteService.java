@@ -174,6 +174,9 @@ public class QuoteService {
             OrderItem item = new OrderItem(quoted.dishId(), quoted.name().kg(), quoted.name().ru(),
                     quoted.station() != null ? quoted.station() : bar, unitPrice, cart.qty(), cart.comment(),
                     lineTotal);
+            if (quoted.combo() != null) {
+                item.setCombo(quoted.combo().name().kg(), quoted.combo().name().ru());
+            }
             quoted.modifiers().forEach(m -> item.addMod(new OrderItemMod(m.groupName().kg(), m.groupName().ru(),
                     m.optionName().kg(), m.optionName().ru(), money(m.priceDelta()))));
             items.add(item);

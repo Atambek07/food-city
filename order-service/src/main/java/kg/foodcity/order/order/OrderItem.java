@@ -42,6 +42,9 @@ public class OrderItem {
     private String comment;
     private BigDecimal lineTotal;
     private OffsetDateTime readyAt;
+    // блюдо из комбо (AT-14a): название комбо на обоих языках, иначе null
+    private String comboNameKg;
+    private String comboNameRu;
 
     @OneToMany(mappedBy = "orderItem", cascade = CascadeType.ALL)
     @OrderBy("id")
@@ -60,6 +63,19 @@ public class OrderItem {
         this.qty = qty;
         this.comment = comment;
         this.lineTotal = lineTotal;
+    }
+
+    public void setCombo(String nameKg, String nameRu) {
+        this.comboNameKg = nameKg;
+        this.comboNameRu = nameRu;
+    }
+
+    public String getComboNameKg() {
+        return comboNameKg;
+    }
+
+    public String getComboNameRu() {
+        return comboNameRu;
     }
 
     public void addMod(OrderItemMod mod) {

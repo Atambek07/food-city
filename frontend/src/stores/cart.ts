@@ -12,6 +12,9 @@ export interface CartLine {
   /** Цена одной штуки с вариантами, тыйыны — только для показа. */
   unitCents: number
   qty: number
+  /** Комбо (AT-14a): id комбо и выбор по слотам; `dishId` — блюдо первого слота, `name` — название комбо. */
+  comboId?: number
+  comboItems?: { dishId: number; optionIds: number[] }[]
 }
 
 export interface CartState {
@@ -25,11 +28,17 @@ export function lineKey(dishId: number, optionIds: number[]): string {
   return `${dishId}:${[...optionIds].sort((a, b) => a - b).join(',')}`
 }
 
+/** Ключ строки: одинаковое блюдо с теми же вариантами (или комбо с тем же выбором) складывается в одну строку. */
+export function keyOf(line: Pick<CartLine, 'dishId' | 'optionIds' | 'comboId' | 'comboItems'>): string {
+  if (line.comboId == null) return lineKey(line.dishId, line.optionIds)
+  return `combo${line.comboId}|${(line.comboItems ?? []).map((c) => lineKey(c.dishId, c.optionIds)).join('|')}`
+}
+
 const cartState: StateCreator<CartState> = (set) => ({
       lines: [],
       add: (line) =>
         set((state) => {
-          const key = lineKey(line.dishId, line.optionIds)
+          const key = keyOf(line)
           const existing = state.lines.find((l) => l.key === key)
           if (existing) {
             return { lines: state.lines.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l)) }
