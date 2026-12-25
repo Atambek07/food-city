@@ -31,13 +31,13 @@ public final class CoreFixtures {
         return new QuotedItem(index, 301L, 3L, new LocalizedText("Пайдалуу чайы", "Чай «Пайдалуу»"), null,
                 new BigDecimal("190.00"), 3,
                 List.of(new QuotedModifier(new LocalizedText("Чайга кошумчалар", "Добавки к чаю"),
-                        new LocalizedText("Бал", "Мёд"), new BigDecimal("70.00"))));
+                        new LocalizedText("Бал", "Мёд"), new BigDecimal("70.00"))), null);
     }
 
     public static QuotedItem item(int index, long dishId, long venueId, String kg, String ru, Station station,
             String price, int prepMinutes) {
         return new QuotedItem(index, dishId, venueId, new LocalizedText(kg, ru), station, new BigDecimal(price),
-                prepMinutes, List.of());
+                prepMinutes, List.of(), null);
     }
 
     public static List<QuotedVenue> openVenues() {

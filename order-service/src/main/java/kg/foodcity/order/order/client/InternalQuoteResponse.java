@@ -21,11 +21,15 @@ public record InternalQuoteResponse(List<QuotedItem> items, List<QuotedVenue> ve
 
     /** Позиция корзины с индексом из запроса; {@code station = null} у Напитков — бар выбирает order. */
     public record QuotedItem(int index, Long dishId, Long venueId, LocalizedText name, Station station,
-            BigDecimal unitPrice, int prepMinutes, List<QuotedModifier> modifiers) {
+            BigDecimal unitPrice, int prepMinutes, List<QuotedModifier> modifiers, QuotedCombo combo) {
 
         public QuotedItem {
             modifiers = modifiers == null ? List.of() : modifiers;
         }
+    }
+
+    /** Комбо, в которое входит блюдо (AT-14a): позиции одного комбо идут подряд с одним index. */
+    public record QuotedCombo(Long comboId, LocalizedText name) {
     }
 
     public record QuotedModifier(LocalizedText groupName, LocalizedText optionName, BigDecimal priceDelta) {

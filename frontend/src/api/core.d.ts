@@ -510,6 +510,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/modifier-options/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Стоп-лист варианта модификатора
+         * @description Решение AT-03 №15, BK-07: повар и менеджер своей точки выключают вариант («кончилась мята»), как блюдо.
+         *     Сбрасывается в начале рабочего дня (05:00) вместе со стоп-листом блюд. Чужая точка → 403.
+         */
+        patch: operations["setModifierOptionAvailability"];
+        trace?: never;
+    };
     "/api/manage/modifier-options/{id}": {
         parameters: {
             query?: never;
@@ -588,6 +611,29 @@ export interface paths {
          * @description Полная замена расписания по дням недели. 24/7 = `00:00–24:00` (ТЗ §9). Только своя точка.
          */
         put: operations["setVenueHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/venues/{id}/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Часы работы любой точки (админ)
+         * @description То же, что `setVenueHours`, но для любой точки (ТЗ §4: админ — «всё: точки…»; решение по BK-08).
+         *     Нужно, чтобы открыть новую точку, у которой ещё нет менеджера. Полная замена расписания, `[]` — закрыта всю неделю.
+         */
+        put: operations["setVenueHoursAdmin"];
         post?: never;
         delete?: never;
         options?: never;
@@ -951,9 +997,33 @@ export interface paths {
         };
         /**
          * PDF с QR-кодами столов `[Э2]`
-         * @description Фильтр по залу `hallId` — **ПРЕДЛОЖЕНИЕ — подтвердить** (без него — все активные столы).
+         * @description AT-14b-qrpdf. Только активные столы (все или зала `hallId`), по залу и номеру; A4, 4 карточки на лист:
+         *     «Food City», номер, зал KG/RU, подсказка RU/KG, QR на `{FRONTEND_ORIGIN}/t/{qrToken}`. Нет столов — один лист
+         *     «Нет активных столов». `Content-Disposition: inline; filename="food-city-qr.pdf"`.
          */
         get: operations["adminTablesQrPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reports/booking-occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Заполняемость брони по этажам `[Э2]`
+         * @description ТЗ §6.13, AT-14b-analytics. Брони CONFIRMED, SEATED, COMPLETED, NO_SHOW по дате начала в Бишкеке; все залы
+         *     (без броней — нули). Колонки `floor, hall, reservations, guests, hours, noShows`. Период ≤ 366 дней, иначе 400.
+         *     CSV — по `Accept: text/csv`.
+         */
+        get: operations["adminBookingOccupancy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1202,9 +1272,19 @@ export interface components {
          * @example 10:00
          */
         LocalTime: string;
-        /** @description Позиция корзины (ТЗ §6.3). Цены не передаются — их считает сервер. */
+        /**
+         * @description Позиция корзины (ТЗ §6.3). Цены не передаются — их считает сервер.
+         *     Либо блюдо (`dishId` + `optionIds`), либо комбо (`comboId` + `comboItems` — по одному блюду на слот в порядке
+         *     слотов, AT-14a). Оба сразу или ни одного → 400 (`items[i].dishXorCombo`).
+         */
         CartItem: {
-            dishId: components["schemas"]["Id"];
+            dishId?: components["schemas"]["Id"];
+            comboId?: components["schemas"]["Id"];
+            comboItems?: {
+                dishId: components["schemas"]["Id"];
+                /** @default [] */
+                optionIds: components["schemas"]["Id"][];
+            }[];
             qty: number;
             /**
              * @description Выбранные варианты модификаторов (`modifier_option.id`). Сервер проверяет min/max/required.
@@ -1287,6 +1367,11 @@ export interface components {
              */
             active: boolean | null;
             lang?: components["schemas"]["Lang"];
+        };
+        ReportTable: {
+            columns: string[];
+            /** @description Значения строками. */
+            rows: string[][];
         };
         /** @description Повар своей точки (менеджер). Роль и точку задаёт сервер. */
         CookRequest: {
@@ -1706,6 +1791,14 @@ export interface components {
             unitPrice: components["schemas"]["Money"];
             prepMinutes: number;
             modifiers: components["schemas"]["QuotedModifier"][];
+            /**
+             * @description Блюдо из комбо (AT-14a): комбо раскладывается на блюда подряд с одним `index`; цена комбо — в `unitPrice`
+             *     первого блюда, у остальных 0 + доплаты их вариантов.
+             */
+            combo?: {
+                comboId: components["schemas"]["Id"];
+                name: components["schemas"]["LocalizedText"];
+            } | null;
         };
         QuotedModifier: {
             groupName: components["schemas"]["LocalizedText"];
@@ -2789,6 +2882,36 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    setModifierOptionAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvailabilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Новое состояние */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModifierOption"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getModifierOption: {
         parameters: {
             query?: never;
@@ -2995,6 +3118,36 @@ export interface operations {
         };
     };
     setVenueHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VenueHours"][];
+            };
+        };
+        responses: {
+            /** @description Новое расписание */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VenueHours"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setVenueHoursAdmin: {
         parameters: {
             query?: never;
             header?: never;
@@ -3779,6 +3932,33 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminBookingOccupancy: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Таблица отчёта */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportTable"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };

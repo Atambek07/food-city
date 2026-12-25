@@ -68,6 +68,35 @@ describe('MenuPage (эталон)', () => {
     expect(screen.getByTestId('cart-total')).toHaveTextContent('450 сом')
   })
 
+  it('комбо (AT-14a): выбор блюда в каждом слоте и его варианта → строка комбо в корзине', async () => {
+    const tea = { id: 103, venueId: 1, categoryId: 10, name: { kg: 'Чай', ru: 'Чай' }, price: '80.00', prepMinutes: 3, tags: [], available: true, version: 1, modifierGroups: [] }
+    const withCombo = {
+      ...menu,
+      categories: [{ ...menu.categories[0], dishes: [...menu.categories[0].dishes, tea] }],
+      combos: [{
+        id: 7, venueId: 1, name: { kg: 'Түшкү', ru: 'Обед' }, price: '400.00', slots: [
+          { id: 1, name: { kg: 'Тамак', ru: 'Блюдо' }, sortOrder: 0, dishIds: [101] },
+          { id: 2, name: { kg: 'Суусундук', ru: 'Напиток' }, sortOrder: 1, dishIds: [103] },
+        ],
+      }],
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(withCombo), { status: 200 })))
+    const user = userEvent.setup()
+    renderMenu()
+
+    await user.click(await screen.findByRole('button', { name: /Обед.*Блюдо \+ Напиток/ }))
+    const add = screen.getByRole('button', { name: /В корзину/ })
+    // в слоте одно блюдо — выбрано сразу, но у плова обязательная порция
+    expect(add).toBeDisabled()
+    await user.click(screen.getByLabelText(/Большая/))
+    expect(add).toHaveTextContent('500 сом')
+    await user.click(add)
+
+    const line = useCart.getState().lines[0]
+    expect(line).toMatchObject({ comboId: 7, dishId: 101, unitCents: 50000, comboItems: [{ dishId: 101, optionIds: [12] }, { dishId: 103, optionIds: [] }] })
+    expect(line.name.ru).toBe('Обед')
+  })
+
   it('показывает KG-названия при языке kg', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(menu), { status: 200 })))
     await i18n.changeLanguage('kg')

@@ -114,6 +114,7 @@ class InternalQuoteApiTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("DELETE FROM combo");
         tableRepository.deleteAll();
         hallRepository.deleteAll();
         dishRepository.deleteAll();
@@ -250,6 +251,63 @@ class InternalQuoteApiTest {
         mvc.perform(post("/internal/quote").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"at\":\"%s\",\"items\":[{\"dishId\":%d,\"qty\":1}]}".formatted(AT, plov)))
                 .andExpect(status().isForbidden());
+    }
+
+    /**
+     * AT-14a: комбо «Пицца + напиток» Tez Tez за 700 — раскладывается на блюда с ценой комбо у первого и доплатой
+     * варианта у своего блюда; ошибки — блюдо не из слота, слот пропущен, окно комбо закрыто.
+     */
+    @Test
+    void comboIsSplitIntoDishesWithComboPriceOnTheFirst() throws Exception {
+        Long drinkCategory = saveCategory(tezTez, null);
+        Long cola = saveDish(tezTez, drinkCategory, "Кола", "120", 1);
+        Long combo = jdbc.queryForObject("""
+                INSERT INTO combo (venue_id, name_kg, name_ru, price, active_from, active_to)
+                VALUES (?, 'Пицца + суусундук', 'Пицца + напиток', 700, '12:00', '15:00') RETURNING id""",
+                Long.class, tezTez);
+        Long pizzaSlot = jdbc.queryForObject("INSERT INTO combo_slot (combo_id, name_kg, name_ru, sort_order) "
+                + "VALUES (?, 'Пицца', 'Пицца', 0) RETURNING id", Long.class, combo);
+        Long drinkSlot = jdbc.queryForObject("INSERT INTO combo_slot (combo_id, name_kg, name_ru, sort_order) "
+                + "VALUES (?, 'Суусундук', 'Напиток', 1) RETURNING id", Long.class, combo);
+        jdbc.update("INSERT INTO combo_slot_dish (slot_id, dish_id) VALUES (?, ?), (?, ?)", pizzaSlot, pizza,
+                drinkSlot, cola);
+        String item = """
+                {"comboId":%d,"qty":2,"comboItems":[{"dishId":%d,"optionIds":[%d]},{"dishId":%d}]}""";
+
+        quote("""
+                {"at":"%s","items":[%s]}""".formatted(AT, item.formatted(combo, pizza, big, cola)))
+                .andExpect(jsonPath("$.errors", hasSize(0)))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[0].index").value(0))
+                .andExpect(jsonPath("$.items[0].dishId").value(pizza))
+                .andExpect(jsonPath("$.items[0].station").value("PIZZA"))
+                // 700 комбо + 200 за 40 см
+                .andExpect(jsonPath("$.items[0].unitPrice").value("900.00"))
+                .andExpect(jsonPath("$.items[0].combo.comboId").value(combo))
+                .andExpect(jsonPath("$.items[0].combo.name.ru").value("Пицца + напиток"))
+                .andExpect(jsonPath("$.items[1].index").value(0))
+                .andExpect(jsonPath("$.items[1].dishId").value(cola))
+                .andExpect(jsonPath("$.items[1].unitPrice").value("0.00"))
+                .andExpect(jsonPath("$.items[1].station").doesNotExist());
+
+        quote("""
+                {"at":"%s","items":[%s,%s,%s,{"dishId":%d,"comboId":%d,"qty":1}]}""".formatted(AT,
+                item.formatted(combo, cola, big, pizza),
+                "{\"comboId\":%d,\"qty\":1,\"comboItems\":[{\"dishId\":%d,\"optionIds\":[%d]}]}"
+                        .formatted(combo, pizza, big),
+                item.formatted(combo, pizza, small, cola).replace("\"qty\":2", "\"qty\":1"), plov, combo))
+                .andExpect(status().isBadRequest());
+        quote("""
+                {"at":"%s","items":[%s,%s]}""".formatted(AT,
+                item.formatted(combo, cola, big, pizza),
+                "{\"comboId\":%d,\"qty\":1,\"comboItems\":[{\"dishId\":%d,\"optionIds\":[%d]}]}"
+                        .formatted(combo, pizza, big)))
+                .andExpect(jsonPath("$.items", hasSize(0)))
+                .andExpect(jsonPath("$.errors[0].message").value("Блюдо не входит в слот «Пицца»"))
+                .andExpect(jsonPath("$.errors[1].message").value("Выберите по одному блюду в каждом слоте комбо"));
+        quote("""
+                {"at":"2026-12-25T16:00:00+06:00","items":[%s]}""".formatted(item.formatted(combo, pizza, big, cola)))
+                .andExpect(jsonPath("$.errors[0].message").value("Комбо в это время недоступно"));
     }
 
     private ResultActions quote(String body) throws Exception {
