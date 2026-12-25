@@ -8,7 +8,11 @@ import kg.foodcity.core.common.error.ForbiddenException;
 import kg.foodcity.core.table.dto.TablePublicResponse;
 import kg.foodcity.core.table.dto.TableRequest;
 import kg.foodcity.core.table.dto.TableResponse;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class TableController {
 
     private final TableService tableService;
+    private final QrPdfService qrPdfService;
 
-    public TableController(TableService tableService) {
+    public TableController(TableService tableService, QrPdfService qrPdfService) {
         this.tableService = tableService;
+        this.qrPdfService = qrPdfService;
     }
 
     /** Гость отсканировал QR на столе: фронт открывает /t/{token} и спрашивает, что это за стол. */
@@ -58,6 +64,16 @@ public class TableController {
     @GetMapping("/api/admin/tables")
     public List<TableResponse> list(@RequestParam(required = false) Long hallId) {
         return tableService.findAll(hallId);
+    }
+
+    @Operation(operationId = "adminTablesQrPdf", summary = "Админка: PDF с QR активных столов, можно одного зала (?hallId=)")
+    @GetMapping(value = "/api/admin/tables/qr.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> qrPdf(@RequestParam(required = false) Long hallId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename("food-city-qr.pdf").build().toString())
+                .body(qrPdfService.render(hallId));
     }
 
     @Operation(summary = "Админка: стол по id")
