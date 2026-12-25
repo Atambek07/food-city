@@ -1,6 +1,7 @@
 package kg.foodcity.core.quote.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
@@ -22,9 +23,12 @@ public record InternalQuoteRequest(
 
         String tableQrToken) {
 
-    /** Позиция корзины (схема {@code CartItem} common.yaml). Цены не приходят — их считает core. */
+    /**
+     * Позиция корзины (схема {@code CartItem} common.yaml). Цены не приходят — их считает core. Позиция — либо блюдо
+     * ({@code dishId} + {@code optionIds}), либо комбо ({@code comboId} + по одному блюду на слот в {@code comboItems}).
+     */
     public record CartItem(
-            @NotNull(message = "Укажите блюдо") Long dishId,
+            Long dishId,
 
             @NotNull(message = "Укажите количество")
             @Min(value = 1, message = "Количество — от 1")
@@ -33,9 +37,29 @@ public record InternalQuoteRequest(
 
             @Size(max = 50, message = "Не больше 50 вариантов") List<@NotNull Long> optionIds,
 
-            @Size(max = 500, message = "Комментарий — не длиннее 500 символов") String comment) {
+            @Size(max = 500, message = "Комментарий — не длиннее 500 символов") String comment,
+
+            Long comboId,
+
+            @Size(max = 10, message = "Не больше 10 слотов") List<@Valid @NotNull ComboItem> comboItems) {
 
         public CartItem {
+            optionIds = optionIds == null ? List.of() : optionIds;
+            comboItems = comboItems == null ? List.of() : comboItems;
+        }
+
+        @AssertTrue(message = "Укажите блюдо или комбо — что-то одно")
+        boolean isDishXorCombo() {
+            return (dishId == null) != (comboId == null);
+        }
+    }
+
+    /** Выбор в слоте комбо: блюдо слота и его варианты. Порядок — как слоты комбо (sortOrder). */
+    public record ComboItem(
+            @NotNull(message = "Укажите блюдо слота") Long dishId,
+            @Size(max = 50, message = "Не больше 50 вариантов") List<@NotNull Long> optionIds) {
+
+        public ComboItem {
             optionIds = optionIds == null ? List.of() : optionIds;
         }
     }

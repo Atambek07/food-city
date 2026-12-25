@@ -15,10 +15,16 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 public record InternalQuoteResponse(List<QuotedItem> items, List<QuotedVenue> venues, QuotedTable table,
         List<FieldError> errors) {
 
-    /** {@code station = null} у Напитков — бар выбирает order по этажу стола. */
+    /**
+     * {@code station = null} у Напитков — бар выбирает order по этажу стола. У блюда из комбо {@code combo} — комбо, в
+     * которое оно входит; позиции одного комбо идут подряд с одним {@code index}, цена комбо — у первой.
+     */
     public record QuotedItem(int index, Long dishId, Long venueId, LocalizedText name, Station station,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal unitPrice, int prepMinutes,
-            List<QuotedModifier> modifiers) {
+            List<QuotedModifier> modifiers, QuotedCombo combo) {
+    }
+
+    public record QuotedCombo(Long comboId, LocalizedText name) {
     }
 
     public record QuotedModifier(LocalizedText groupName, LocalizedText optionName,
