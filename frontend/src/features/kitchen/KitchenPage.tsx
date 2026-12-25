@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { useClaims } from '../../auth/RequireRole'
@@ -39,7 +40,7 @@ const REPEAT_MS = 30_000 // повтор сигнала, пока есть не�
  */
 export function KitchenPage() {
   const { t } = useTranslation()
-  const { venueId } = useClaims()
+  const { venueId, role } = useClaims()
   const queryClient = useQueryClient()
   const [station, setStation] = useState(readStation)
   const [sound, setSound, soundLocked, unlockSound] = useSound('fc-kitchen-sound')
@@ -106,6 +107,7 @@ export function KitchenPage() {
       actions={
         <>
           <ManagerTabs />
+          {role === 'COOK' && <Link to="/stop-list" className="btn border border-cream/60">{t('manage.stopList')}</Link>}
           <label className="flex items-center gap-2">
             {t('kitchen.station')}
             <select value={station} onChange={(e) => chooseStation(e.target.value)} className="field w-auto py-1">
