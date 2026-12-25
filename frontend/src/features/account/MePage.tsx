@@ -140,7 +140,8 @@ function LoyaltyCard() {
     queryKey: ['loyalty'],
     queryFn: () => api<{ balance: string; transactions: { type: string; amount: string; orderId: number; createdAt: string }[] }>('order', '/api/me/loyalty'),
   })
-  if (!account.data) return <QueryState isLoading={account.isLoading} error={account.error} onRetry={() => void account.refetch()} />
+  // второстепенный блок: пока грузится или не загрузился — не показываем, кабинет работает без него
+  if (!account.data) return null
   return (
     <section aria-label={t('loyalty.title')} className="rounded-2xl bg-white p-4">
       <h2 className="flex justify-between text-lg font-bold"><span>{t('loyalty.title')}</span><span className="tabular-nums">{money(account.data.balance)}</span></h2>
