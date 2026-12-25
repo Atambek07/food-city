@@ -1,0 +1,74 @@
+package kg.foodcity.core.menu;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import kg.foodcity.core.category.Category;
+import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.dish.Dish;
+import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.menu.dto.MenuCategoryResponse;
+import kg.foodcity.core.menu.dto.MenuResponse;
+import kg.foodcity.core.modifier.ModifierLoader;
+import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
+import kg.foodcity.core.venue.VenueService;
+import kg.foodcity.core.venue.dto.VenueResponse;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Публичное меню точки для гостя (ТЗ §6.2): без входа, одним ответом — точка, категории, блюда, модификаторы.
+ * <p>
+ * Меню собирается пачками, а не по запросу на блюдо (нет N+1): точка, категории, блюда, группы, варианты —
+ * 5 запросов к БД при любом числе блюд.
+ */
+@Service
+@Transactional(readOnly = true)
+public class MenuService {
+
+    private final VenueService venueService;
+    private final CategoryRepository categoryRepository;
+    private final DishRepository dishRepository;
+    private final ModifierLoader modifierLoader;
+
+    public MenuService(VenueService venueService, CategoryRepository categoryRepository,
+            DishRepository dishRepository, ModifierLoader modifierLoader) {
+        this.venueService = venueService;
+        this.categoryRepository = categoryRepository;
+        this.dishRepository = dishRepository;
+        this.modifierLoader = modifierLoader;
+    }
+
+    /** Меню точки по slug из адреса. Нет такой точки → 404. Блюда в стоп-листе остаются, с available=false. */
+    public MenuResponse findBySlug(String slug) {
+        VenueResponse venue = venueService.findBySlug(slug);
+        return new MenuResponse(venue, visibleNow(load(venue.id())), List.of());
+    }
+
+    /** Категории точки (sort_order, id) → их блюда (id) → группы модификаторов с вариантами. */
+    private List<MenuCategoryResponse> load(Long venueId) {
+        List<Category> categories = categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(venueId);
+        List<Dish> dishes = dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(venueId);
+        Map<Long, List<ModifierGroupResponse>> groups =
+                modifierLoader.forDishes(dishes.stream().map(Dish::getId).toList());
+        // LinkedHashMap и toList сохраняют порядок из запроса: внутри категории блюда остаются по id
+        Map<Long, List<DishResponse>> dishesByCategory = dishes.stream()
+                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .collect(Collectors.groupingBy(DishResponse::categoryId, LinkedHashMap::new, Collectors.toList()));
+        return categories.stream()
+                .map(category -> MenuCategoryResponse.from(category,
+                        dishesByCategory.getOrDefault(category.getId(), List.of())))
+                .toList();
+    }
+
+    /**
+     * Что из меню гость видит прямо сейчас. Сюда BK-07 добавит правило расписания: блюдо вне своих часов
+     * (availableFrom–availableTo, Asia/Bishkek; например завтрак после 12:00) в меню не отдаётся.
+     * Пока у меню нет правил, зависящих от времени, поэтому список возвращается как есть.
+     */
+    private static List<MenuCategoryResponse> visibleNow(List<MenuCategoryResponse> categories) {
+        return categories;
+    }
+}

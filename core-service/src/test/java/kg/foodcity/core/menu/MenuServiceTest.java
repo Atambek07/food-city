@@ -1,0 +1,130 @@
+package kg.foodcity.core.menu;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import kg.foodcity.core.category.Category;
+import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.category.Station;
+import kg.foodcity.core.common.error.NotFoundException;
+import kg.foodcity.core.common.i18n.LocalizedText;
+import kg.foodcity.core.dish.Dish;
+import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.dish.dto.DishResponse;
+import kg.foodcity.core.menu.dto.MenuCategoryResponse;
+import kg.foodcity.core.menu.dto.MenuResponse;
+import kg.foodcity.core.modifier.ModifierLoader;
+import kg.foodcity.core.modifier.ModifierType;
+import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
+import kg.foodcity.core.venue.VenueService;
+import kg.foodcity.core.venue.dto.VenueResponse;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** Unit-тест сборки меню: без Spring и БД. Проверяем, что категории, блюда и модификаторы встают на свои места. */
+@ExtendWith(MockitoExtension.class)
+class MenuServiceTest {
+
+    static final long KESE = 1L;
+
+    @Mock
+    VenueService venueService;
+
+    @Mock
+    CategoryRepository categoryRepository;
+
+    @Mock
+    DishRepository dishRepository;
+
+    @Mock
+    ModifierLoader modifierLoader;
+
+    @InjectMocks
+    MenuService menuService;
+
+    @Test
+    void dishesGoToTheirCategoriesInRepositoryOrderWithModifiers() {
+        when(venueService.findBySlug("kese")).thenReturn(venue());
+        when(categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(KESE))
+                .thenReturn(List.of(category(20L, "Завтраки"), category(10L, "Горячее"), category(30L, "Десерты")));
+        // репозиторий отдаёт блюда по категории, затем по id
+        when(dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE))
+                .thenReturn(List.of(dish(101L, 10L, "Лагман"), dish(105L, 10L, "Манты"), dish(102L, 20L, "Каша")));
+        ModifierGroupResponse choice = new ModifierGroupResponse(7L, 102L, new LocalizedText("Тандоо", "Выбор"),
+                ModifierType.SINGLE, 1, 1, true, 0, List.of());
+        when(modifierLoader.forDishes(List.of(101L, 105L, 102L))).thenReturn(Map.of(102L, List.of(choice)));
+
+        MenuResponse menu = menuService.findBySlug("kese");
+
+        assertThat(menu.venue().slug()).isEqualTo("kese");
+        assertThat(menu.combos()).isEmpty();
+        // порядок категорий — как из репозитория (sort_order), пустая категория остаётся с dishes: []
+        assertThat(menu.categories()).extracting(MenuCategoryResponse::id).containsExactly(20L, 10L, 30L);
+        assertThat(menu.categories().get(0).dishes()).extracting(DishResponse::id).containsExactly(102L);
+        assertThat(menu.categories().get(1).dishes()).extracting(DishResponse::id).containsExactly(101L, 105L);
+        assertThat(menu.categories().get(2).dishes()).isEmpty();
+        assertThat(menu.categories().get(0).dishes().get(0).modifierGroups()).containsExactly(choice);
+        assertThat(menu.categories().get(1).dishes().get(0).modifierGroups()).isEmpty();
+        assertThat(menu.categories().get(1).name()).isEqualTo(new LocalizedText("Горячее kg", "Горячее"));
+        assertThat(menu.categories().get(1).station()).isEqualTo(Station.HOT);
+    }
+
+    @Test
+    void venueWithoutCategoriesHasEmptyMenu() {
+        when(venueService.findBySlug("kese")).thenReturn(venue());
+        when(categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(KESE)).thenReturn(List.of());
+        when(dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE)).thenReturn(List.of());
+        when(modifierLoader.forDishes(any())).thenReturn(Map.of());
+
+        MenuResponse menu = menuService.findBySlug("kese");
+
+        assertThat(menu.categories()).isEmpty();
+        assertThat(menu.combos()).isEmpty();
+    }
+
+    @Test
+    void unknownSlugIsNotFoundAndMenuIsNotLoaded() {
+        when(venueService.findBySlug("nope")).thenThrow(new NotFoundException("Точка не найдена"));
+
+        assertThatThrownBy(() -> menuService.findBySlug("nope"))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Точка не найдена");
+        verifyNoInteractions(categoryRepository, dishRepository, modifierLoader);
+    }
+
+    private static VenueResponse venue() {
+        return new VenueResponse(KESE, "kese", new LocalizedText("KESE", "KESE"), null, null, null,
+                false, true, 0, BigDecimal.ZERO, 0, List.of());
+    }
+
+    private static Category category(Long id, String name) {
+        Category category = new Category();
+        ReflectionTestUtils.setField(category, "id", id);
+        category.setVenueId(KESE);
+        category.setNameKg(name + " kg");
+        category.setNameRu(name);
+        category.setStation(Station.HOT);
+        return category;
+    }
+
+    private static Dish dish(Long id, Long categoryId, String name) {
+        Dish dish = new Dish();
+        ReflectionTestUtils.setField(dish, "id", id);
+        dish.setVenueId(KESE);
+        dish.setCategoryId(categoryId);
+        dish.setNameKg(name);
+        dish.setNameRu(name);
+        dish.setPrice(new BigDecimal("350.00"));
+        return dish;
+    }
+}
