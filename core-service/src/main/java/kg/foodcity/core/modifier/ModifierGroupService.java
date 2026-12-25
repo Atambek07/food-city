@@ -7,6 +7,7 @@ import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.dto.ModifierGroupRequest;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import org.springframework.stereotype.Service;
@@ -27,13 +28,15 @@ public class ModifierGroupService {
     private final DishRepository dishRepository;
     private final OwnershipGuard ownershipGuard;
     private final ModifierLoader modifierLoader;
+    private final MenuCache menuCache;
 
     public ModifierGroupService(ModifierGroupRepository groupRepository, DishRepository dishRepository,
-            OwnershipGuard ownershipGuard, ModifierLoader modifierLoader) {
+            OwnershipGuard ownershipGuard, ModifierLoader modifierLoader, MenuCache menuCache) {
         this.groupRepository = groupRepository;
         this.dishRepository = dishRepository;
         this.ownershipGuard = ownershipGuard;
         this.modifierLoader = modifierLoader;
+        this.menuCache = menuCache;
     }
 
     /** Группы блюда с вариантами. Блюда нет → пустой список; блюдо другой точки → 403. */
@@ -56,6 +59,7 @@ public class ModifierGroupService {
         checkStructure(request);
         ModifierGroup group = new ModifierGroup();
         apply(request, group);
+        menuChanged();
         // у новой группы вариантов ещё нет — их добавляют через /api/manage/modifier-options
         return ModifierGroupResponse.from(groupRepository.save(group), List.of());
     }
@@ -69,6 +73,7 @@ public class ModifierGroupService {
         apply(request, group);
         // UPDATE сейчас: если БД что-то отклонит, ошибка будет здесь, а не после ответа клиенту
         groupRepository.flush();
+        menuChanged();
         return modifierLoader.forGroup(group);
     }
 
@@ -77,6 +82,15 @@ public class ModifierGroupService {
     public void delete(Long id) {
         groupRepository.delete(getOwnGroup(id));
         groupRepository.flush();
+        menuChanged();
+    }
+
+    /**
+     * Меню гостя изменилось — кэш меню точки сбросится после коммита (BK-06). Владение уже проверено:
+     * блюдо группы — точки из токена, поэтому точку берём из токена.
+     */
+    private void menuChanged() {
+        menuCache.evictAfterCommit(ownershipGuard.currentVenueId());
     }
 
     /**

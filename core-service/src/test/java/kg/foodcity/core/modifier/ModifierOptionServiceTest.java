@@ -17,6 +17,7 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.dto.ModifierOptionRequest;
 import kg.foodcity.core.modifier.dto.ModifierOptionResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -54,6 +55,9 @@ class ModifierOptionServiceTest {
     @Mock
     DishRepository dishRepository;
 
+    @Mock
+    MenuCache menuCache;
+
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
 
@@ -88,6 +92,8 @@ class ModifierOptionServiceTest {
         assertThat(mint.available()).isTrue();
         assertThat(mint.groupId()).isEqualTo(5L);
         assertThat(mint.name()).isEqualTo(new LocalizedText("Жалбыз", "Мята"));
+        // меню гостя изменилось — кэш меню своей точки сбросится после коммита
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -103,6 +109,7 @@ class ModifierOptionServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Группа модификаторов с id 999 не найдена");
         verify(optionRepository, never()).save(any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     @Test
@@ -145,6 +152,7 @@ class ModifierOptionServiceTest {
         assertThat(updated.groupId()).isEqualTo(6L);
         assertThat(updated.priceDelta()).isEqualByComparingTo("70.50");
         verify(optionRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
 
         assertThatThrownBy(() -> optionService.update(50L, request(8L, "70", false)))
                 .isInstanceOf(ForbiddenException.class);
@@ -160,6 +168,7 @@ class ModifierOptionServiceTest {
 
         verify(optionRepository).delete(option);
         verify(optionRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     private static ModifierOptionRequest request(Long groupId, String priceDelta, Boolean available) {

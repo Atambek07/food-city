@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Публичное меню точки и поиск блюд для гостя (ТЗ §6.2): без входа.
  * <p>
  * Меню собирается пачками, а не по запросу на блюдо (нет N+1): точка, категории, блюда, группы, варианты —
- * 5 запросов к БД при любом числе блюд. Поиск — так же: страница блюд, затем их модификаторы пачкой.
+ * 5 запросов к БД при любом числе блюд, а из кэша — 1 (только точка). Поиск — тоже пачками: страница блюд,
+ * затем их модификаторы; поиск не кэшируем — вариантов запросов слишком много.
  */
 @Service
 @Transactional(readOnly = true)
@@ -38,19 +39,25 @@ public class MenuService {
     private final CategoryRepository categoryRepository;
     private final DishRepository dishRepository;
     private final ModifierLoader modifierLoader;
+    private final MenuCache menuCache;
 
     public MenuService(VenueService venueService, CategoryRepository categoryRepository,
-            DishRepository dishRepository, ModifierLoader modifierLoader) {
+            DishRepository dishRepository, ModifierLoader modifierLoader, MenuCache menuCache) {
         this.venueService = venueService;
         this.categoryRepository = categoryRepository;
         this.dishRepository = dishRepository;
         this.modifierLoader = modifierLoader;
+        this.menuCache = menuCache;
     }
 
-    /** Меню точки по slug из адреса. Нет такой точки → 404. Блюда в стоп-листе остаются, с available=false. */
+    /**
+     * Меню точки по slug из адреса. Нет такой точки → 404. Блюда в стоп-листе остаются, с available=false.
+     * Точка читается каждый раз (её isOpenNow зависит от времени), категории с блюдами — из кэша {@link MenuCache}.
+     */
     public MenuResponse findBySlug(String slug) {
         VenueResponse venue = venueService.findBySlug(slug);
-        return new MenuResponse(venue, visibleNow(load(venue.id())), List.of());
+        List<MenuCategoryResponse> categories = menuCache.get(venue.id(), () -> load(venue.id()));
+        return new MenuResponse(venue, visibleNow(categories), List.of());
     }
 
     /**
@@ -108,7 +115,8 @@ public class MenuService {
     /**
      * Что из меню гость видит прямо сейчас. Сюда BK-07 добавит правило расписания: блюдо вне своих часов
      * (availableFrom–availableTo, Asia/Bishkek; например завтрак после 12:00) в меню не отдаётся.
-     * Пока у меню нет правил, зависящих от времени, поэтому список возвращается как есть.
+     * Фильтр идёт поверх кэша на каждый запрос, потому что зависит от времени. Пока у меню нет правил,
+     * зависящих от времени, поэтому список возвращается как есть.
      */
     private static List<MenuCategoryResponse> visibleNow(List<MenuCategoryResponse> categories) {
         return categories;

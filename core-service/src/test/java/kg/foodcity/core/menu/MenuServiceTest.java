@@ -3,6 +3,7 @@ package kg.foodcity.core.menu;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,7 +32,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -54,6 +57,10 @@ class MenuServiceTest {
 
     @Mock
     ModifierLoader modifierLoader;
+
+    // настоящий кэш в памяти (как в приложении), а не mock: проверяем, что второй запрос не идёт в БД
+    @Spy
+    MenuCache menuCache = new MenuCache(new ConcurrentMapCacheManager());
 
     @InjectMocks
     MenuService menuService;
@@ -83,6 +90,28 @@ class MenuServiceTest {
         assertThat(menu.categories().get(1).dishes().get(0).modifierGroups()).isEmpty();
         assertThat(menu.categories().get(1).name()).isEqualTo(new LocalizedText("Горячее kg", "Горячее"));
         assertThat(menu.categories().get(1).station()).isEqualTo(Station.HOT);
+    }
+
+    @Test
+    void secondMenuRequestComesFromCacheButVenueIsReadEveryTime() {
+        when(venueService.findBySlug("kese")).thenReturn(venue());
+        when(categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(KESE)).thenReturn(List.of(category(10L, "Горячее")));
+        when(dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE)).thenReturn(List.of(dish(101L, 10L, "Лагман")));
+        when(modifierLoader.forDishes(List.of(101L))).thenReturn(Map.of());
+
+        MenuResponse first = menuService.findBySlug("kese");
+        MenuResponse second = menuService.findBySlug("kese");
+
+        assertThat(second.categories()).isEqualTo(first.categories());
+        // категории и блюда читались один раз, точка (isOpenNow зависит от времени) — оба раза
+        verify(categoryRepository, times(1)).findAllByVenueIdOrderBySortOrderAscIdAsc(KESE);
+        verify(dishRepository, times(1)).findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE);
+        verify(venueService, times(2)).findBySlug("kese");
+
+        // меню изменилось (вне транзакции кэш сбрасывается сразу) → следующий запрос снова читает БД
+        menuCache.evictAfterCommit(KESE);
+        menuService.findBySlug("kese");
+        verify(categoryRepository, times(2)).findAllByVenueIdOrderBySortOrderAscIdAsc(KESE);
     }
 
     @Test

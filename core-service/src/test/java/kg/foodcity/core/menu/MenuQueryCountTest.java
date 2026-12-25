@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -45,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(TestcontainersConfiguration.class)
 class MenuQueryCountTest {
 
-    /** Точка, категории, блюда, группы модификаторов, варианты — по одному запросу на каждое. */
+    /** Меню с нуля: точка, категории, блюда, группы модификаторов, варианты — по одному запросу на каждое. */
     static final long MENU_QUERIES = 5;
 
     @Autowired
@@ -53,6 +54,9 @@ class MenuQueryCountTest {
 
     @Autowired
     EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    CacheManager cacheManager;
 
     @Autowired
     VenueRepository venueRepository;
@@ -104,9 +108,28 @@ class MenuQueryCountTest {
         assertThat(withTenDishes).isEqualTo(withOneDish);
     }
 
-    /** Сколько SQL-запросов (prepared statements) ушло в БД за один GET меню. */
+    /** Повторный запрос берёт категории, блюда и модификаторы из кэша: в БД — только точка. */
+    @Test
+    void repeatedMenuRequestReadsOnlyVenueFromDatabase() throws Exception {
+        addDishesWithModifiers(10);
+        assertThat(countMenuQueries(10)).isEqualTo(MENU_QUERIES);
+
+        Statistics statistics = statistics();
+        statistics.clear();
+        mvc.perform(get("/api/venues/kese/menu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[*].dishes[*]", hasSize(10)));
+
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+    }
+
+    /**
+     * Сколько SQL-запросов (prepared statements) ушло в БД за один GET меню, собранного с нуля.
+     * Блюда тест кладёт прямо в репозиторий, мимо сервисов, поэтому кэш меню перед подсчётом очищаем сам.
+     */
     private long countMenuQueries(int expectedDishes) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        cacheManager.getCache(MenuCache.NAME).clear();
+        Statistics statistics = statistics();
         statistics.clear();
         mvc.perform(get("/api/venues/kese/menu"))
                 .andExpect(status().isOk())
@@ -114,6 +137,10 @@ class MenuQueryCountTest {
                 .andExpect(jsonPath("$.categories[*].dishes[*].modifierGroups[*].options[*]",
                         hasSize(expectedDishes * 2)));
         return statistics.getPrepareStatementCount();
+    }
+
+    private Statistics statistics() {
+        return entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
     }
 
     /** Блюда поровну в две категории, у каждого — группа с двумя вариантами. */

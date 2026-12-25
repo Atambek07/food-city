@@ -23,6 +23,7 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.ModifierType;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
@@ -62,6 +63,9 @@ class DishServiceTest {
     // mock без настройки отдаёт пустой список и пустую карту — у блюд этого теста модификаторов нет
     @Mock
     ModifierLoader modifierLoader;
+
+    @Mock
+    MenuCache menuCache;
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
@@ -124,6 +128,8 @@ class DishServiceTest {
         assertThat(result.tags()).isEmpty();
         assertThat(result.available()).isTrue();
         assertThat(result.modifierGroups()).isEmpty();
+        // меню гостя изменилось — кэш меню своей точки сбросится после коммита
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -179,6 +185,7 @@ class DishServiceTest {
         assertThat(result.price().toPlainString()).isEqualTo("400.00");
         assertThat(result.tags()).containsExactly("вегетарианское");
         verify(dishRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -246,6 +253,7 @@ class DishServiceTest {
         // сразу не удаляем: файл сотрётся только после коммита транзакции
         verify(fileStorage).deleteAfterCommit("/files/dishes/old.png");
         verify(fileStorage, never()).delete(any());
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -264,6 +272,7 @@ class DishServiceTest {
         verify(fileStorage).deleteAfterCommit("/files/dishes/old.png");
         verify(fileStorage).deleteOnRollback("/files/dishes/new.png");
         verify(fileStorage, never()).delete(any());
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -275,6 +284,7 @@ class DishServiceTest {
         assertThatThrownBy(() -> dishService.uploadImage(200L, file)).isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> dishService.uploadImage(999L, file)).isInstanceOf(NotFoundException.class);
         verify(fileStorage, never()).saveImage(any(), any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     private void ownCategory() {

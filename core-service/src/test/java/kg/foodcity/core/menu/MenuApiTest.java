@@ -4,7 +4,11 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static kg.foodcity.core.StaffTokens.manager;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -30,16 +34,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * API-тест публичного меню: HTTP без токена → контроллер → сервис → настоящий PostgreSQL → JSON.
  * У KESE четыре категории (одна пустая) и блюда с модификаторами, у Tez Tez — своя пицца.
+ * Меню кэшируется, поэтому здесь же проверяем, что изменения менеджера через API сразу видны в меню.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class MenuApiTest {
+
+    private static final String MENU = "/api/venues/kese/menu";
 
     @Autowired
     MockMvc mvc;
@@ -72,6 +80,7 @@ class MenuApiTest {
     Long porridge;
     Long tea;
     Long choice;
+    Long millet;
 
     @BeforeEach
     void setUp() {
@@ -94,7 +103,7 @@ class MenuApiTest {
         tea = saveDish(kese, drinks, "Чай", "80", false);
         choice = saveGroup(porridge, "Выбор");
         saveOption(choice, "Рисовая", "0", 1);
-        saveOption(choice, "Пшённая", "20", 0);
+        millet = saveOption(choice, "Пшённая", "20", 0);
 
         saveDish(tezTez, saveCategory(tezTez, "Пицца", "Пицца", Station.PIZZA, 0), "Пепперони", "650", true);
     }
@@ -109,7 +118,7 @@ class MenuApiTest {
     /** Критерий карточки: меню KESE одним запросом, категории по sort_order, блюда по id, без входа. */
     @Test
     void menuComesInOneRequestWithoutLoginInMenuOrder() throws Exception {
-        mvc.perform(get("/api/venues/kese/menu"))
+        mvc.perform(get(MENU))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.venue.id").value(kese))
                 .andExpect(jsonPath("$.venue.slug").value("kese"))
@@ -137,7 +146,7 @@ class MenuApiTest {
 
     @Test
     void dishesCarryModifierGroupsWithOptionsInMenuOrder() throws Exception {
-        mvc.perform(get("/api/venues/kese/menu"))
+        mvc.perform(get(MENU))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories[0].dishes[0].id").value(porridge))
                 .andExpect(jsonPath("$.categories[0].dishes[0].modifierGroups", hasSize(1)))
@@ -153,7 +162,7 @@ class MenuApiTest {
     /** ТЗ: блюдо в стоп-листе в меню остаётся, но с available=false. */
     @Test
     void stopListDishStaysInMenuAsUnavailable() throws Exception {
-        mvc.perform(get("/api/venues/kese/menu"))
+        mvc.perform(get(MENU))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories[1].dishes[0].id").value(tea))
                 .andExpect(jsonPath("$.categories[1].dishes[0].available").value(false))
@@ -162,7 +171,7 @@ class MenuApiTest {
 
     @Test
     void menuHasOnlyThisVenuesCategoriesAndDishes() throws Exception {
-        mvc.perform(get("/api/venues/kese/menu"))
+        mvc.perform(get(MENU))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories", hasSize(4)))
                 .andExpect(jsonPath("$.categories[*].name.ru", not(hasItem("Пицца"))))
@@ -181,11 +190,79 @@ class MenuApiTest {
                 .andExpect(jsonPath("$.detail").value("Точка не найдена"));
     }
 
+    /** Критерий карточки: изменил блюдо → меню сразу отдаёт новое (кэш точки сброшен после коммита). */
+    @Test
+    void changedDishIsInMenuRightAway() throws Exception {
+        // первый запрос кладёт меню в кэш
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories[2].dishes[0].name.ru").value("Лагман"));
+
+        mvc.perform(put("/api/manage/dishes/" + lagman).with(manager(kese)).contentType(MediaType.APPLICATION_JSON)
+                        .content(dishJson(hot, "Лагман по-уйгурски", "390", 0)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get(MENU))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[2].dishes[0].name.ru").value("Лагман по-уйгурски"))
+                .andExpect(jsonPath("$.categories[2].dishes[0].price").value("390.00"))
+                .andExpect(jsonPath("$.categories[2].dishes[0].version").value(1));
+    }
+
+    /** Кэш сбрасывают и категории, и модификаторы, и удаление блюда — всё, что гость видит в меню. */
+    @Test
+    void categoryModifierAndDeleteChangesAreInMenuRightAway() throws Exception {
+        mvc.perform(get(MENU)).andExpect(jsonPath("$.categories", hasSize(4)));
+
+        mvc.perform(post("/api/manage/categories").with(manager(kese)).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":{"kg":"Салаттар","ru":"Салаты"},"station":"COLD","sortOrder":0}"""))
+                .andExpect(status().isCreated());
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories", hasSize(5)))
+                .andExpect(jsonPath("$.categories[0].name.ru").value("Салаты"));
+
+        mvc.perform(put("/api/manage/modifier-options/" + millet).with(manager(kese))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"groupId":%d,"name":{"kg":"Таруу","ru":"Пшённая"},"priceDelta":"25","available":false}"""
+                                .formatted(choice)))
+                .andExpect(status().isOk());
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories[1].dishes[0].modifierGroups[0].options[0].priceDelta").value("25.00"))
+                .andExpect(jsonPath("$.categories[1].dishes[0].modifierGroups[0].options[0].available").value(false));
+
+        mvc.perform(delete("/api/manage/dishes/" + manty).with(manager(kese)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories[3].dishes[*].id").value(contains(lagman.intValue())));
+    }
+
+    /** Запрос, который не прошёл (чужая точка → 403), ничего не меняет — и кэш меню остаётся верным. */
+    @Test
+    void rejectedChangeDoesNotChangeMenu() throws Exception {
+        Long tezTez = venueRepository.findBySlug("tez-tez").orElseThrow().getId();
+        mvc.perform(get(MENU)).andExpect(jsonPath("$.categories[2].dishes[0].name.ru").value("Лагман"));
+
+        mvc.perform(put("/api/manage/dishes/" + lagman).with(manager(tezTez)).contentType(MediaType.APPLICATION_JSON)
+                        .content(dishJson(hot, "Чужое имя", "1", 0)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories[2].dishes[0].name.ru").value("Лагман"))
+                .andExpect(jsonPath("$.categories[2].dishes[0].price").value("350.00"));
+    }
+
     @Test
     void operationIdMatchesFrontendContract() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/venues/{slug}/menu'].get.operationId").value("getVenueMenu"));
+    }
+
+    private static String dishJson(Long categoryId, String name, String price, long version) {
+        return """
+                {"categoryId":%d,"name":{"kg":"%s","ru":"%s"},"price":"%s","prepMinutes":15,"version":%d}"""
+                .formatted(categoryId, name, name, price, version);
     }
 
     private Long saveVenue(String slug, String name) {
@@ -230,13 +307,13 @@ class MenuApiTest {
         return groupRepository.save(group).getId();
     }
 
-    private void saveOption(Long groupId, String name, String priceDelta, int sortOrder) {
+    private Long saveOption(Long groupId, String name, String priceDelta, int sortOrder) {
         ModifierOption option = new ModifierOption();
         option.setGroupId(groupId);
         option.setNameKg(name);
         option.setNameRu(name);
         option.setPriceDelta(new BigDecimal(priceDelta).setScale(2));
         option.setSortOrder(sortOrder);
-        optionRepository.save(option);
+        return optionRepository.save(option).getId();
     }
 }

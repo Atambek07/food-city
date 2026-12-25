@@ -18,6 +18,7 @@ import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.menu.MenuCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,9 @@ class CategoryServiceTest {
 
     @Mock
     DishRepository dishRepository;
+
+    @Mock
+    MenuCache menuCache;
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
@@ -87,6 +91,8 @@ class CategoryServiceTest {
         assertThat(result.name()).isEqualTo(new LocalizedText("Шашлыктар", "Шашлыки"));
         assertThat(result.station()).isEqualTo(Station.GRILL);
         assertThat(result.sortOrder()).isEqualTo(3);
+        // меню гостя изменилось — кэш меню своей точки сбросится после коммита
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -105,6 +111,7 @@ class CategoryServiceTest {
         assertThat(result.station()).isEqualTo(Station.COLD);
         assertThat(result.sortOrder()).isEqualTo(5);
         assertThat(result.venueId()).isEqualTo(OWN);
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
@@ -129,9 +136,10 @@ class CategoryServiceTest {
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> categoryService.delete(20L)).isInstanceOf(ForbiddenException.class);
 
-        // чужая категория не изменилась и не удалена
+        // чужая категория не изменилась и не удалена, кэш чужого меню не тронут
         assertThat(foreign.getStation()).isEqualTo(Station.PIZZA);
         verify(categoryRepository, never()).delete(any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     @Test
@@ -143,6 +151,7 @@ class CategoryServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("В категории есть блюда, сначала удалите их или перенесите в другую категорию");
         verify(categoryRepository, never()).delete(any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     @Test
@@ -153,6 +162,7 @@ class CategoryServiceTest {
         categoryService.delete(10L);
 
         verify(categoryRepository).delete(own);
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test

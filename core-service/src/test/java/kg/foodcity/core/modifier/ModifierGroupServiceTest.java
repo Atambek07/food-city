@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,7 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.dto.ModifierGroupRequest;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +54,9 @@ class ModifierGroupServiceTest {
 
     @Mock
     ModifierLoader modifierLoader;
+
+    @Mock
+    MenuCache menuCache;
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
@@ -111,6 +116,8 @@ class ModifierGroupServiceTest {
         assertThat(sauce.minSelect()).isZero();
         assertThat(porridge.name()).isEqualTo(new LocalizedText("Ботко", "Каша"));
         assertThat(porridge.dishId()).isEqualTo(100L);
+        // меню гостя изменилось — кэш меню своей точки сбросится после коммита (по разу на каждую группу)
+        verify(menuCache, times(3)).evictAfterCommit(OWN);
     }
 
     // ---- владение: блюдо в теле запроса ----
@@ -120,6 +127,7 @@ class ModifierGroupServiceTest {
         assertThatThrownBy(() -> groupService.create(request(200L, ModifierType.SINGLE, 1, 1, true)))
                 .isInstanceOf(ForbiddenException.class);
         verify(groupRepository, never()).save(any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     @Test
@@ -166,6 +174,7 @@ class ModifierGroupServiceTest {
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> groupService.delete(8L)).isInstanceOf(ForbiddenException.class);
         verify(groupRepository, never()).delete(any());
+        verify(menuCache, never()).evictAfterCommit(any());
     }
 
     @Test
@@ -178,6 +187,7 @@ class ModifierGroupServiceTest {
         assertThat(group.getType()).isEqualTo(ModifierType.MULTI);
         verify(groupRepository).flush();
         verify(modifierLoader).forGroup(group);
+        verify(menuCache).evictAfterCommit(OWN);
 
         assertThatThrownBy(() -> groupService.update(5L, request(200L, ModifierType.MULTI, 0, 2, false)))
                 .isInstanceOf(ForbiddenException.class);
@@ -202,6 +212,7 @@ class ModifierGroupServiceTest {
 
         verify(groupRepository).delete(group);
         verify(groupRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
     }
 
     @Test
