@@ -58,6 +58,22 @@ public class CoreClient {
         }
     }
 
+    public record VenueRatingRequest(java.math.BigDecimal ratingAvg, int ratingCount) {
+    }
+
+    /**
+     * Рейтинг точки после отзыва или скрытия (ТЗ §6.10, core {@code PUT /internal/venues/{id}/rating}). Без повтора:
+     * ошибка — исключение, вызывающий пишет в лог; следующий отзыв пришлёт актуальное значение.
+     */
+    public void setVenueRating(long venueId, java.math.BigDecimal ratingAvg, int ratingCount) {
+        restClient.put()
+                .uri("/internal/venues/{id}/rating", venueId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new VenueRatingRequest(ratingAvg, ratingCount))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
     /** Ответ core на deposit-paid: учтён (204, и повтор), отказ (409 — бронь отменена или платёж чужой), повторить позже. */
     public enum DepositPaidResult { ACCEPTED, REJECTED, RETRY }
 
