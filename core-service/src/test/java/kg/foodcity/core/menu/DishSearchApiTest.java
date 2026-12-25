@@ -107,7 +107,7 @@ class DishSearchApiTest {
                 .andExpect(jsonPath("$.totalElements").value(2));
     }
 
-    /** Критерий карточки: по кыргызскому названию, в любом регистре (буквы Ү, Ө, Ң тоже). */
+    /** Критерий карточки: по кыргызскому названию, в любом регистре (кыргызская буква Ү тоже). */
     @Test
     void findsByKyrgyzNameInAnyCaseInBothVenues() throws Exception {
         mvc.perform(get(URL).param("q", "КҮРҮЧ"))
