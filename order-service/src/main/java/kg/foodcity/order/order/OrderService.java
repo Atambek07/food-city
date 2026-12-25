@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import kg.foodcity.order.delivery.SavedAddressService;
 import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
 import java.util.Map;
 import java.util.Objects;
@@ -75,12 +76,14 @@ public class OrderService {
     private final PaymentRepository paymentRepository;
     private final PromoService promoService;
     private final LoyaltyService loyalty;
+    private final SavedAddressService savedAddresses;
 
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
             ApplicationEventPublisher events,
-            PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService, LoyaltyService loyalty) {
+            PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService, LoyaltyService loyalty,
+            SavedAddressService savedAddresses) {
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -96,6 +99,7 @@ public class OrderService {
         this.paymentRepository = paymentRepository;
         this.promoService = promoService;
         this.loyalty = loyalty;
+        this.savedAddresses = savedAddresses;
     }
 
     /** Результат оформления: заказ и признак «создан сейчас» (201) или «повтор ключа» (200). */
@@ -277,6 +281,9 @@ public class OrderService {
             DeliveryAddress a = request.delivery();
             order.setDelivery(new Delivery(a.address(), a.landmark(), a.entrance(), a.floor(), a.apartment(),
                     a.comment()));
+            if (order.getCustomerId() != null) {
+                savedAddresses.remember(order.getCustomerId(), a, now);
+            }
         }
         orderRepository.saveAndFlush(order);
 

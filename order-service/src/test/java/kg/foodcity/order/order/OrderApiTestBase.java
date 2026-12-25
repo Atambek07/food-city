@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import kg.foodcity.order.delivery.CourierDirectory;
 import kg.foodcity.order.notify.PushGateway;
 import kg.foodcity.order.TestcontainersConfiguration;
 import kg.foodcity.order.order.client.CoreClient;
@@ -40,9 +41,13 @@ abstract class OrderApiTestBase {
     @MockitoBean
     PushGateway pushGateway;
 
+    // справочник курьеров (BK-09) — в тестах mock: доставка (AT-08) берёт из него только активного курьера
+    @MockitoBean
+    CourierDirectory courierDirectory;
+
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription, saved_address RESTART IDENTITY CASCADE");
     }
 }

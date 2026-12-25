@@ -61,10 +61,10 @@ public record OrderResponse(
     }
 
     /** Ход доставки без адреса; курьер появится с кассой (AT-07), пока всегда null. */
-    public record DeliveryInfo(Object courier, OffsetDateTime sentAt, OffsetDateTime deliveredAt) {
+    public record DeliveryInfo(CourierInfo courier, OffsetDateTime sentAt, OffsetDateTime deliveredAt) {
 
         static DeliveryInfo from(Delivery d) {
-            return d == null ? null : new DeliveryInfo(null, d.getSentAt(), d.getDeliveredAt());
+            return d == null ? null : new DeliveryInfo(CourierInfo.from(d), d.getSentAt(), d.getDeliveredAt());
         }
     }
 
