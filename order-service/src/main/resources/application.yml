@@ -23,6 +23,8 @@ spring:
         default_batch_fetch_size: 50
   flyway:
     locations: classpath:db/migration
+    # V9 (промо), V10 (Web Push), V11 (отзывы), V12 (баллы) из разных веток: применяются в любом порядке слияния
+    out-of-order: true
   # Два потока планировщика: повторы deposit-paid в core (до 2 с на вызов) не задерживают автоотмену заказов
   task:
     scheduling:

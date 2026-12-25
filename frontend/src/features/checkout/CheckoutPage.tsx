@@ -10,6 +10,7 @@ import { isFullPhone, PhoneField } from '../../components/PhoneField'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useOnline } from '../../components/useOnline'
+import { useClaims } from '../../auth/RequireRole'
 import { useAuth } from '../../stores/auth'
 import { useCart } from '../../stores/cart'
 import { saveCartBackup } from '../../stores/cartBackup'
@@ -39,6 +40,14 @@ export function CheckoutPage() {
   const table = useCurrentTable()
   const { lines, clear } = useCart()
   const loggedIn = useAuth((s) => !!s.accessToken)
+  // баллы — только клиенту (ТЗ §6.9, AT-14b-loyalty): баланс со счёта, сколько списать — решает гость, лимиты проверяет quote
+  const customer = useClaims().role === 'CUSTOMER'
+  const loyalty = useQuery({
+    queryKey: ['loyalty'],
+    queryFn: () => api<{ balance: string }>('order', '/api/me/loyalty'),
+    enabled: customer,
+  })
+  const [points, setPoints] = useState('')
   const addOrder = useMyOrders((s) => s.add)
 
   const wanted = params.get('type') as OrderType | null
@@ -93,6 +102,7 @@ export function CheckoutPage() {
     delivery,
     items: cartItems(lines),
     promoCode: promo,
+    pointsToUse: customer && Number(points) > 0 ? points.trim() : null,
   }
   const quoteBody = { ...orderBody, delivery: type === 'DELIVERY' ? quotedDelivery : null }
   // доставке нужен адрес, предзаказу — время: без них сервер ответит 400, считаем после ввода
@@ -267,11 +277,20 @@ export function CheckoutPage() {
           <Link to="/privacy" className="ml-9 inline-flex min-h-11 items-center font-semibold text-brand underline">{t('consent.policy')}</Link>
         </div>
 
+        {customer && loyalty.data && toCents(loyalty.data.balance) > 0 && (
+          <label className="grid gap-1 rounded-3xl bg-white p-4 font-medium">
+            {t('loyalty.pay', { balance: money(loyalty.data.balance) })}
+            <input type="number" min={0} step="0.01" inputMode="decimal" value={points} onChange={(e) => setPoints(e.target.value)} className="field" />
+            <span className="text-sm font-normal text-muted">{t('loyalty.payHint')}</span>
+          </label>
+        )}
+
         <section aria-label={t('cart.summary')} className="grid gap-1 rounded-3xl bg-white p-4">
           {quote.data && (
             <>
               <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(quote.data.subtotal)}</span></p>
               {toCents(quote.data.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(quote.data.discount)}</span></p>}
+              {toCents(quote.data.pointsUsed) > 0 && <p className="flex justify-between"><span>{t('loyalty.used')}</span><span className="tabular-nums">−{money(quote.data.pointsUsed)}</span></p>}
               {type === 'DELIVERY' && <p className="flex justify-between"><span>{t('checkout.deliveryFee')}</span><span className="tabular-nums">{money(quote.data.deliveryFee)}</span></p>}
               <p className="flex justify-between text-lg font-extrabold"><span>{t('cart.total')}</span><span data-testid="checkout-total" className="tabular-nums">{quote.isPlaceholderData ? '…' : money(quote.data.total)}</span></p>
             </>

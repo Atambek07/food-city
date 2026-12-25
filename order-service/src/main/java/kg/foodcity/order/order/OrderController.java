@@ -40,8 +40,12 @@ public class OrderController {
     @Operation(summary = "Расчёт корзины на сервере")
     @PostMapping("/api/orders/quote")
     public QuoteResponse quote(@Valid @RequestBody QuoteRequest request,
-            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
-        return QuoteResponse.from(quoteService.quote(request), Lang.fromHeader(acceptLanguage));
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage,
+            @AuthenticationPrincipal Jwt caller) {
+        // баллы видит только вошедший клиент (ТЗ §6.9)
+        Long customerId = caller != null && "CUSTOMER".equals(caller.getClaimAsString("role"))
+                ? Long.valueOf(caller.getSubject()) : null;
+        return QuoteResponse.from(quoteService.quote(request, customerId), Lang.fromHeader(acceptLanguage));
     }
 
     @Operation(summary = "Оформить заказ (201 — создан, 200 — повтор с тем же Idempotency-Key)")

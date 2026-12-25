@@ -6,6 +6,7 @@ import { bishkekParts } from '../../components/bishkekTime'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
+import { useClaims } from '../../auth/RequireRole'
 import { useAuth } from '../../stores/auth'
 import { useMyOrders } from '../../stores/myOrders'
 
@@ -21,6 +22,7 @@ export function MePage() {
   const { t } = useTranslation()
   const l = useLocalized()
   const money = useMoney()
+  const customer = useClaims().role === 'CUSTOMER'
   const { accessToken, logout } = useAuth()
   const { orders: device, clear: clearDevice } = useMyOrders()
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Schemas['User']>('core', '/api/me'), enabled: !!accessToken })
@@ -50,6 +52,8 @@ export function MePage() {
           <Link to="/login?next=/me" className="btn btn-primary mt-3 w-full">{t('nav.login')}</Link>
         </section>
       )}
+
+      {customer && <LoyaltyCard />}
 
       {accessToken && (
         <section aria-label={t('account.orders')}>
@@ -95,5 +99,32 @@ export function MePage() {
 
       {accessToken && <button type="button" onClick={logout} className="btn btn-secondary">{t('staff.logout')}</button>}
     </main>
+  )
+}
+
+/** Баллы клиента (ТЗ §6.9, AT-14b-loyalty): баланс и последние операции. */
+function LoyaltyCard() {
+  const { t } = useTranslation()
+  const money = useMoney()
+  const account = useQuery({
+    queryKey: ['loyalty'],
+    queryFn: () => api<{ balance: string; transactions: { type: string; amount: string; orderId: number; createdAt: string }[] }>('order', '/api/me/loyalty'),
+  })
+  if (!account.data) return <QueryState isLoading={account.isLoading} error={account.error} onRetry={() => void account.refetch()} />
+  return (
+    <section aria-label={t('loyalty.title')} className="rounded-2xl bg-white p-4">
+      <h2 className="flex justify-between text-lg font-bold"><span>{t('loyalty.title')}</span><span className="tabular-nums">{money(account.data.balance)}</span></h2>
+      <p className="text-sm text-muted">{t('loyalty.rules')}</p>
+      {account.data.transactions.length > 0 && (
+        <ul className="mt-2 grid gap-1 text-sm">
+          {account.data.transactions.slice(0, 10).map((tx) => (
+            <li key={`${tx.orderId}-${tx.type}`} className="flex justify-between">
+              <span>{t(`loyalty.tx.${tx.type}`)} · {new Date(tx.createdAt).toLocaleDateString()}</span>
+              <span className={`tabular-nums ${tx.amount.startsWith('-') ? '' : 'text-brand'}`}>{tx.amount.startsWith('-') ? '' : '+'}{tx.amount}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

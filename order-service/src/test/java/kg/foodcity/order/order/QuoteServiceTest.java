@@ -43,7 +43,9 @@ class QuoteServiceTest {
     private final CoreClient core = mock(CoreClient.class);
     private final SettingService settings = mock(SettingService.class);
     private final PromoService promos = mock(PromoService.class);
-    private final QuoteService service = new QuoteService(core, settings, CLOCK, promos);
+    private final kg.foodcity.order.loyalty.LoyaltyService loyalty =
+            org.mockito.Mockito.mock(kg.foodcity.order.loyalty.LoyaltyService.class);
+    private final QuoteService service = new QuoteService(core, settings, CLOCK, promos, loyalty);
 
     @Test
     void cartIsSplitByVenueInCartOrderAndMoneyIsSummedOnServer() {
@@ -213,6 +215,9 @@ class QuoteServiceTest {
                 .thenReturn(new PromoService.Check(null, new FieldError("promoCode", "Промокод не найден")));
         QuoteRequest request = new QuoteRequest(OrderType.PICKUP, null, null, null, null, List.of(cart(1)),
                 "NEWYEAR", new BigDecimal("10.00"));
+        // гость: баллы не принимаются (правила баллов — LoyaltyApiTest)
+        when(loyalty.check(any(), any(), any())).thenReturn(new kg.foodcity.order.loyalty.LoyaltyService.Check(null,
+                new FieldError("pointsToUse", "Баллы доступны после входа в аккаунт")));
 
         QuoteResult quote = service.quote(request);
 
