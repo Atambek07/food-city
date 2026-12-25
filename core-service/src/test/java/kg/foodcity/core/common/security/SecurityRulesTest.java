@@ -49,7 +49,9 @@ class SecurityRulesTest {
 
     @Test
     void manageIsForVenueManagerAndStopListAlsoForCook() throws Exception {
-        mvc.perform(get("/api/manage/categories").with(as("VENUE_MANAGER"))).andExpect(passesSecurity());
+        // у настоящего менеджера в токене есть его точка: без venueId OwnershipGuard отвечает 403 (контроллер — BK-04)
+        mvc.perform(get("/api/manage/categories").with(as("VENUE_MANAGER").jwt(token -> token.claim("venueId", 1L))))
+                .andExpect(passesSecurity());
         mvc.perform(get("/api/manage/categories").with(as("COOK"))).andExpect(status().isForbidden());
         mvc.perform(patch("/api/manage/dishes/1/availability").with(as("COOK"))).andExpect(passesSecurity());
         mvc.perform(patch("/api/manage/dishes/1/availability").with(as("CASHIER"))).andExpect(status().isForbidden());

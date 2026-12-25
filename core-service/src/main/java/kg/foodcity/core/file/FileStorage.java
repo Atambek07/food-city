@@ -1,0 +1,134 @@
+package kg.foodcity.core.file;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+import kg.foodcity.core.common.error.BadRequestException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * Файлы на диске (ТЗ §8: «фото на диске, volume core-service, отдаются как статика»).
+ * Папка — {@code app.files-dir} (в Docker {@code /app/files}); наружу файл виден по адресу {@code /files/<папка>/<имя>}
+ * (см. {@link FilesWebConfig}). Имя файла — всегда случайный UUID: имя от пользователя не используем,
+ * так через него нельзя ни перезаписать чужой файл, ни выйти из папки ({@code ../}).
+ */
+@Component
+public class FileStorage {
+
+    /** Начало адреса файла; Caddy снаружи отдаёт его как {@code /core/files/**}. */
+    public static final String URL_PREFIX = "/files/";
+
+    /** «Фото до 5 МБ» (BK-04). Spring сам режет только то, что больше 10 МБ (413). */
+    static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+
+    private static final String TOO_BIG = "Фото больше 5 МБ";
+
+    private static final Logger log = LoggerFactory.getLogger(FileStorage.class);
+
+    private final Path root;
+
+    public FileStorage(@Value("${app.files-dir}") String filesDir) {
+        this.root = Path.of(filesDir).toAbsolutePath().normalize();
+    }
+
+    Path root() {
+        return root;
+    }
+
+    /**
+     * Проверяет фото (JPEG, PNG или WebP, не больше 5 МБ) и сохраняет в папку folder.
+     *
+     * @param folder наша константа, например «dishes» — не данные от пользователя
+     * @return адрес для image_url: {@code /files/dishes/<uuid>.png}
+     */
+    public String saveImage(String folder, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Файл пустой: выберите фото");
+        }
+        // getSize() — размер из заголовка multipart, его можно подделать; поэтому проверяем ещё и настоящие байты
+        if (file.getSize() > MAX_IMAGE_BYTES) {
+            throw new BadRequestException(TOO_BIG);
+        }
+        try {
+            byte[] bytes = file.getBytes();
+            if (bytes.length > MAX_IMAGE_BYTES) {
+                throw new BadRequestException(TOO_BIG);
+            }
+            ImageType type = ImageType.detect(bytes)
+                    .orElseThrow(() -> new BadRequestException("Фото должно быть в формате JPEG, PNG или WebP"));
+            String name = UUID.randomUUID() + "." + type.extension();
+            Path dir = Files.createDirectories(root.resolve(folder));
+            Files.write(dir.resolve(name), bytes);
+            return URL_PREFIX + folder + "/" + name;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Не удалось сохранить файл", e);
+        }
+    }
+
+    /**
+     * Удалить файл, когда транзакция БД успешно закоммитится. Пока коммита нет, в БД ещё может остаться
+     * старый адрес (транзакция откатится) — тогда файл нужен, иначе в меню будет битая картинка.
+     * Вызов вне транзакции удаляет файл сразу.
+     */
+    public void deleteAfterCommit(String url) {
+        if (url == null) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            delete(url);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                delete(url);
+            }
+        });
+    }
+
+    /**
+     * Удалить только что сохранённый файл, если транзакция откатится: в БД его адреса не будет,
+     * и файл останется на диске никому не нужным. После коммита файл остаётся.
+     */
+    public void deleteOnRollback(String url) {
+        if (url == null || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    delete(url);
+                }
+            }
+        });
+    }
+
+    /**
+     * Удаляет файл по его адресу сразу, например старое фото после замены. Адреса не из {@code /files/}
+     * и попытки выйти из папки ({@code /files/../...}) молча пропускаем; ошибку диска только пишем в лог —
+     * из-за лишнего файла на диске запрос не должен падать.
+     */
+    public void delete(String url) {
+        if (url == null || !url.startsWith(URL_PREFIX)) {
+            return;
+        }
+        Path file = root.resolve(url.substring(URL_PREFIX.length())).normalize();
+        if (!file.startsWith(root) || file.equals(root)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            log.warn("Не удалось удалить файл {}", file, e);
+        }
+    }
+}

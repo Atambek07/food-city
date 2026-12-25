@@ -54,6 +54,8 @@ public class SecurityConfig {
                         // гость: меню, стол по QR, баннеры, поиск, свободные места
                         .requestMatchers(GET, "/api/venues", "/api/venues/*/menu", "/api/search", "/api/tables/*",
                                 "/api/banners", "/api/booking/**").permitAll()
+                        // фото блюд — статика из volume (BK-04), открываются по image_url без входа
+                        .requestMatchers(GET, "/files/**").permitAll()
                         // бронь: гость по секретной ссылке; клиент с токеном привязывает бронь к аккаунту
                         .requestMatchers("/api/reservations/**").permitAll()
                         .requestMatchers("/api/me").authenticated()
