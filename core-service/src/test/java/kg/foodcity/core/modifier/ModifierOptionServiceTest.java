@@ -171,6 +171,36 @@ class ModifierOptionServiceTest {
         verify(menuCache).evictAfterCommit(OWN);
     }
 
+    /** BK-07: стоп-лист меняет только available — название, доплата и группа остаются; кэш меню сброшен. */
+    @Test
+    void setAvailabilityChangesOnlyAvailableAndClearsMenuCache() {
+        ModifierOption millet = option(50L, 5L);
+        when(optionRepository.findById(50L)).thenReturn(Optional.of(millet));
+
+        ModifierOptionResponse stopped = optionService.setAvailability(50L, false);
+
+        assertThat(stopped.available()).isFalse();
+        assertThat(stopped.groupId()).isEqualTo(5L);
+        assertThat(stopped.name()).isEqualTo(new LocalizedText("Жалбыз", "Мята"));
+        assertThat(stopped.priceDelta()).isEqualByComparingTo("30.00");
+        verify(optionRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
+
+        assertThat(optionService.setAvailability(50L, true).available()).isTrue();
+    }
+
+    @Test
+    void setAvailabilityOfForeignOrMissingOptionChangesNothing() {
+        ModifierOption foreign = option(80L, 8L);
+        when(optionRepository.findById(80L)).thenReturn(Optional.of(foreign));
+        when(optionRepository.findById(51L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> optionService.setAvailability(80L, false)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> optionService.setAvailability(51L, false)).isInstanceOf(NotFoundException.class);
+        assertThat(foreign.isAvailable()).isTrue();
+        verify(menuCache, never()).evictAfterCommit(any());
+    }
+
     private static ModifierOptionRequest request(Long groupId, String priceDelta, Boolean available) {
         return new ModifierOptionRequest(groupId, new LocalizedText("Жалбыз", "Мята"), new BigDecimal(priceDelta),
                 available, 0);
