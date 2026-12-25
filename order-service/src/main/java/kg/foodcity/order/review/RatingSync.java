@@ -27,7 +27,8 @@ class RatingSync {
     }
 
     // shortcut: без повтора — сбой исправит следующий отзыв или скрытие; при частых сбоях — ретрай как deposit-paid
-    @Async
+    // пул задан явно: с несколькими пулами (Telegram, Web Push) @Async без имени уходит в «поток на задачу»
+    @Async("telegramExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onRatingChanged(ReviewService.RatingChanged event) {
         try {
