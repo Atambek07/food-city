@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import kg.foodcity.core.combo.dto.ComboResponse;
 import kg.foodcity.core.menu.dto.MenuCategoryResponse;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -40,15 +41,29 @@ public class MenuCache {
 
     /** Меню точки из кэша. Нет его или устарело — собирает {@code loader} и кладёт результат в кэш. */
     public List<MenuCategoryResponse> get(Long venueId, Supplier<List<MenuCategoryResponse>> loader) {
+        return cached(venueId, venueId, loader);
+    }
+
+    /** Комбо точки (AT-14a) — тот же кэш и та же версия точки, ключ {@code combos:<id>}. */
+    public List<ComboResponse> getCombos(Long venueId, Supplier<List<ComboResponse>> loader) {
+        return cached(combosKey(venueId), venueId, loader);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T cached(Object key, Long venueId, Supplier<T> loader) {
         // версию читаем до чтения БД: изменение, закоммиченное позже, её обязательно увеличит
         long version = version(venueId).get();
-        Entry cached = cache.get(venueId, Entry.class);
-        if (cached != null && cached.version() == version) {
-            return cached.categories();
+        Entry entry = cache.get(key, Entry.class);
+        if (entry != null && entry.version() == version) {
+            return (T) entry.value();
         }
-        List<MenuCategoryResponse> categories = loader.get();
-        cache.put(venueId, new Entry(version, categories));
-        return categories;
+        T value = loader.get();
+        cache.put(key, new Entry(version, value));
+        return value;
+    }
+
+    private static String combosKey(Long venueId) {
+        return "combos:" + venueId;
     }
 
     /**
@@ -94,6 +109,7 @@ public class MenuCache {
     private void evict(Long venueId) {
         version(venueId).incrementAndGet();
         cache.evict(venueId);
+        cache.evict(combosKey(venueId));
     }
 
     private AtomicLong version(Long venueId) {
@@ -101,6 +117,6 @@ public class MenuCache {
     }
 
     /** Запись кэша: меню и версия точки, при которой его начали собирать. */
-    private record Entry(long version, List<MenuCategoryResponse> categories) {
+    private record Entry(long version, Object value) {
     }
 }

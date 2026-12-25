@@ -22,7 +22,9 @@ public record OrderItemResponse(
         String comment,
         BigDecimal lineTotal,
         List<Modifier> modifiers,
-        OffsetDateTime readyAt) {
+        OffsetDateTime readyAt,
+        // блюдо из комбо (AT-14a) — название комбо, иначе null
+        LocalizedText comboName) {
 
     /** Модификатор строкой на языке заказа (order.yaml {@code OrderItemModifier}); в БД хранятся оба языка. */
     public record Modifier(String groupName, String optionName, BigDecimal priceDelta) {
@@ -44,6 +46,8 @@ public record OrderItemResponse(
                                 lang == Lang.kg ? m.getOptionNameKg() : m.getOptionNameRu(),
                                 m.getPriceDelta()))
                         .toList(),
-                item.getReadyAt());
+                item.getReadyAt(),
+                item.getComboNameKg() == null ? null
+                        : new LocalizedText(item.getComboNameKg(), item.getComboNameRu()));
     }
 }

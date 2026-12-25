@@ -17,7 +17,9 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 /**
  * Тело запроса на создание и изменение блюда (схема {@code DishRequest} из контракта BK-04).
  * Точки здесь нет специально: её берём из токена менеджера. Категория должна быть той же точки — это проверяет сервис.
+ * Окно расписания с одинаковыми началом и концом (10:00–10:00) — 400 у поля {@code availableTo}, см. {@link ScheduleWindow}.
  */
+@ScheduleWindow
 public record DishRequest(
         @NotNull(message = "Укажите категорию") Long categoryId,
 
@@ -54,6 +56,7 @@ public record DishRequest(
         // "08:00"; другой формат Jackson не прочитает → 400
         @JsonFormat(pattern = "HH:mm") LocalTime availableFrom,
 
+        // раньше from — окно через полночь, это можно; равно from — 400 (@ScheduleWindow на всей форме)
         @JsonFormat(pattern = "HH:mm") LocalTime availableTo,
 
         // обязателен в PUT (проверяет сервис), в POST не нужен

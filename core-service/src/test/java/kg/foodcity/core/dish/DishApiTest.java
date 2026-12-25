@@ -254,6 +254,78 @@ class DishApiTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /**
+     * BK-07, замечание Атамбека к PR #37: окно 10:00–10:00 — нулевой длины, блюдо с ним не видно никогда, а менеджер
+     * ставит такое по ошибке. Форма его не принимает ни в POST, ни в PUT: 400 с ошибкой у поля availableTo, в БД
+     * ничего не меняется.
+     */
+    @Test
+    void sameStartAndEndOfWindowIs400OnCreateAndUpdate() throws Exception {
+        String sameWindow = "\"availableFrom\": \"10:00\", \"availableTo\": \"10:00\"";
+        String message = "Начало и конец окна совпадают";
+
+        send(post(URL), manager(kese), dishWith(sameWindow))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.type").value("/problems/validation"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("availableTo"))
+                .andExpect(jsonPath("$.errors[0].message").value(message));
+        // ошибка окна приходит вместе с другими ошибками формы, а не вместо них
+        send(post(URL), manager(kese), """
+                {"name": {"kg": "Манты", "ru": "Манты"}, "price": "100", "prepMinutes": 10, %s}
+                """.formatted(sameWindow))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[?(@.field == 'categoryId')]").exists())
+                .andExpect(jsonPath("$.errors[?(@.field == 'availableTo')]").exists());
+        assertThat(dishRepository.count()).isZero();
+
+        long id = createdId(send(post(URL), manager(kese),
+                dishWith("\"availableFrom\": \"08:00\", \"availableTo\": \"12:00\""))
+                .andExpect(status().isCreated()));
+
+        send(put(URL + "/" + id), manager(kese), withVersion(dishWith(sameWindow), 0))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.type").value("/problems/validation"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("availableTo"))
+                .andExpect(jsonPath("$.errors[0].message").value(message));
+        // в блюде старое окно, version та же
+        mvc.perform(get(URL + "/" + id).with(manager(kese)))
+                .andExpect(jsonPath("$.availableFrom").value("08:00"))
+                .andExpect(jsonPath("$.availableTo").value("12:00"))
+                .andExpect(jsonPath("$.version").value(0));
+    }
+
+    /** Одна граница и окно через полночь ({@code from > to}) по-прежнему можно — и в POST, и в PUT. */
+    @Test
+    void oneBoundAndWindowOverMidnightAreAccepted() throws Exception {
+        send(post(URL), manager(kese), dishWith("\"availableFrom\": \"18:00\""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.availableFrom").value("18:00"))
+                .andExpect(jsonPath("$.availableTo").value(nullValue()));
+        send(post(URL), manager(kese), dishWith("\"availableTo\": \"12:00\""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.availableFrom").value(nullValue()))
+                .andExpect(jsonPath("$.availableTo").value("12:00"));
+        long id = createdId(send(post(URL), manager(kese),
+                dishWith("\"availableFrom\": \"22:00\", \"availableTo\": \"02:00\""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.availableFrom").value("22:00"))
+                .andExpect(jsonPath("$.availableTo").value("02:00")));
+
+        send(put(URL + "/" + id), manager(kese),
+                withVersion(dishWith("\"availableFrom\": \"23:00\", \"availableTo\": \"01:00\""), 0))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableFrom").value("23:00"))
+                .andExpect(jsonPath("$.availableTo").value("01:00"));
+        send(put(URL + "/" + id), manager(kese), withVersion(dishWith("\"availableFrom\": \"18:00\""), 1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableFrom").value("18:00"))
+                .andExpect(jsonPath("$.availableTo").value(nullValue()))
+                .andExpect(jsonPath("$.version").value(2));
+    }
+
     @Test
     void categoryOfOtherVenueIs400() throws Exception {
         send(post(URL), manager(kese), dish(tezTezPizza, "350"))

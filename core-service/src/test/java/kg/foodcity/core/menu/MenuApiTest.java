@@ -28,6 +28,8 @@ import kg.foodcity.core.modifier.ModifierOption;
 import kg.foodcity.core.modifier.ModifierOptionRepository;
 import kg.foodcity.core.modifier.ModifierType;
 import kg.foodcity.core.venue.Venue;
+import kg.foodcity.core.venue.VenueHours;
+import kg.foodcity.core.venue.VenueHoursRepository;
 import kg.foodcity.core.venue.VenueRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +77,9 @@ class MenuApiTest {
     @Autowired
     TestClock clock;
 
+    @Autowired
+    VenueHoursRepository hoursRepository;
+
     Long kese;
     Long hot;
     Long breakfast;
@@ -96,6 +101,8 @@ class MenuApiTest {
         venueRepository.deleteAll();
         kese = saveVenue("kese", "KESE Чайкана");
         Long tezTez = saveVenue("tez-tez", "Tez Tez Pizza");
+        // KESE по ТЗ 24/7 — в меню открыта в любое время запуска теста (BK-08)
+        saveRoundTheClock(kese);
 
         // категории создаём не в порядке меню: порядок должен прийти из sort_order, а не из id
         hot = saveCategory(kese, "Ысык тамактар", "Горячее", Station.HOT, 2);
@@ -159,6 +166,10 @@ class MenuApiTest {
                 .andExpect(jsonPath("$.venue.slug").value("kese"))
                 .andExpect(jsonPath("$.venue.name.ru").value("KESE Чайкана"))
                 .andExpect(jsonPath("$.venue.isOpenNow").value(true))
+                .andExpect(jsonPath("$.venue.hours", hasSize(7)))
+                .andExpect(jsonPath("$.venue.hours[0].dayOfWeek").value(1))
+                .andExpect(jsonPath("$.venue.hours[0].openTime").value("00:00"))
+                .andExpect(jsonPath("$.venue.hours[0].closeTime").value("24:00"))
                 .andExpect(jsonPath("$.combos", hasSize(0)))
                 // sort_order 1, 1, 2, 3; при равном sort_order — по id (завтраки созданы раньше напитков)
                 .andExpect(jsonPath("$.categories[*].id").value(contains(
@@ -298,6 +309,17 @@ class MenuApiTest {
         return """
                 {"categoryId":%d,"name":{"kg":"%s","ru":"%s"},"price":"%s","prepMinutes":15,"version":%d}"""
                 .formatted(categoryId, name, name, price, version);
+    }
+
+    private void saveRoundTheClock(Long venueId) {
+        for (short day = 1; day <= 7; day++) {
+            VenueHours hours = new VenueHours();
+            hours.setVenueId(venueId);
+            hours.setDayOfWeek(day);
+            hours.setOpenTime("00:00");
+            hours.setCloseTime("24:00");
+            hoursRepository.save(hours);
+        }
     }
 
     private Long saveVenue(String slug, String name) {
