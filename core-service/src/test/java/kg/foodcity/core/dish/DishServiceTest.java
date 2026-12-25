@@ -298,6 +298,34 @@ class DishServiceTest {
         return category;
     }
 
+    /** BK-07: стоп-лист своего блюда — available меняется, UPDATE сразу (новая version в ответе), кэш меню сброшен. */
+    @Test
+    void setAvailabilityPutsOwnDishOnStopListAndClearsMenuCache() {
+        Dish dish = dish(100L, OWN, 3L);
+        when(dishRepository.findById(100L)).thenReturn(Optional.of(dish));
+
+        DishResponse stopped = dishService.setAvailability(100L, false);
+
+        assertThat(stopped.available()).isFalse();
+        assertThat(dish.isAvailable()).isFalse();
+        verify(dishRepository).flush();
+        verify(menuCache).evictAfterCommit(OWN);
+
+        assertThat(dishService.setAvailability(100L, true).available()).isTrue();
+    }
+
+    @Test
+    void setAvailabilityOfForeignOrMissingDishChangesNothing() {
+        Dish foreign = dish(200L, FOREIGN, 0L);
+        when(dishRepository.findById(200L)).thenReturn(Optional.of(foreign));
+        when(dishRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> dishService.setAvailability(200L, false)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> dishService.setAvailability(999L, false)).isInstanceOf(NotFoundException.class);
+        assertThat(foreign.isAvailable()).isTrue();
+        verify(menuCache, never()).evictAfterCommit(any());
+    }
+
     private static Dish dish(Long id, long venueId, Long version) {
         Dish dish = new Dish();
         ReflectionTestUtils.setField(dish, "id", id);

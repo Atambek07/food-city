@@ -132,6 +132,22 @@ public class DishService {
         return withModifiers(dish);
     }
 
+    /**
+     * Стоп-лист блюда (BK-07): повар или менеджер своей точки одной кнопкой ставит блюдо на стоп ({@code false})
+     * или возвращает ({@code true}). В меню и поиске блюдо остаётся, но с available=false. Чужая точка → 403.
+     * version растёт, как при любом изменении: если повар и менеджер сохраняют блюдо одновременно, второй получит
+     * 409 (общий обработчик ошибок). Кэш меню точки сбрасывается после коммита.
+     */
+    @Transactional
+    public DishResponse setAvailability(Long id, boolean available) {
+        Dish dish = getOwnDish(id);
+        dish.setAvailable(available);
+        // UPDATE сейчас: в ответ попадёт уже новая version
+        dishRepository.flush();
+        menuCache.evictAfterCommit(dish.getVenueId());
+        return withModifiers(dish);
+    }
+
     private DishResponse withModifiers(Dish dish) {
         return DishResponse.from(dish, modifierLoader.forDish(dish.getId()));
     }
