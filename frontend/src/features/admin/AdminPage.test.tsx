@@ -92,6 +92,26 @@ describe('AdminPage', () => {
     expect(bodyOf(fetchMock, 'PUT /core/api/admin/tables/11')).toMatchObject({ hallId: 4, zoneId: null })
   })
 
+  it('столы: «Все QR (PDF)» скачивает PDF выбранного зала', async () => {
+    const fetchMock = mockFetch({
+      'GET /core/api/admin/tables': [],
+      'GET /core/api/admin/tables?hallId=3': [],
+      'GET /core/api/admin/halls': halls,
+      'GET /core/api/admin/zones': [],
+      'GET /core/api/admin/tables/qr.pdf?hallId=3': {},
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:qr'), revokeObjectURL: vi.fn() }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const user = userEvent.setup()
+    page('/admin/tables')
+    await screen.findByRole('option', { name: '1 этаж' })
+    await user.selectOptions(screen.getByLabelText('Зал'), '3')
+    await user.click(screen.getByRole('button', { name: 'Все QR (PDF)' }))
+    await vi.waitFor(() => expect(click).toHaveBeenCalled())
+    expect(fetchMock.mock.calls.some(([url]) => url === '/core/api/admin/tables/qr.pdf?hallId=3')).toBe(true)
+    click.mockRestore()
+  })
+
   it('ссылка QR стола', () => {
     expect(tableUrl('ab c', 'https://foodcity.kg')).toBe('https://foodcity.kg/t/ab%20c')
   })

@@ -10,7 +10,7 @@ import { ROLES } from '../staff/roles'
 import { AdminReviewsSection } from '../reviews/Reviews'
 import { AdminCrud } from './AdminCrud'
 import { CheckField, SelectField, TextField } from './Fields'
-import { QrDialog } from './QrDialog'
+import { QrDialog, QrPdfButton } from './QrDialog'
 
 const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables', 'reviews'] as const
 
@@ -159,10 +159,13 @@ function TablesSection() {
         path="/api/admin/tables"
         listQuery={hallId ? `?hallId=${hallId}` : ''}
         filters={
-          <SelectField label={t('admin.hall')} value={hallId} onChange={setHallId}>
-            <option value="">{t('admin.allHalls')}</option>
-            {halls.map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
-          </SelectField>
+          <>
+            <SelectField label={t('admin.hall')} value={hallId} onChange={setHallId}>
+              <option value="">{t('admin.allHalls')}</option>
+              {halls.map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
+            </SelectField>
+            <QrPdfButton hallId={hallId} />
+          </>
         }
         columns={[
           { header: t('admin.number'), cell: (x) => <span className="font-bold">{x.number}</span> },
