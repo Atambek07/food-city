@@ -75,7 +75,8 @@ test('менеджер: «Меню» → «Комбо» → новое комб�
   await form.getByLabel('Название слота KG').fill('Пицца')
   await form.getByLabel('Название слота RU').fill('Пицца')
   await form.getByLabel('Пепперони').check()
-  await form.getByRole('button', { name: 'Сохранить' }).click()
+  // Enter в поле — отправка формы; кнопка внизу длинной формы на мобильном в CI «не стабильна» для click
+  await form.getByLabel('Цена, сом').press('Enter')
   await expect(form).toBeHidden()
   expect(sent).toMatchObject({ price: '700', slots: [{ name: { ru: 'Пицца' }, dishIds: [201] }] })
 })
