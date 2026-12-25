@@ -44,13 +44,13 @@ public record StaffOrderResponse(
         DeliveryInfo delivery,
         List<VenueOrderResponse> venueOrders) {
 
-    /** Адрес и ход доставки; курьер появится вместе с таблицей курьеров (BK-09), пока null. */
+    /** Адрес и ход доставки; курьер — снимок при назначении (AT-08), до «В пути» null. */
     public record DeliveryInfo(String address, String landmark, String entrance, String floor, String apartment,
-            String comment, Object courier, OffsetDateTime sentAt, OffsetDateTime deliveredAt) {
+            String comment, CourierInfo courier, OffsetDateTime sentAt, OffsetDateTime deliveredAt) {
 
         static DeliveryInfo from(Delivery d) {
             return d == null ? null : new DeliveryInfo(d.getAddress(), d.getLandmark(), d.getEntrance(), d.getFloor(),
-                    d.getApartment(), d.getComment(), null, d.getSentAt(), d.getDeliveredAt());
+                    d.getApartment(), d.getComment(), CourierInfo.from(d), d.getSentAt(), d.getDeliveredAt());
         }
     }
 

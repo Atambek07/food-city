@@ -31,6 +31,9 @@ public class Delivery {
     private String apartment;
     private String comment;
     private Long courierId;
+    // снимок курьера (AT-08): гость видит имя и телефон после «В пути»
+    private String courierName;
+    private String courierPhone;
     private OffsetDateTime sentAt;
     private OffsetDateTime deliveredAt;
 
@@ -44,6 +47,30 @@ public class Delivery {
         this.floor = floor;
         this.apartment = apartment;
         this.comment = comment;
+    }
+
+    /** Курьер назначен, заказ «В пути» (AT-08). */
+    public void sendWith(Long courierId, String name, String phone, OffsetDateTime at) {
+        this.courierId = courierId;
+        this.courierName = name;
+        this.courierPhone = phone;
+        this.sentAt = at;
+    }
+
+    public void markDelivered(OffsetDateTime at) {
+        this.deliveredAt = at;
+    }
+
+    public Long getCourierId() {
+        return courierId;
+    }
+
+    public String getCourierName() {
+        return courierName;
+    }
+
+    public String getCourierPhone() {
+        return courierPhone;
     }
 
     void setOrder(Order order) {

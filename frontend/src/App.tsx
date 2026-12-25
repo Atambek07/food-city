@@ -28,6 +28,7 @@ import { BoardPage } from './features/board/BoardPage'
 import { BookingPage } from './features/booking/BookingPage'
 import { ReservationPage } from './features/booking/ReservationPage'
 import { CashierBookingsPage } from './features/cashier/CashierBookingsPage'
+import { CashierDeliveryPage } from './features/cashier/CashierDeliveryPage'
 
 export default function App() {
   useClearOnLogout()
@@ -58,6 +59,7 @@ export default function App() {
       <Route path="/manage/reviews" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReviewsPage tabs={<ManagerTabs />} /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
+      <Route path="/cashier/delivery" element={<RequireRole roles={['CASHIER']}><CashierDeliveryPage /></RequireRole>} />
       <Route path="/cashier/bookings" element={<RequireRole roles={['CASHIER', 'ADMIN']}><CashierBookingsPage /></RequireRole>} />
       <Route path="/admin/*" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
       <Route path="/board" element={<BoardPage />} />

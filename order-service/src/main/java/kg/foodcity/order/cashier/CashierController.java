@@ -79,4 +79,22 @@ public class CashierController {
             @AuthenticationPrincipal Jwt cashier) {
         return cashierService.cancel(id, request.reason(), cashier.getSubject());
     }
+
+    /** Тело назначения курьера (order.yaml {@code AssignCourierRequest}). */
+    public record AssignCourierRequest(@jakarta.validation.constraints.NotNull(message = "Укажите курьера") Long courierId) {
+    }
+
+    @Operation(operationId = "cashierAssignCourier",
+            summary = "Назначить курьера: READY_FOR_DELIVERY → OUT_FOR_DELIVERY (наличные — без оплаты, AT-00 №13)")
+    @PostMapping("/{id}/assign-courier")
+    public StaffOrderResponse assignCourier(@PathVariable Long id, @Valid @RequestBody AssignCourierRequest request,
+            @AuthenticationPrincipal Jwt cashier) {
+        return cashierService.assignCourier(id, request.courierId(), cashier.getSubject());
+    }
+
+    @Operation(operationId = "cashierDelivered", summary = "«Доставлено»: OUT_FOR_DELIVERY → COMPLETED (наличные — после оплаты)")
+    @PostMapping("/{id}/delivered")
+    public StaffOrderResponse delivered(@PathVariable Long id, @AuthenticationPrincipal Jwt cashier) {
+        return cashierService.delivered(id, cashier.getSubject());
+    }
 }
