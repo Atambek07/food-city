@@ -6,6 +6,7 @@ import { useClaims } from '../../auth/RequireRole'
 import { Dialog, ReasonDialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
+import { ManagerTabs } from '../manage/ManageCooksPage'
 import { StaffShell } from '../staff/StaffShell'
 import { TicketItems } from '../staff/TicketItems'
 import { minutesSince, STATIONS, upsertById } from '../staff/roles'
@@ -104,6 +105,7 @@ export function KitchenPage() {
       night
       actions={
         <>
+          <ManagerTabs />
           <label className="flex items-center gap-2">
             {t('kitchen.station')}
             <select value={station} onChange={(e) => chooseStation(e.target.value)} className="field w-auto py-1">
