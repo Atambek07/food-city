@@ -7,6 +7,7 @@ import { api } from '../../api/client'
 import { problemText } from '../../api/problem'
 import { hhmm } from '../../components/bishkekTime'
 import { Dialog } from '../../components/Dialog'
+import { PushButton } from '../../components/PushButton'
 import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
 import { CANCELLABLE, FINAL, formatDate, icsFile, minutesOf, NO_SHOW_AFTER_MIN, refundDeadline, REFUND_BEFORE_H, type Reservation } from './rules'
@@ -107,6 +108,7 @@ export function ReservationPage() {
       {/* ⚠ «Как пройти» и «Позвонить» из эталона — нет адреса и телефона заведения в API */}
       <a href={ics} download="food-city-booking.ics" className="btn btn-secondary min-h-14">{t('booking.calendar')}</a>
       {telegramUrl && <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="btn border-2 border-brand bg-white text-brand">{t('booking.telegram')}</a>}
+      <PushButton subject="reservations" token={token} />
 
       {CANCELLABLE.includes(r.status) && (
         <div className="mt-4 grid justify-items-center gap-1">

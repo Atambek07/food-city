@@ -63,4 +63,15 @@ public interface VenueOrderRepository extends JpaRepository<VenueOrder, Long> {
                                kg.foodcity.order.order.VenueOrderStatus.READY)
             order by o.number, v.id""")
     List<VenueOrder> findForBoard(LocalDate businessDate);
+
+    /**
+     * Предзаказы, которым пора на кухню (ТЗ С3, решение AT-00 №26): {@code SCHEDULED} и
+     * «время заказа − время готовки подзаказа» уже наступило. У каждой точки своё время готовки.
+     */
+    @Query(value = """
+            select v.id from venue_order v join orders o on o.id = v.order_id
+            where v.status = 'SCHEDULED' and o.scheduled_at is not null
+              and o.scheduled_at - make_interval(mins => v.prep_minutes) <= :now
+            order by o.scheduled_at, v.id""", nativeQuery = true)
+    List<Long> findDuePreorderIds(OffsetDateTime now);
 }

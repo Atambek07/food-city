@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * (InternalKeyFilter), как остальные межсервисные вызовы.
  */
 @RestController
-@Tag(name = "notify", description = "Telegram: ссылка на бота, уведомления о брони от core")
+@Tag(name = "notify", description = "Telegram и Web Push: ссылка на бота, подписка браузера, уведомления о брони от core")
 public class NotifyController {
 
     /**
@@ -47,12 +47,15 @@ public class NotifyController {
     private final TgSubscriptionRepository subscriptions;
     private final TelegramTexts texts;
     private final ApplicationEventPublisher events;
+    private final PushNotifier push;
     private final String botUsername;
     private final Clock clock;
 
     NotifyController(OrderRepository orders, TgSubscriptionRepository subscriptions, TelegramTexts texts,
-            ApplicationEventPublisher events, @Value("${app.telegram.username:}") String botUsername, Clock clock) {
+            ApplicationEventPublisher events, PushNotifier push, @Value("${app.telegram.username:}") String botUsername,
+            Clock clock) {
         this.clock = clock;
+        this.push = push;
         this.orders = orders;
         this.subscriptions = subscriptions;
         this.texts = texts;
@@ -91,5 +94,6 @@ public class NotifyController {
         String text = texts.get(request.lang(), "tg.reservation." + request.event().name());
         subscriptions.findChatIds(TgSubscription.SubjectType.RESERVATION, request.reservationToken())
                 .forEach(chatId -> events.publishEvent(new TgMessage(chatId, text)));
+        push.reservation(request.reservationToken(), request.event().name(), request.lang());
     }
 }

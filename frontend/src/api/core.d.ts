@@ -595,6 +595,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/cooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Повара своей точки
+         * @description ТЗ §4 «повара точки». Только `COOK` с `venueId` точки менеджера, отключённые тоже.
+         */
+        get: operations["manageListCooks"];
+        put?: never;
+        /**
+         * Добавить повара своей точки
+         * @description Роль всегда `COOK`, точка — точка менеджера из токена. Пароль обязателен. Телефон или email занят → 409.
+         */
+        post: operations["manageCreateCook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage/cooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Изменить или отключить повара своей точки
+         * @description `password: null` — пароль не меняется, `active: false` — отключить. Не повар или повар другой точки → 403. Удаления нет: только отключение.
+         */
+        put: operations["manageUpdateCook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cashier/reservations": {
         parameters: {
             query?: never;
@@ -1235,6 +1281,21 @@ export interface components {
              * @description Зал официанта, обязателен для `WAITER`; у остальных ролей игнорируется.
              */
             hallId?: number | null;
+            /**
+             * @description null при изменении — без изменений.
+             * @default true
+             */
+            active: boolean | null;
+            lang?: components["schemas"]["Lang"];
+        };
+        /** @description Повар своей точки (менеджер). Роль и точку задаёт сервер. */
+        CookRequest: {
+            phone: components["schemas"]["Phone"];
+            name: string;
+            /** Format: email */
+            email?: string | null;
+            /** @description Обязателен при создании; при изменении — null, если пароль не меняется. */
+            password?: string | null;
             /**
              * @description null при изменении — без изменений.
              * @default true
@@ -2961,6 +3022,87 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    manageListCooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Повара */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    manageCreateCook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CookRequest"];
+            };
+        };
+        responses: {
+            /** @description Создан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    manageUpdateCook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CookRequest"];
+            };
+        };
+        responses: {
+            /** @description Изменён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listCashierReservations: {
