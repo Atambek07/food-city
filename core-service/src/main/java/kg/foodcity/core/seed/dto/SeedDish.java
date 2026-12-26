@@ -7,9 +7,13 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.util.List;
 import kg.foodcity.core.common.i18n.LocalizedText;
 
-/** Блюдо демо-меню. Проверки цены, веса и времени готовки — как в форме блюда (DishRequest, BK-04). */
+/**
+ * Блюдо демо-меню с группами модификаторов. Проверки цены, веса и времени готовки — как в форме блюда
+ * (DishRequest, BK-04).
+ */
 public record SeedDish(
         @NotNull(message = "Укажите название") @Valid LocalizedText name,
 
@@ -23,5 +27,12 @@ public record SeedDish(
 
         @NotNull(message = "Укажите время готовки")
         @Min(value = 1, message = "Время готовки — от 1 минуты")
-        Integer prepMinutes) {
+        Integer prepMinutes,
+
+        List<@NotNull(message = "Пустая группа") @Valid SeedModifierGroup> modifierGroups) {
+
+    /** Поле не пришло в JSON — у блюда нет модификаторов. */
+    public SeedDish {
+        modifierGroups = modifierGroups == null ? List.of() : modifierGroups;
+    }
 }

@@ -25,6 +25,11 @@ import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.category.Station;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.modifier.ModifierGroup;
+import kg.foodcity.core.modifier.ModifierGroupRepository;
+import kg.foodcity.core.modifier.ModifierOption;
+import kg.foodcity.core.modifier.ModifierOptionRepository;
+import kg.foodcity.core.modifier.ModifierType;
 import kg.foodcity.core.venue.Venue;
 import kg.foodcity.core.venue.VenueHours;
 import kg.foodcity.core.venue.VenueHoursRepository;
@@ -47,11 +52,15 @@ class MenuSeedLoaderTest {
     private final VenueHoursRepository hoursRepository = mock(VenueHoursRepository.class);
     private final CategoryRepository categoryRepository = mock(CategoryRepository.class);
     private final DishRepository dishRepository = mock(DishRepository.class);
+    private final ModifierGroupRepository groupRepository = mock(ModifierGroupRepository.class);
+    private final ModifierOptionRepository optionRepository = mock(ModifierOptionRepository.class);
 
     private final List<Venue> venues = new ArrayList<>();
     private final List<VenueHours> hours = new ArrayList<>();
     private final List<Category> categories = new ArrayList<>();
     private final List<Dish> dishes = new ArrayList<>();
+    private final List<ModifierGroup> groups = new ArrayList<>();
+    private final List<ModifierOption> options = new ArrayList<>();
     private final AtomicLong ids = new AtomicLong(100);
 
     @AfterAll
@@ -64,6 +73,12 @@ class MenuSeedLoaderTest {
         when(venueRepository.save(any())).thenAnswer(call -> saved(venues, call.getArgument(0)));
         when(categoryRepository.save(any())).thenAnswer(call -> saved(categories, call.getArgument(0)));
         when(dishRepository.save(any())).thenAnswer(call -> saved(dishes, call.getArgument(0)));
+        when(groupRepository.save(any())).thenAnswer(call -> saved(groups, call.getArgument(0)));
+        when(optionRepository.saveAll(anyList())).thenAnswer(call -> {
+            List<ModifierOption> group = call.getArgument(0);
+            options.addAll(group);
+            return group;
+        });
         when(hoursRepository.saveAll(anyList())).thenAnswer(call -> {
             List<VenueHours> week = call.getArgument(0);
             hours.addAll(week);
@@ -84,7 +99,7 @@ class MenuSeedLoaderTest {
 
     private MenuSeedLoader loader(String dir) {
         return new MenuSeedLoader(new ObjectMapper(), factory.getValidator(), venueRepository, hoursRepository,
-                categoryRepository, dishRepository, dir);
+                categoryRepository, dishRepository, groupRepository, optionRepository, dir);
     }
 
     private void file(String name, String json) throws IOException {
@@ -163,6 +178,84 @@ class MenuSeedLoaderTest {
             assertThat(dish.getTags()).isEmpty();
             assertThat(dish.getAvailableFrom()).isNull();
         });
+        // поля modifierGroups в файле нет — у блюд нет модификаторов
+        verify(groupRepository, never()).save(any());
+    }
+
+    private static String venueWithBoorsok(String modifierGroups) {
+        return """
+                {
+                  "slug": "kese", "name": { "kg": "KESE", "ru": "KESE" }, "sortOrder": 1, "hours": [],
+                  "categories": [
+                    {
+                      "name": { "kg": "НАН АЗЫКТАРЫ", "ru": "Хлебные изделия" }, "station": "BAKERY",
+                      "dishes": [
+                        { "name": { "kg": "Боорсок", "ru": "Боорсоки" }, "price": 110, "weight": "200 г / 1 кг",
+                          "prepMinutes": 10, "modifierGroups": %s },
+                        { "name": { "kg": "Токоч", "ru": "Лепешка" }, "price": 65, "weight": "185 г",
+                          "prepMinutes": 10, "modifierGroups": [] }
+                      ]
+                    }
+                  ]
+                }
+                """.formatted(modifierGroups);
+    }
+
+    @Test
+    void savesModifierGroupsAndOptionsInFileOrder() throws IOException {
+        file("kese.json", venueWithBoorsok("""
+                [
+                  { "name": { "kg": "Өлчөм", "ru": "Размер" }, "type": "SINGLE",
+                    "minSelect": 1, "maxSelect": 1, "required": true,
+                    "options": [ { "name": { "kg": "200 г", "ru": "200 г" }, "priceDelta": 0 },
+                                 { "name": { "kg": "1 кг", "ru": "1 кг" }, "priceDelta": 340 } ] },
+                  { "name": { "kg": "Соустар", "ru": "Соусы" }, "type": "MULTI",
+                    "minSelect": 0, "maxSelect": 2, "required": false,
+                    "options": [ { "name": { "kg": "Сыр менен", "ru": "Сырный" }, "priceDelta": 50 },
+                                 { "name": { "kg": "Барбекю", "ru": "Барбекю" }, "priceDelta": 60.50 } ] }
+                ]"""));
+
+        loader().run(null);
+
+        Long boorsok = dishes.get(0).getId();
+        assertThat(groups).extracting(ModifierGroup::getDishId, ModifierGroup::getNameKg, ModifierGroup::getNameRu,
+                        ModifierGroup::getType, ModifierGroup::getMinSelect, ModifierGroup::getMaxSelect,
+                        ModifierGroup::isRequired, ModifierGroup::getSortOrder)
+                .containsExactly(tuple(boorsok, "Өлчөм", "Размер", ModifierType.SINGLE, 1, 1, true, 0),
+                        tuple(boorsok, "Соустар", "Соусы", ModifierType.MULTI, 0, 2, false, 1));
+        Long size = groups.get(0).getId();
+        Long sauces = groups.get(1).getId();
+        assertThat(options).extracting(ModifierOption::getGroupId, ModifierOption::getNameKg,
+                        ModifierOption::getNameRu, ModifierOption::getPriceDelta, ModifierOption::getSortOrder,
+                        ModifierOption::isAvailable)
+                .containsExactly(tuple(size, "200 г", "200 г", new BigDecimal("0"), 0, true),
+                        tuple(size, "1 кг", "1 кг", new BigDecimal("340"), 1, true),
+                        tuple(sauces, "Сыр менен", "Сырный", new BigDecimal("50"), 0, true),
+                        tuple(sauces, "Барбекю", "Барбекю", new BigDecimal("60.50"), 1, true));
+    }
+
+    @Test
+    void brokenGroupRulesAreRejectedLikeInManagerForm() throws IOException {
+        file("kese.json", venueWithBoorsok("""
+                [
+                  { "name": { "kg": "a", "ru": "a" }, "type": "SINGLE", "minSelect": 1, "maxSelect": 2, "required": true,
+                    "options": [ { "name": { "kg": "x", "ru": "x" }, "priceDelta": -5 } ] },
+                  { "name": { "kg": "b", "ru": "b" }, "type": "MULTI", "minSelect": 3, "maxSelect": 2, "required": false,
+                    "options": [] },
+                  { "name": { "kg": "c", "ru": "c" }, "type": "MULTI", "minSelect": 0, "maxSelect": 2, "required": true,
+                    "options": [ { "name": { "kg": "y", "ru": "" }, "priceDelta": 0 } ] }
+                ]"""));
+
+        assertThatThrownBy(() -> loader().run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("modifierGroups[0].singleChoosesOne — В группе SINGLE гость выбирает один вариант")
+                .hasMessageContaining("modifierGroups[0].options[0].priceDelta — Доплата не может быть отрицательной")
+                .hasMessageContaining("modifierGroups[1].minNotAboveMax — minSelect не может быть больше maxSelect")
+                .hasMessageContaining("modifierGroups[1].options — В группе нет вариантов")
+                .hasMessageContaining("modifierGroups[2].requiredChoosesSomething — Обязательная группа")
+                .hasMessageContaining("modifierGroups[2].options[0].name.ru — Заполните текст на русском");
+        verify(venueRepository, never()).save(any());
+        verify(groupRepository, never()).save(any());
     }
 
     @Test
@@ -255,6 +348,13 @@ class MenuSeedLoaderTest {
         assertThatThrownBy(() -> loader().run(null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("BAR_1");
+
+        file("kese.json", venueWithBoorsok("""
+                [ { "name": { "kg": "a", "ru": "a" }, "type": "ONE", "minSelect": 1, "maxSelect": 1, "required": true,
+                    "options": [ { "name": { "kg": "x", "ru": "x" }, "priceDelta": 0 } ] } ]"""));
+        assertThatThrownBy(() -> loader().run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ONE");
         verify(venueRepository, never()).save(any());
     }
 

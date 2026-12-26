@@ -20,8 +20,14 @@ import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.modifier.ModifierGroup;
+import kg.foodcity.core.modifier.ModifierGroupRepository;
+import kg.foodcity.core.modifier.ModifierOption;
+import kg.foodcity.core.modifier.ModifierOptionRepository;
 import kg.foodcity.core.seed.dto.SeedCategory;
 import kg.foodcity.core.seed.dto.SeedDish;
+import kg.foodcity.core.seed.dto.SeedModifierGroup;
+import kg.foodcity.core.seed.dto.SeedOption;
 import kg.foodcity.core.seed.dto.SeedVenue;
 import kg.foodcity.core.venue.Venue;
 import kg.foodcity.core.venue.VenueHours;
@@ -38,7 +44,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Демо-меню Food City при старте (BK-10): точки, часы работы, категории и блюда из {@code <app.seed.dir>/menu/*.json}.
+ * Демо-меню Food City при старте (BK-10): точки, часы работы, категории, блюда и их модификаторы
+ * из {@code <app.seed.dir>/menu/*.json}.
  * Файлы собирает {@code seed/tools/BuildMenu.java} из таблицы Бегимай. Включается только профилем {@code demo-seed}
  * (в Docker его задаёт compose.yaml), по образцу {@code training-bank} у order.
  * <ul>
@@ -62,10 +69,13 @@ public class MenuSeedLoader implements ApplicationRunner {
     private final VenueHoursRepository hoursRepository;
     private final CategoryRepository categoryRepository;
     private final DishRepository dishRepository;
+    private final ModifierGroupRepository groupRepository;
+    private final ModifierOptionRepository optionRepository;
     private final Path menuDir;
 
     public MenuSeedLoader(ObjectMapper objectMapper, Validator validator, VenueRepository venueRepository,
             VenueHoursRepository hoursRepository, CategoryRepository categoryRepository, DishRepository dishRepository,
+            ModifierGroupRepository groupRepository, ModifierOptionRepository optionRepository,
             @Value("${app.seed.dir}") String seedDir) {
         // опечатка в имени поля («prepMinute») — ошибка, а не молча пропущенное поле
         this.reader = objectMapper.readerFor(SeedVenue.class).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
@@ -74,6 +84,8 @@ public class MenuSeedLoader implements ApplicationRunner {
         this.hoursRepository = hoursRepository;
         this.categoryRepository = categoryRepository;
         this.dishRepository = dishRepository;
+        this.groupRepository = groupRepository;
+        this.optionRepository = optionRepository;
         this.menuDir = Path.of(seedDir, "menu");
     }
 
@@ -146,6 +158,7 @@ public class MenuSeedLoader implements ApplicationRunner {
         hoursRepository.saveAll(seed.hours().stream().map(day -> hours(venueId, day)).toList());
 
         int dishCount = 0;
+        int groupCount = 0;
         for (int i = 0; i < seed.categories().size(); i++) {
             SeedCategory seedCategory = seed.categories().get(i);
             Category category = new Category();
@@ -158,12 +171,44 @@ public class MenuSeedLoader implements ApplicationRunner {
             Long categoryId = categoryRepository.save(category).getId();
             for (SeedDish seedDish : seedCategory.dishes()) {
                 // своего порядка у блюда нет: меню идёт по id, а id растут в порядке файла
-                dishRepository.save(dish(venueId, categoryId, seedDish));
+                Long dishId = dishRepository.save(dish(venueId, categoryId, seedDish)).getId();
                 dishCount++;
+                groupCount += saveGroups(dishId, seedDish.modifierGroups());
             }
         }
-        log.info("Демо-меню: загружена точка {} — {} категорий, {} блюд", seed.slug(), seed.categories().size(),
-                dishCount);
+        log.info("Демо-меню: загружена точка {} — {} категорий, {} блюд, {} групп модификаторов", seed.slug(),
+                seed.categories().size(), dishCount, groupCount);
+    }
+
+    /** Группы блюда и их варианты, порядок — как в файле. Возвращает, сколько групп сохранено. */
+    private int saveGroups(Long dishId, List<SeedModifierGroup> groups) {
+        for (int i = 0; i < groups.size(); i++) {
+            SeedModifierGroup seed = groups.get(i);
+            ModifierGroup group = new ModifierGroup();
+            group.setDishId(dishId);
+            group.setNameKg(seed.name().kg());
+            group.setNameRu(seed.name().ru());
+            group.setType(seed.type());
+            group.setMinSelect(seed.minSelect());
+            group.setMaxSelect(seed.maxSelect());
+            group.setRequired(seed.required());
+            group.setSortOrder(i);
+            Long groupId = groupRepository.save(group).getId();
+
+            List<ModifierOption> options = new ArrayList<>();
+            for (int j = 0; j < seed.options().size(); j++) {
+                SeedOption seedOption = seed.options().get(j);
+                ModifierOption option = new ModifierOption();
+                option.setGroupId(groupId);
+                option.setNameKg(seedOption.name().kg());
+                option.setNameRu(seedOption.name().ru());
+                option.setPriceDelta(seedOption.priceDelta());
+                option.setSortOrder(j);
+                options.add(option);
+            }
+            optionRepository.saveAll(options);
+        }
+        return groups.size();
     }
 
     private static VenueHours hours(Long venueId, VenueHoursRequest day) {
