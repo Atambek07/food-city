@@ -57,7 +57,7 @@ public class PushController {
     @Operation(operationId = "getPushPublicKey", summary = "VAPID-ключ для подписки браузера (503 — Web Push выключен)")
     @GetMapping("/api/push/public-key")
     public PublicKey publicKey() {
-        if (publicKey.isBlank()) {
+        if (!PushEnabled.isSet(publicKey)) {
             throw new ServiceUnavailableException("Web Push не настроен");
         }
         return new PublicKey(publicKey);
