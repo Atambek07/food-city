@@ -36,11 +36,15 @@ services:
       # В .env адреса для запуска с хоста (localhost); внутри Compose сервисы видят друг друга по имени
       CORE_DB_URL: jdbc:postgresql://core-db:5432/core_db
       ORDER_URL: http://order-service:8082
+      # Демо-меню трёх точек из seed/menu при старте (BK-10); точку, которая уже есть в базе, не трогает
+      SPRING_PROFILES_ACTIVE: demo-seed
     ports:
       - "8081:8081"
     volumes:
       # Фото блюд (BK-04): core пишет в /app/files и отдаёт их по /files/**; volume — чтобы фото пережили пересборку
       - core-files:/app/files
+      # Демо-меню (BK-10): seed/ лежит вне папки сборки core, поэтому подключаем его только для чтения
+      - ./seed:/app/seed:ro
     depends_on:
       core-db:
         condition: service_healthy
