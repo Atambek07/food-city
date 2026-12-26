@@ -1,0 +1,1496 @@
+{
+  "slug": "drinks",
+  "name": { "kg": "Суусундуктар", "ru": "Напитки" },
+  "sortOrder": 3,
+  "hours": [
+    { "dayOfWeek": 1, "openTime": "00:00", "closeTime": "24:00" },
+    { "dayOfWeek": 2, "openTime": "00:00", "closeTime": "24:00" },
+    { "dayOfWeek": 3, "openTime": "00:00", "closeTime": "24:00" },
+    { "dayOfWeek": 4, "openTime": "00:00", "closeTime": "24:00" },
+    { "dayOfWeek": 5, "openTime": "00:00", "closeTime": "24:00" },
+    { "dayOfWeek": 6, "openTime": "00:00", "closeTime": "24:00" },
+    { "dayOfWeek": 7, "openTime": "00:00", "closeTime": "24:00" }
+  ],
+  "categories": [
+    {
+      "name": { "kg": "ЧАЙЛАР", "ru": "Чаи" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Кара чай", "ru": "Чай черный" },
+          "price": 110,
+          "weight": "900 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Көк чай", "ru": "Чай зеленый" },
+          "price": 110,
+          "weight": "900 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Жасмин чайы", "ru": "Чай Жасмин" },
+          "price": 150,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Ассам чайы", "ru": "Чай Ассам" },
+          "price": 150,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Сүт улун чайы", "ru": "Чай Молочный Улун" },
+          "price": 150,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Сенча чайы", "ru": "Чай Сенча" },
+          "price": 150,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Эрл грей чайы", "ru": "Чай Эрл грей" },
+          "price": 150,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Чабрец менен чай", "ru": "Черный с чабрецом" },
+          "price": 150,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Таруу чайы", "ru": "Таруу чай" },
+          "price": 230,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Апамдын чайы", "ru": "Апамдын чайы" },
+          "price": 240,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Цитрус чайы", "ru": "Цитрусовый" },
+          "price": 300,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Чычырканак-апельсин", "ru": "Облепиха-апельсин" },
+          "price": 330,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Пайдалуу", "ru": "Полезный" },
+          "price": 320,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Малина-имбирь", "ru": "Малина-имбирь" },
+          "price": 330,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Имбирь чайы", "ru": "Имбирный" },
+          "price": 330,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Ачуу чайы", "ru": "Пряный" },
+          "price": 320,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Мөмөлүү", "ru": "Ягодный" },
+          "price": 320,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Өрүк-корица", "ru": "Курага-корица" },
+          "price": 320,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Карак чайы", "ru": "Карак чай" },
+          "price": 450,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Масала чайы", "ru": "Масала чай" },
+          "price": 450,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Ташкент чайы", "ru": "Чай Ташкентский" },
+          "price": 320,
+          "weight": "800 мл",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Чайга кошумчалар", "ru": "Добавки к чаю" },
+              "type": "MULTI",
+              "minSelect": 0,
+              "maxSelect": 6,
+              "required": false,
+              "options": [
+                {
+                  "name": { "kg": "Жалбыз", "ru": "Мята" },
+                  "priceDelta": 30
+                },
+                {
+                  "name": { "kg": "Бал", "ru": "Мёд" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Кыям", "ru": "Варенье" },
+                  "priceDelta": 60
+                },
+                {
+                  "name": { "kg": "Лимон", "ru": "Лимон" },
+                  "priceDelta": 80
+                },
+                {
+                  "name": { "kg": "Имбирь", "ru": "Имбирь" },
+                  "priceDelta": 70
+                },
+                {
+                  "name": { "kg": "Сүт", "ru": "Молоко" },
+                  "priceDelta": 60
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": { "kg": "СУУСУНДУКТАР", "ru": "Напитки" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Компот", "ru": "Компот" },
+          "price": 75,
+          "weight": "0,5 л / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "0,5 л", "ru": "0,5 л" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 75
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Ассортименттеги ширелер", "ru": "Соки в ассортименте" },
+          "price": 270,
+          "weight": "1 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Газсыз / Газдалган суу (айн)", "ru": "Вода без газа / газированная" },
+          "price": 50,
+          "weight": "0,5 л / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Газ", "ru": "Газ" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "газсыз", "ru": "без газа" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "газдалган", "ru": "с газом" },
+                  "priceDelta": 0
+                }
+              ]
+            },
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "0,5 л", "ru": "0,5 л" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 40
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Жалал-Абад суу (айн)", "ru": "Жалал-Абад вода" },
+          "price": 130,
+          "weight": "0,45 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Coca-Cola, Sprite, Fanta", "ru": "Coca-Cola, Sprite, Fanta" },
+          "price": 190,
+          "weight": "1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Даам", "ru": "Вкус" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "Coca-Cola", "ru": "Coca-Cola" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "Sprite", "ru": "Sprite" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "Fanta", "ru": "Fanta" },
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Coca-Cola Zero", "ru": "Coca-Cola Zero" },
+          "price": 190,
+          "weight": "1 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Coca-Cola Zero, Fanta (айн)", "ru": "Coca-Cola Zero, Fanta" },
+          "price": 140,
+          "weight": "0,25 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Даам", "ru": "Вкус" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "Coca-Cola Zero", "ru": "Coca-Cola Zero" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "Fanta", "ru": "Fanta" },
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Milaf Cola", "ru": "Milaf Cola" },
+          "price": 190,
+          "weight": "0,25 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Kinza (ассортименттеги)", "ru": "Kinza (в ассортименте)" },
+          "price": 130,
+          "weight": "0,36 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Лимонад AVA", "ru": "Лимонад AVA" },
+          "price": 140,
+          "weight": "1 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Чалап", "ru": "Чалап" },
+          "price": 70,
+          "weight": "0,30 л",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ЛИМОНАДДАР", "ru": "Лимонады" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Классикалык мохито", "ru": "Мохито классический" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Кулпунай менен мохито", "ru": "Мохито клубничный" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Манго-маракуйя", "ru": "Манго-маракуйя" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Мөмөлүү", "ru": "Ягодный" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Алча-гранат", "ru": "Вишня-гранат" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Ананас-лайм", "ru": "Ананас-лайм" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Тропик", "ru": "Тропический" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": { "kg": "Цитрус", "ru": "Цитрус" },
+          "price": 230,
+          "weight": "400 мл / 1 л",
+          "prepMinutes": 5,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Көлөм", "ru": "Объём" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "400 мл", "ru": "400 мл" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "1 л", "ru": "1 л" },
+                  "priceDelta": 160
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": { "kg": "АЙСТИ", "ru": "Айс-ти" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Айсти кара чай", "ru": "Черный" },
+          "price": 160,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Айсти көк чай", "ru": "Зеленый" },
+          "price": 160,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Айсти чычырканак менен", "ru": "Облепиха" },
+          "price": 160,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Айсти карагат менен", "ru": "Смородина" },
+          "price": 160,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "СМУЗИ", "ru": "Смузи" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Апельсин", "ru": "Апельсиновый" },
+          "price": 295,
+          "weight": "330 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Алча", "ru": "Вишнёвый" },
+          "price": 295,
+          "weight": "330 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Жашыл детокс", "ru": "Зелёный детокс" },
+          "price": 295,
+          "weight": "330 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "КОФЕ", "ru": "Кофе" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Эспрессо", "ru": "Эспрессо" },
+          "price": 180,
+          "weight": "35 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Американо", "ru": "Американо" },
+          "price": 180,
+          "weight": "200 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Капучино", "ru": "Капучино" },
+          "price": 200,
+          "weight": "200 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Капучино Мега", "ru": "Капучино Мега" },
+          "price": 220,
+          "weight": "260 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Латте", "ru": "Латте" },
+          "price": 250,
+          "weight": "260 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Раф", "ru": "Раф" },
+          "price": 280,
+          "weight": "260 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "АЙС КОФЕ", "ru": "Айс кофе" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Айс Американо", "ru": "Айс Американо" },
+          "price": 220,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Айс Капучино", "ru": "Айс Капучино" },
+          "price": 280,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Айс Латте", "ru": "Айс Латте" },
+          "price": 280,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Бамбл Анар", "ru": "Бамбл Гранат" },
+          "price": 250,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Бамбл Апельсин", "ru": "Бамбл Апельсин" },
+          "price": 260,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Эспрессо тоник", "ru": "Эспрессо тоник" },
+          "price": 290,
+          "weight": "400 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ФРЕШТЕР", "ru": "Фреши" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Апельсин", "ru": "Апельсиновый" },
+          "price": 320,
+          "weight": "280 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Сабиз", "ru": "Морковный" },
+          "price": 220,
+          "weight": "280 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Алма", "ru": "Яблочный" },
+          "price": 280,
+          "weight": "280 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "МИЛКШЕЙКТЕР", "ru": "Милкшейки" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Классикалык", "ru": "Классический" },
+          "price": 250,
+          "weight": "350 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Кулпунай менен", "ru": "Клубничный" },
+          "price": 250,
+          "weight": "350 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Шоколад менен", "ru": "С шоколадом" },
+          "price": 250,
+          "weight": "350 мл",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "БАЛМУЗДАК", "ru": "Мороженое" },
+      "station": null,
+      "dishes": [
+        {
+          "name": { "kg": "Ассортиментеги", "ru": "В ассортименте" },
+          "price": 270,
+          "weight": "150 г",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Мөмө-жемиштер менен", "ru": "С фруктами" },
+          "price": 290,
+          "weight": "170 г",
+          "prepMinutes": 5,
+          "modifierGroups": []
+        }
+      ]
+    }
+  ]
+}

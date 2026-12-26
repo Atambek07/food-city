@@ -1,0 +1,641 @@
+{
+  "slug": "tez-tez",
+  "name": { "kg": "Tez Tez Pizza", "ru": "Tez Tez Pizza" },
+  "sortOrder": 2,
+  "hours": [
+    { "dayOfWeek": 1, "openTime": "10:00", "closeTime": "24:00" },
+    { "dayOfWeek": 2, "openTime": "10:00", "closeTime": "24:00" },
+    { "dayOfWeek": 3, "openTime": "10:00", "closeTime": "24:00" },
+    { "dayOfWeek": 4, "openTime": "10:00", "closeTime": "24:00" },
+    { "dayOfWeek": 5, "openTime": "10:00", "closeTime": "24:00" },
+    { "dayOfWeek": 6, "openTime": "10:00", "closeTime": "24:00" },
+    { "dayOfWeek": 7, "openTime": "10:00", "closeTime": "24:00" }
+  ],
+  "categories": [
+    {
+      "name": { "kg": "ПИЦЦАЛАР", "ru": "Пицца" },
+      "station": "PIZZA",
+      "dishes": [
+        {
+          "name": { "kg": "Сыр менен", "ru": "Сырная" },
+          "price": 685,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Пепперони", "ru": "Пепперони" },
+          "price": 685,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Кош Пепперони", "ru": "Двойная Пепперони" },
+          "price": 735,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Маргарита", "ru": "Маргарита" },
+          "price": 685,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок менен цезарь", "ru": "Цезарь с курицей" },
+          "price": 685,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Чикен Бум", "ru": "Чикен Бум" },
+          "price": 735,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Эт менен", "ru": "Мясная" },
+          "price": 745,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок жана картошка пай менен", "ru": "С курицей и картошкой пай" },
+          "price": 735,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Азиаттык", "ru": "Азиатская" },
+          "price": 725,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Ранчо тоогу", "ru": "Цыпленок ранчо" },
+          "price": 735,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Кош тоогу", "ru": "Двойной цыпленок" },
+          "price": 685,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "BBQ тоогу", "ru": "Цыпленок BBQ" },
+          "price": 725,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Мергенчи", "ru": "Охотничья" },
+          "price": 725,
+          "weight": "35 см",
+          "prepMinutes": 15,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ТЕЗ ТАТЫМ", "ru": "Фастфуд" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Куурулган канаттар", "ru": "Крылышки жареные" },
+          "price": 430,
+          "weight": "340/30 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок эти менен бургер", "ru": "Бургер с куриной котлетой" },
+          "price": 360,
+          "weight": "210/80/30 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Уй эти менен бургер", "ru": "Бургер с говядиной" },
+          "price": 390,
+          "weight": "190/80/30 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Наггетстер", "ru": "Наггетсы" },
+          "price": 330,
+          "weight": "200/30 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Фри", "ru": "Фри" },
+          "price": 180,
+          "weight": "130/30 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Кантри картошкасы", "ru": "Картофель кантри" },
+          "price": 180,
+          "weight": "170/30 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок эттүү Фудстер", "ru": "Фудстер с курицей" },
+          "price": 230,
+          "weight": "180 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Эттүү Фудстер", "ru": "Фудстер с мясом" },
+          "price": 290,
+          "weight": "180 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Фудстер Пепперони", "ru": "Фудстер Пепперони" },
+          "price": 230,
+          "weight": "180 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "САЛАТТАР", "ru": "Салаты" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Грек салаты", "ru": "Греческий" },
+          "price": 430,
+          "weight": "350 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок эти менен цезарь", "ru": "Цезарь с курицей" },
+          "price": 430,
+          "weight": "250 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Капуста витамини", "ru": "Витаминка капустная" },
+          "price": 190,
+          "weight": "250 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Кызылча витамини", "ru": "Витаминка свекольная" },
+          "price": 190,
+          "weight": "250 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Жаңгак кошулган кызылча салаты", "ru": "Свекольный с орехами" },
+          "price": 190,
+          "weight": "270 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Оливье", "ru": "Оливье" },
+          "price": 270,
+          "weight": "300 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Уяча", "ru": "Гнездо" },
+          "price": 260,
+          "weight": "250 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Брокколи", "ru": "Брокколи" },
+          "price": 360,
+          "weight": "320 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тооктун төш эти жана апельсин салаты", "ru": "Салат с грудкой и апельсинами" },
+          "price": 380,
+          "weight": "335 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Каймак сыр кошулган кызылча салаты", "ru": "Свекольный с творожным сыром" },
+          "price": 350,
+          "weight": "240 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Жазгы", "ru": "Весенний" },
+          "price": 260,
+          "weight": "250 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ШОРПОЛОР", "ru": "Супы" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Рамен", "ru": "Рамен" },
+          "price": 390,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Борщ", "ru": "Борщ" },
+          "price": 300,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Фрикадельки менен шорпо", "ru": "Суп с фрикадельками" },
+          "price": 320,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Кесме шорпо", "ru": "Суп-лапша" },
+          "price": 270,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Окрошка", "ru": "Окрошка" },
+          "price": 280,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Жасмык шорпосу", "ru": "Чечевичный" },
+          "price": 270,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Шорподогу чучпаралар", "ru": "Пельмени на бульоне" },
+          "price": 320,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Козу карындан шорпо", "ru": "Грибной" },
+          "price": 320,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ЭКИНЧИ ТАМАКТАР", "ru": "Вторые блюда" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Эзилген картошка менен бефстроганов", "ru": "Бефстроганов с пюре" },
+          "price": 530,
+          "weight": "400 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Куруч менен фрикасе", "ru": "Фрикасе с рисом" },
+          "price": 390,
+          "weight": "450 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок этинен котлеттер эзилген картошка менен", "ru": "Котлеты куриные с пюре" },
+          "price": 450,
+          "weight": "400 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Уй шартында жасалган котлеттер", "ru": "Котлеты по-домашнему" },
+          "price": 470,
+          "weight": "410 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Эзилген картошка менен тефтельдер", "ru": "Тефтели с пюре" },
+          "price": 350,
+          "weight": "350 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Ак соустагы фрикадельки", "ru": "Фрикадельки в белом соусе" },
+          "price": 430,
+          "weight": "380 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Фрикадельки кошулган спагетти", "ru": "Спагетти с фрикадельками" },
+          "price": 390,
+          "weight": "380 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Болоньезе", "ru": "Болоньезе" },
+          "price": 430,
+          "weight": "400 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Сыр соусундагы пенне макарондор", "ru": "Пенне в сырном соусе" },
+          "price": 350,
+          "weight": "300 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок феттучини", "ru": "Феттучини с курицей" },
+          "price": 420,
+          "weight": "400 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Брокколи кошулган тооктун төш эти гречка менен", "ru": "Куриная грудка с брокколи и гречкой" },
+          "price": 350,
+          "weight": "380 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Тоок шницели", "ru": "Куриный шницель" },
+          "price": 370,
+          "weight": "290 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Крем соусу астындагы пюре жаздыктагы балык", "ru": "Рыба на подушке из пюре под сливочным соусом" },
+          "price": 520,
+          "weight": "350 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Картошка менен вареники", "ru": "Вареники с картошкой" },
+          "price": 270,
+          "weight": "380 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ГАРНИРЛЕР", "ru": "Гарниры" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Эзилген картошка", "ru": "Пюре" },
+          "price": 120,
+          "weight": "200 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Куруч", "ru": "Рис" },
+          "price": 120,
+          "weight": "150 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Гречка", "ru": "Гречка" },
+          "price": 120,
+          "weight": "200 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "НААБАЙКАНА", "ru": "Выпечка" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Нан себети", "ru": "Хлебная корзина" },
+          "price": 80,
+          "weight": "150 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Токоч", "ru": "Лепешка" },
+          "price": 65,
+          "weight": "1 шт.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Боорсок", "ru": "Боорсоки" },
+          "price": 110,
+          "weight": "200 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ЭРТЕҢ МЕНЕНКИ ТАМАКТАР", "ru": "Завтраки" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Сырниктер", "ru": "Сырники" },
+          "price": 270,
+          "weight": "210 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Быштак кошулган куймактар", "ru": "Блины с творогом" },
+          "price": 250,
+          "weight": "290 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Нутелла кошулган куймактар", "ru": "Блины с нутеллой" },
+          "price": 220,
+          "weight": "155 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Каймак кошулган куймактар", "ru": "Блины со сметаной" },
+          "price": 180,
+          "weight": "145 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Коюлтулган сүт кошулган куймактар", "ru": "Блины со сгущенкой" },
+          "price": 180,
+          "weight": "145 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Куурулган жумуртка", "ru": "Яичница-глазунья" },
+          "price": 180,
+          "weight": "180 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Куурулган жумуртка сосиска менен", "ru": "Яичница с сосисками" },
+          "price": 290,
+          "weight": "250 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Жашылча омлети", "ru": "Омлет с овощами" },
+          "price": 280,
+          "weight": "300 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Англисче эртең мененки тамак", "ru": "Английский завтрак" },
+          "price": 380,
+          "weight": "350 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Айылдык эртең мененки тамак", "ru": "Деревенский завтрак" },
+          "price": 360,
+          "weight": "280 г",
+          "prepMinutes": 20,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Ботколор", "ru": "Каши" },
+          "price": 210,
+          "weight": "380 г",
+          "prepMinutes": 20,
+          "modifierGroups": [
+            {
+              "name": { "kg": "Ботко", "ru": "Каша" },
+              "type": "SINGLE",
+              "minSelect": 1,
+              "maxSelect": 1,
+              "required": true,
+              "options": [
+                {
+                  "name": { "kg": "күрүч", "ru": "рисовая" },
+                  "priceDelta": 0
+                },
+                {
+                  "name": { "kg": "сулу", "ru": "овсяная" },
+                  "priceDelta": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": { "kg": "ТАТТУУЛАР", "ru": "Десерты" },
+      "station": "KITCHEN",
+      "dishes": [
+        {
+          "name": { "kg": "Медовик", "ru": "Медовик" },
+          "price": 250,
+          "weight": "1 шт.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Чыгышча Наполеон", "ru": "Восточный Наполеон" },
+          "price": 350,
+          "weight": "1 шт.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Прага", "ru": "Прага" },
+          "price": 290,
+          "weight": "1 шт.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Чизкейк", "ru": "Чизкейк" },
+          "price": 390,
+          "weight": "1 шт.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Дан куурай менен наполеон", "ru": "Наполеон с малиной" },
+          "price": 370,
+          "weight": "1 шт.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Коюлтулган сүт менен чак-чак", "ru": "Чак-чак со сгущенкой" },
+          "price": 270,
+          "weight": "1 пор.",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        },
+        {
+          "name": { "kg": "Пахлава", "ru": "Пахлава" },
+          "price": 250,
+          "weight": "120 г",
+          "prepMinutes": 10,
+          "modifierGroups": []
+        }
+      ]
+    }
+  ]
+}
