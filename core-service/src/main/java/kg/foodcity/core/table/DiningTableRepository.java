@@ -1,11 +1,16 @@
 package kg.foodcity.core.table;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 /** Доступ к таблице {@code dining_table}. SQL пишет Spring Data по имени метода. */
 public interface DiningTableRepository extends JpaRepository<DiningTable, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<DiningTable> findLockedById(Long id);
 
     /** Все столы: по залам, внутри зала — по номеру. */
     List<DiningTable> findAllByOrderByHallIdAscNumberAsc();

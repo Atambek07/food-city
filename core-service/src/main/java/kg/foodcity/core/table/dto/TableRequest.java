@@ -2,6 +2,7 @@ package kg.foodcity.core.table.dto;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -49,10 +50,12 @@ public record TableRequest(
         @Min(value = 0, message = "Поворот — от 0 до 359°") @Max(value = 359, message = "Поворот — от 0 до 359°")
         Integer rotation,
 
+        @Digits(integer = 4, fraction = 2, message = "Размер — до двух знаков после запятой")
         @DecimalMin(value = "0", inclusive = false, message = "Ширина — больше 0 и до 1000")
         @DecimalMax(value = "1000", message = "Ширина — больше 0 и до 1000")
         BigDecimal width,
 
+        @Digits(integer = 4, fraction = 2, message = "Размер — до двух знаков после запятой")
         @DecimalMin(value = "0", inclusive = false, message = "Высота — больше 0 и до 1000")
         @DecimalMax(value = "1000", message = "Высота — больше 0 и до 1000")
         BigDecimal height,

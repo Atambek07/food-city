@@ -7,6 +7,7 @@ package kg.foodcity.core.setting;
 public enum SettingKey {
 
     WORKDAY_START("workday.start"),
+    BOOKING_BUFFER("booking.buffer"),
     BOOKING_MIN_ADVANCE("booking.min_advance"),
     BOOKING_MAX_ADVANCE("booking.max_advance"),
     BOOKING_DURATION_DEFAULT("booking.duration.default"),

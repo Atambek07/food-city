@@ -1,3 +1,5 @@
+import { SEAT_TYPES } from './seatTypes'
+import { LayoutEditor } from './layout/LayoutEditor'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
@@ -43,6 +45,7 @@ export function AdminPage() {
             <Route path="venues" element={<VenuesSection />} />
             <Route path="users" element={<UsersSection />} />
             <Route path="halls" element={<HallsSection />} />
+            <Route path="halls/:id/layout" element={<LayoutEditor />} />
             <Route path="zones" element={<ZonesSection />} />
             <Route path="tables" element={<TablesSection />} />
             <Route path="analytics" element={<AnalyticsSection />} />
@@ -55,7 +58,6 @@ export function AdminPage() {
 }
 
 const yesNo = (t: (k: string) => string, v: boolean) => (v ? t('admin.yes') : t('admin.no'))
-const SEAT_TYPES = ['SOFA_4', 'CHAIRS_4', 'CHAIRS_2', 'ROUND_SOFA_4', 'WALL_SOFA_2'] as const
 
 function VenuesSection() {
   const { t } = useTranslation()
@@ -92,6 +94,7 @@ function HallsSection() {
     <AdminCrud<Schemas['Hall'], Schemas['HallRequest']>
       title={t('admin.halls')}
       path="/api/admin/halls"
+      rowActions={(h) => <NavLink className="btn btn-secondary" to={`/admin/halls/${h.id}/layout`}>{t('layout.title')}</NavLink>}
       columns={[
         { header: t('admin.name'), cell: (h) => l(h.name) },
         { header: t('admin.floor'), cell: (h) => h.floor },

@@ -16,6 +16,12 @@ import org.springframework.data.jpa.repository.Query;
  */
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+    @Query("""
+            select min(r.startsAt) from Reservation r where r.status in :statuses and r.endsAt > :now
+            and (r.tableId = :tableId or r.zoneId = :zoneId)""")
+    Optional<OffsetDateTime> nextBooking(Long tableId, Long zoneId, OffsetDateTime now,
+            Collection<ReservationStatus> statuses);
+
     Optional<Reservation> findByPublicToken(String publicToken);
 
     /** Строка брони под блокировкой до конца транзакции: переходы статуса идут по очереди. */
@@ -46,13 +52,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     /** id столов, занятых активной бронью в интервале. */
     @Query("""
             select r.tableId from Reservation r
-            where r.tableId is not null and r.status in :statuses and r.startsAt < :to and r.endsAt > :from""")
+            where r.tableId is not null and r.status in :statuses and r.startsAt < :to and r.busyUntil > :from""")
     List<Long> busyTableIds(OffsetDateTime from, OffsetDateTime to, Collection<ReservationStatus> statuses);
 
     /** id зон, занятых активной бронью в интервале. */
     @Query("""
             select r.zoneId from Reservation r
-            where r.zoneId is not null and r.status in :statuses and r.startsAt < :to and r.endsAt > :from""")
+            where r.zoneId is not null and r.status in :statuses and r.startsAt < :to and r.busyUntil > :from""")
     List<Long> busyZoneIds(OffsetDateTime from, OffsetDateTime to, Collection<ReservationStatus> statuses);
 
     /** Для планировщика: брони статуса, начало которых не позже {@code before}. */

@@ -1,13 +1,19 @@
 package kg.foodcity.core.table;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.TreeMap;
 import kg.foodcity.core.booking.ReservationRepository;
+import kg.foodcity.core.booking.ReservationStatus;
 import kg.foodcity.core.booking.ZoneRepository;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.hall.HallRepository;
 import kg.foodcity.core.hall.dto.HallResponse;
+import kg.foodcity.core.table.dto.LayoutRequest;
 import kg.foodcity.core.table.dto.TablePublicResponse;
 import kg.foodcity.core.table.dto.TableRequest;
 import kg.foodcity.core.table.dto.TableResponse;
@@ -26,6 +32,7 @@ public class TableService {
 
     private static final String QR_NOT_FOUND = "Стол не найден: проверьте QR-код";
 
+    private final Clock clock;
     private final DiningTableRepository tableRepository;
     private final HallRepository hallRepository;
     private final QrTokenGenerator tokenGenerator;
@@ -35,7 +42,8 @@ public class TableService {
     // Зависимости через конструктор: в unit-тесте подставляем mock-и без Spring
     public TableService(DiningTableRepository tableRepository, HallRepository hallRepository,
             QrTokenGenerator tokenGenerator, ZoneRepository zoneRepository,
-            ReservationRepository reservationRepository) {
+            ReservationRepository reservationRepository, Clock clock) {
+        this.clock = clock;
         this.tableRepository = tableRepository;
         this.hallRepository = hallRepository;
         this.tokenGenerator = tokenGenerator;
@@ -83,6 +91,50 @@ public class TableService {
     }
 
     @Transactional
+    public List<TableResponse> saveLayout(Long hallId, LayoutRequest request) {
+        requireHall(hallId);
+        var existing = new TreeMap<Long, LayoutRequest.Item>();
+        for (var item : request.tables()) {
+            if (!hallId.equals(item.table().hallId())) {
+                throw new BadRequestException("Все столы должны принадлежать выбранному залу");
+            }
+            if (item.id() == null) {
+                if (item.version() != null || Boolean.FALSE.equals(item.table().active())) {
+                    throw new BadRequestException("Новый стол должен быть активным и без версии");
+                }
+            } else if (item.version() == null || existing.put(item.id(), item) != null) {
+                throw new BadRequestException("Укажите каждый стол один раз с его версией");
+            }
+        }
+        // Единый порядок блокировок для редакторов. Создание брони берёт ту же блокировку стола.
+        for (var item : existing.values()) {
+            var table = tableRepository.findLockedById(item.id())
+                    .filter(t -> hallId.equals(t.getHallId()) && t.isActive() && t.getVersion() == item.version())
+                    .orElseThrow(() -> new ConflictException("Планировка изменилась. Обновите страницу и повторите правки"));
+            if (Boolean.FALSE.equals(item.table().active())) {
+                requireFree(table);
+                table.setActive(false);
+            } else {
+                update(item.id(), item.table());
+            }
+        }
+        for (var item : request.tables()) {
+            if (item.id() == null) create(item.table());
+        }
+        tableRepository.flush();
+        return findAll(hallId);
+    }
+
+    private void requireFree(DiningTable table) {
+        reservationRepository.nextBooking(table.getId(), table.getZoneId(), OffsetDateTime.now(clock),
+                ReservationStatus.ACTIVE).ifPresent(start -> {
+                    var local = start.atZoneSameInstant(clock.getZone());
+                    throw new ConflictException("У стола " + table.getNumber() + " есть брони на "
+                            + local.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")));
+                });
+    }
+
+    @Transactional
     public TableResponse create(TableRequest request) {
         requireHall(request.hallId());
         requireZone(request);
@@ -104,11 +156,12 @@ public class TableService {
         DiningTable table = getTable(id);
         requireHall(request.hallId());
         requireZone(request);
+        if (table.isActive() && Boolean.FALSE.equals(request.active())) requireFree(table);
         // зал и зона — часть брони (hall_id брони, правило «зона против её столов»): с активными бронями не меняем
         boolean moved = !table.getHallId().equals(request.hallId())
                 || !java.util.Objects.equals(table.getZoneId(), request.zoneId());
         if (moved && reservationRepository.existsByTableIdAndStatusIn(id,
-                kg.foodcity.core.booking.ReservationStatus.ACTIVE)) {
+                ReservationStatus.ACTIVE)) {
             throw new ConflictException("У стола есть активные брони: зал и зону сейчас менять нельзя");
         }
         // перенос в зону / из зоны меняет и её «свободна ли»: старая и новая зона не должны иметь активных броней (L10)
@@ -120,7 +173,7 @@ public class TableService {
             throw numberTaken(request.number());
         }
         apply(request, table);
-        // qrToken не трогаем; save() не нужен — Hibernate сам сделает UPDATE при коммите
+        tableRepository.flush();
         return TableResponse.from(table);
     }
 
@@ -148,7 +201,7 @@ public class TableService {
 
     private boolean zoneBooked(Long zoneId) {
         return zoneId != null && reservationRepository.existsByZoneIdAndStatusIn(zoneId,
-                kg.foodcity.core.booking.ReservationStatus.ACTIVE);
+                ReservationStatus.ACTIVE);
     }
 
     /** Зона из запроса есть и стоит в том же зале, что и стол. */

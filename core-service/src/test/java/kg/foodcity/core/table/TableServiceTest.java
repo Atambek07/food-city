@@ -50,6 +50,9 @@ class TableServiceTest {
     @Mock
     kg.foodcity.core.booking.ReservationRepository reservationRepository;
 
+    @org.mockito.Spy
+    java.time.Clock clock = java.time.Clock.systemUTC();
+
     @InjectMocks
     TableService tableService;
 

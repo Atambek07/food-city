@@ -105,7 +105,7 @@ public class ReservationTx {
             DiningTable table = bookableTable(request.tableId(), request.guests());
             if (table.getZoneId() != null) {
                 lockZone(table.getZoneId());
-                if (reservationRepository.busyZoneIds(period.start(), period.end(), ACTIVE)
+                if (reservationRepository.busyZoneIds(period.start(), period.busyUntil(), ACTIVE)
                         .contains(table.getZoneId())) {
                     throw new ConflictException("place-taken", "Стол входит в зону, которую уже забронировали на это время");
                 }
@@ -121,7 +121,7 @@ public class ReservationTx {
             }
             List<Long> zoneTables = tableRepository.findAllByZoneIdIn(List.of(zone.getId())).stream()
                     .map(DiningTable::getId).toList();
-            if (reservationRepository.busyTableIds(period.start(), period.end(), ACTIVE).stream()
+            if (reservationRepository.busyTableIds(period.start(), period.busyUntil(), ACTIVE).stream()
                     .anyMatch(zoneTables::contains)) {
                 throw new ConflictException("place-taken", "Часть столов зоны уже забронирована на это время");
             }
@@ -134,6 +134,7 @@ public class ReservationTx {
         r.setPublicToken(tokenGenerator.generate());
         r.setStartsAt(period.start());
         r.setEndsAt(period.end());
+        r.setBufferMinutes(period.bufferMinutes());
         r.setGuests(request.guests());
         r.setOccasion(blankToNull(request.occasion()));
         r.setCustomerId(customerId);
@@ -397,7 +398,7 @@ public class ReservationTx {
     }
 
     private DiningTable bookableTable(Long tableId, int guests) {
-        DiningTable table = tableRepository.findById(tableId)
+        DiningTable table = tableRepository.findLockedById(tableId)
                 .orElseThrow(() -> new BadRequestException("Стол с id " + tableId + " не найден"));
         if (!table.isActive() || !table.isBookable()) {
             throw new BadRequestException("Стол " + table.getNumber() + " не бронируется");

@@ -51,9 +51,9 @@ public class AvailabilityService {
         Period period = rules.period(date, time, durationHours);
         Set<Long> bookableHalls = hallRepository.findAll().stream()
                 .filter(Hall::isBookable).map(Hall::getId).collect(Collectors.toSet());
-        Set<Long> busyTables = new HashSet<>(reservationRepository.busyTableIds(period.start(), period.end(),
+        Set<Long> busyTables = new HashSet<>(reservationRepository.busyTableIds(period.start(), period.busyUntil(),
                 ReservationStatus.ACTIVE));
-        Set<Long> busyZones = new HashSet<>(reservationRepository.busyZoneIds(period.start(), period.end(),
+        Set<Long> busyZones = new HashSet<>(reservationRepository.busyZoneIds(period.start(), period.busyUntil(),
                 ReservationStatus.ACTIVE));
         List<DiningTable> allTables = tableRepository.findAll();
         // зона занята и тогда, когда забронирован хоть один её стол

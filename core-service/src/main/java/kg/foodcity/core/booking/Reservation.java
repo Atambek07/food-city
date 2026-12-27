@@ -12,6 +12,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import kg.foodcity.core.common.error.ConflictException;
+import org.hibernate.annotations.Formula;
 
 /**
  * Бронь стола или зоны (ТЗ §6.6, §9). Колонку {@code period} (tstzrange для EXCLUDE) считает PostgreSQL из
@@ -20,6 +21,14 @@ import kg.foodcity.core.common.error.ConflictException;
 @Entity
 @Table(name = "reservation")
 public class Reservation {
+
+    @Column(name = "buffer_minutes")
+    private int bufferMinutes;
+
+    @Formula("upper(period)")
+    private OffsetDateTime busyUntil;
+
+    void setBufferMinutes(int minutes) { bufferMinutes = minutes; }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

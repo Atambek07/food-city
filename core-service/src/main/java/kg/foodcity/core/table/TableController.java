@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import kg.foodcity.core.common.error.ForbiddenException;
 import kg.foodcity.core.table.dto.TablePublicResponse;
+import kg.foodcity.core.table.dto.LayoutRequest;
 import kg.foodcity.core.table.dto.TableRequest;
 import kg.foodcity.core.table.dto.TableResponse;
 import org.springframework.http.ContentDisposition;
@@ -40,6 +41,11 @@ public class TableController {
     public TableController(TableService tableService, QrPdfService qrPdfService) {
         this.tableService = tableService;
         this.qrPdfService = qrPdfService;
+    }
+
+    @PutMapping("/api/admin/halls/{id}/layout")
+    public List<TableResponse> layout(@PathVariable Long id, @Valid @RequestBody LayoutRequest request) {
+        return tableService.saveLayout(id, request);
     }
 
     /** Гость отсканировал QR на столе: фронт открывает /t/{token} и спрашивает, что это за стол. */
