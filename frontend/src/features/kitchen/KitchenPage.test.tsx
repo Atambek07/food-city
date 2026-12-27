@@ -43,6 +43,38 @@ describe('KitchenPage', () => {
     expect(bodyOf(fetchMock, 'POST /order/api/kitchen/orders/42/accept')).toEqual({ etaMinutes: 17 })
   })
 
+  it('R3c: «Срочно» сверху колонки; «Вернуть в готовку» и «Выдан по ошибке» — с причиной', async () => {
+    const fetchMock = mockFetch({
+      'GET /order/api/kitchen/orders': [ticket(44, 'READY'), ticket(45, 'READY', { rush: true, createdAt: '2026-12-24T10:30:00+06:00' })],
+      'GET /order/api/kitchen/orders?status=HANDED_OVER': [ticket(46, 'HANDED_OVER', { handedAt: '2026-12-24T10:40:00+06:00' })],
+      'POST /order/api/kitchen/orders/44/rollback': ticket(44, 'COOKING'),
+      'POST /order/api/kitchen/orders/46/rollback': ticket(46, 'READY'),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<KitchenPage />)
+    const ready = await screen.findByRole('region', { name: /Готовы/ })
+    await within(ready).findByText('F-0145')
+    // порядок карточек в колонке: срочная F-0145 раньше F-0144, хотя создана позже
+    const numbers = within(ready).getAllByText(/^F-01/).map((el) => el.textContent)
+    expect(numbers).toEqual(['F-0145', 'F-0144'])
+    const rushCard = within(ready).getByText('F-0145').closest('li') as HTMLElement
+    expect(within(rushCard).getByText('Срочно')).toBeInTheDocument()
+
+    const plainCard = within(ready).getByText('F-0144').closest('li') as HTMLElement
+    await user.click(within(plainCard).getByRole('button', { name: 'Вернуть в готовку' }))
+    const dialog = screen.getByRole('dialog', { name: /Откатить статус F-0144/ })
+    await user.type(within(dialog).getByRole('textbox'), 'не тот стол')
+    await user.click(within(dialog).getByRole('button', { name: /Сохранить|Подтвердить|Отправить|OK|Готово/ }))
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/kitchen/orders/44/rollback')).toEqual({ reason: 'не тот стол' }))
+
+    await user.click(screen.getByRole('button', { name: 'Выданы сегодня' }))
+    await user.click(await screen.findByRole('button', { name: 'Выдан по ошибке' }))
+    const second = screen.getByRole('dialog', { name: /Откатить статус F-0146/ })
+    await user.type(within(second).getByRole('textbox'), 'унесли не тому')
+    await user.click(within(second).getByRole('button', { name: /Сохранить|Подтвердить|Отправить|OK|Готово/ }))
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/kitchen/orders/46/rollback')).toEqual({ reason: 'унесли не тому' }))
+  })
+
   it('задержка: +15 мин и причина из быстрых вариантов; причина видна на карточке', async () => {
     const fetchMock = mockFetch({
       'GET /order/api/kitchen/orders': [ticket(43, 'COOKING', { etaMinutes: 10, acceptedAt: new Date().toISOString(), etaReason: 'Много заказов' })],

@@ -134,6 +134,11 @@ public class OrderItem {
         }
     }
 
+    /** Откат «Готово» (R3c): позицию снова готовят. */
+    void clearReady() {
+        readyAt = null;
+    }
+
     public List<OrderItemMod> getMods() {
         return mods;
     }

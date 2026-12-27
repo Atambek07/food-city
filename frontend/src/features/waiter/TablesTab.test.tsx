@@ -138,6 +138,31 @@ describe('Столы официанта (R1)', () => {
     expect(screen.getByLabelText('Сумма (пусто — весь остаток)')).toHaveValue('100.00')
   })
 
+  it('R3c: «Сделать срочным» у готовящегося подзаказа отправляет rush', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const withCooking = {
+      ...detail('SERVING', '350.00'),
+      orders: [{ ...detail('SERVING', '350.00').orders[0], venueOrders: [
+        { id: 9, status: 'COOKING', course: 1, rush: false, venueName: { kg: 'KESE', ru: 'KESE Чайкана' }, items: [] },
+        { id: 10, status: 'READY', course: 1, rush: false, venueName: { kg: 'Tez Tez', ru: 'Tez Tez' }, items: [] },
+      ] }],
+    }
+    const fetchMock = mockFetch({
+      'GET /order/api/visits': [summary('SERVING', '350.00')],
+      'GET /order/api/staff/shifts/me': { current: null, history: [] },
+      'GET /order/api/visits/5': withCooking,
+      'POST /order/api/staff/venue-orders/9/rush': { id: 9, rush: true },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: /1-07/ }))
+    const toggle = await screen.findByRole('button', { name: /KESE Чайкана.*Сделать срочным/ })
+    // готовый подзаказ поторопить уже нельзя — кнопки нет
+    expect(screen.queryByRole('button', { name: /Tez Tez/ })).not.toBeInTheDocument()
+    await user.click(toggle)
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/staff/venue-orders/9/rush')).toEqual({ rush: true }))
+  })
+
   it('вне смены «Открыть стол» неактивна и есть подсказка', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     mockFetch({ 'GET /order/api/visits': [], 'GET /order/api/staff/shifts/me': { current: null, history: [] } })

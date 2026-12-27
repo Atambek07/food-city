@@ -51,6 +51,8 @@ public class VenueOrder {
     private BigDecimal subtotal;
     private String cancelReason;
     /** Курс подачи (R3b, V22): 0 — сразу, 1–3 — ждёт «Подать курс» в статусе HELD. */
+    private boolean rush;
+
     private int course;
 
     @Version
@@ -71,6 +73,14 @@ public class VenueOrder {
         this.status = status;
         this.prepMinutes = prepMinutes;
         this.subtotal = BigDecimal.ZERO.setScale(2);
+    }
+
+    public boolean isRush() {
+        return rush;
+    }
+
+    void setRush(boolean rush) {
+        this.rush = rush;
     }
 
     public int getCourse() {

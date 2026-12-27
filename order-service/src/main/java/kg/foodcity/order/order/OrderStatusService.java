@@ -179,6 +179,47 @@ public class OrderStatusService {
         return order;
     }
 
+    /**
+     * Откат ошибочного статуса на один шаг (R3c): {@code READY → COOKING} (позиции снова не готовы) и
+     * {@code HANDED_OVER → READY}. Закрытый заказ и доставку, уже переданную курьеру, не откатываем: деньги и курьер
+     * живут своей жизнью. Причину пишет в журнал действий вызывающий.
+     */
+    public VenueOrder rollback(Long venueOrderId, String changedBy) {
+        VenueOrder venueOrder = findLocked(venueOrderId);
+        Order order = venueOrder.getOrder();
+        VenueOrderStatus from = venueOrder.getStatus();
+        VenueOrderStatus target = from.rollbackTarget();
+        if (target == null) {
+            throw new ConflictException("Откатить можно только «Готово» или «Выдано»");
+        }
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            throw new ConflictException("Заказ уже закрыт: откатить нельзя");
+        }
+        if (from == VenueOrderStatus.HANDED_OVER && order.getType() == OrderType.DELIVERY) {
+            throw new ConflictException("Заказ уже у курьера: откатить нельзя");
+        }
+        if (target == VenueOrderStatus.COOKING) {
+            venueOrder.setReadyAt(null);
+            venueOrder.getItems().forEach(OrderItem::clearReady);
+        } else {
+            venueOrder.setHandedAt(null);
+        }
+        apply(venueOrder, target, changedBy);
+        syncOrderStatus(order, changedBy);
+        return venueOrder;
+    }
+
+    /** Приоритет (R3c): «Срочно» — только пока подзаказ не готов; кухня увидит его первым. */
+    public VenueOrder setRush(Long venueOrderId, boolean rush) {
+        VenueOrder venueOrder = findLocked(venueOrderId);
+        if (!VenueOrderStatus.RUSHABLE.contains(venueOrder.getStatus())) {
+            throw new ConflictException("Подзаказ уже готов или закрыт: приоритет не нужен");
+        }
+        venueOrder.setRush(rush);
+        events.publishEvent(new OrderChangedEvent(venueOrder.getOrder().getId(), List.of(venueOrderId)));
+        return venueOrder;
+    }
+
     /** Кассир или повар отменяет подзаказ с причиной на любом этапе до выдачи (ТЗ §10). */
     public VenueOrder cancel(Long venueOrderId, String reason, String changedBy) {
         VenueOrder venueOrder = change(venueOrderId, VenueOrderStatus.CANCELLED, changedBy);
@@ -251,6 +292,12 @@ public class OrderStatusService {
         if (!from.canMoveTo(target)) {
             throw new ConflictException("Подзаказ в статусе " + from + ", перевести в " + target + " нельзя");
         }
+        apply(venueOrder, target, changedBy);
+    }
+
+    /** Смена статуса без проверки перехода: её делают {@link #move} (вперёд) и {@link #rollback} (на шаг назад). */
+    private void apply(VenueOrder venueOrder, VenueOrderStatus target, String changedBy) {
+        VenueOrderStatus from = venueOrder.getStatus();
         venueOrder.setStatus(target);
         // WebSocket (AT-05): кухня не видела неоплаченный онлайн-подзаказ — его отмену ей не шлём
         boolean kitchenSawIt = from != VenueOrderStatus.AWAITING_PAYMENT;

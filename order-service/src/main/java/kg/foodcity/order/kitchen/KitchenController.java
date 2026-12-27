@@ -3,6 +3,8 @@ package kg.foodcity.order.kitchen;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import kg.foodcity.order.kitchen.dto.AcceptRequest;
 import kg.foodcity.order.kitchen.dto.CancelRequest;
@@ -78,6 +80,19 @@ public class KitchenController {
     @PostMapping("/{id}/handed")
     public KitchenTicket handed(@PathVariable Long id, @AuthenticationPrincipal Jwt cook) {
         return kitchenService.handOver(id, cook.getSubject());
+    }
+
+    public record RollbackRequest(
+            @NotBlank(message = "Укажите причину отката")
+            @Size(max = 200, message = "Причина длиннее 200 символов")
+            String reason) {
+    }
+
+    @Operation(summary = "Откатить ошибочный статус на шаг: READY → COOKING, HANDED_OVER → READY (R3c)")
+    @PostMapping("/{id}/rollback")
+    public KitchenTicket rollback(@PathVariable Long id, @Valid @RequestBody RollbackRequest request,
+            @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.rollback(id, request.reason(), cook.getSubject());
     }
 
     @Operation(summary = "Отменить подзаказ с причиной")

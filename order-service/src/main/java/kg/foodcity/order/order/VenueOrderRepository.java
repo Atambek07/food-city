@@ -18,11 +18,11 @@ public interface VenueOrderRepository extends JpaRepository<VenueOrder, Long> {
     @Query("select v.venueId from VenueOrder v where v.id = :id")
     Optional<Long> findVenueIdById(Long id);
 
-    /** Экран кухни: подзаказы точки в статусах, старые сверху. */
+    /** Экран кухни (ТЗ v1.0 §6.6): «Срочно» сверху, затем по курсу, затем старые сверху. */
     @Query("""
             select v from VenueOrder v join fetch v.order o
             where v.venueId = :venueId and v.status in :statuses
-            order by o.createdAt, v.id""")
+            order by v.rush desc, v.course, o.createdAt, v.id""")
     List<VenueOrder> findForKitchen(Long venueId, Collection<VenueOrderStatus> statuses);
 
     /**
