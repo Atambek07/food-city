@@ -74,6 +74,6 @@ class ScheduleWindowValidatorTest {
 
     private static DishRequest dish(LocalTime from, LocalTime to) {
         return new DishRequest(1L, new LocalizedText("Манты", "Манты"), null, new BigDecimal("350.00"), null, 20,
-                List.of(), true, from, to, null);
+                List.of(), true, from, to, null, null, List.of(), false, false);
     }
 }

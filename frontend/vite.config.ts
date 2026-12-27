@@ -22,7 +22,21 @@ export default defineConfig({
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
       },
       // Web Push (AT-14b-webpush): обработчики push и клика по уведомлению — в public/push-sw.js
-      workbox: { importScripts: ['push-sw.js'] },
+      workbox: {
+        importScripts: ['push-sw.js'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/core\/api\/venues(?:\/[^/]+\/menu)?$/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'public-menus', cacheableResponse: { statuses: [200] } },
+          },
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/core/files/dishes/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'dish-photos', expiration: { maxEntries: 150 } },
+          },
+        ],
+      },
     }),
   ],
   server: {

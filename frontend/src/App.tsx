@@ -1,3 +1,4 @@
+import { TabletPage } from './features/tablet/TabletPage'
 import { Route, Routes } from 'react-router'
 import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
@@ -35,6 +36,7 @@ export default function App() {
   useClearOnLogout()
   return (
     <Routes>
+      <Route path="/tablet" element={<TabletPage />} />
       <Route element={<GuestLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/v/:slug" element={<MenuPage />} />

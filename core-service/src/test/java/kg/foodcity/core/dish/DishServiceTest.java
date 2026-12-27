@@ -154,7 +154,7 @@ class DishServiceTest {
         when(dishRepository.save(any(Dish.class))).thenAnswer(call -> call.getArgument(0));
         DishRequest request = new DishRequest(10L, new LocalizedText("Манты", "Манты"),
                 new LocalizedText("Буу менен", "На пару"), new BigDecimal("280.50"), "325/30 г", 25,
-                List.of("spicy"), false, LocalTime.of(8, 0), LocalTime.of(12, 0), null);
+                List.of("spicy"), false, LocalTime.of(8, 0), LocalTime.of(12, 0), null, null, List.of(), false, false);
 
         DishResponse result = dishService.create(request);
 
@@ -347,6 +347,6 @@ class DishServiceTest {
     private static DishRequest request(Long categoryId, String price, Long version, List<String> tags,
             Boolean available) {
         return new DishRequest(categoryId, new LocalizedText("Лагман", "Лагман"), null, new BigDecimal(price), null,
-                20, tags, available, null, null, version);
+                20, tags, available, null, null, version, null, List.of(), false, false);
     }
 }

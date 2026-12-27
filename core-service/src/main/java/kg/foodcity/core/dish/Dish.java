@@ -44,6 +44,22 @@ public class Dish {
     @Column(name = "description_ru")
     private String descriptionRu;
 
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "allergens", nullable = false)
+    private List<String> allergens = new ArrayList<>();
+
+    @Column(name = "ingredients_kg", length = 1000)
+    private String ingredientsKg;
+
+    @Column(name = "ingredients_ru", length = 1000)
+    private String ingredientsRu;
+
+    @Column(name = "is_new", nullable = false)
+    private boolean newDish;
+
+    @Column(name = "is_recommended", nullable = false)
+    private boolean recommended;
+
     @Column(name = "image_url")
     private String imageUrl;
 
@@ -129,6 +145,46 @@ public class Dish {
 
     public void setDescriptionRu(String descriptionRu) {
         this.descriptionRu = descriptionRu;
+    }
+
+    public List<String> getAllergens() {
+        return allergens;
+    }
+
+    public void setAllergens(List<String> allergens) {
+        this.allergens = allergens;
+    }
+
+    public String getIngredientsKg() {
+        return ingredientsKg;
+    }
+
+    public void setIngredientsKg(String ingredientsKg) {
+        this.ingredientsKg = ingredientsKg;
+    }
+
+    public String getIngredientsRu() {
+        return ingredientsRu;
+    }
+
+    public void setIngredientsRu(String ingredientsRu) {
+        this.ingredientsRu = ingredientsRu;
+    }
+
+    public boolean isNewDish() {
+        return newDish;
+    }
+
+    public void setNewDish(boolean newDish) {
+        this.newDish = newDish;
+    }
+
+    public boolean isRecommended() {
+        return recommended;
+    }
+
+    public void setRecommended(boolean recommended) {
+        this.recommended = recommended;
     }
 
     public String getImageUrl() {
