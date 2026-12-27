@@ -28,24 +28,28 @@ export function ShiftBar() {
     },
   })
   const current = shifts.data?.current ?? null
-  const busy = act.isPending || shifts.isLoading
+  // пока статус грузится, кнопок нет совсем: полупрозрачная «Начать смену» читалась как недоступная
+  const busy = act.isPending
+  if (shifts.isLoading) return <section aria-label={t('shift.title')} className="min-h-16 border-b border-ink/10 bg-white" />
   return (
-    <section aria-label={t('shift.title')} className="border-b border-ink/10 bg-white px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto" role="status">
+    <section aria-label={t('shift.title')} className="border-b border-ink/10 bg-white px-4 py-2">
+      {/* одна строка во всех состояниях: смена не сдвигает вкладки и список под пальцем */}
+      <div className="flex min-h-12 items-center gap-2">
+        {/* статус и время двумя строками: время не обрезается рядом с двумя кнопками */}
+        <p className="mr-auto grid min-w-0 leading-tight" role="status">
           {!current && <span className="font-semibold">{t('shift.off')}</span>}
           {current?.status === 'ON_SHIFT' && (
-            <><span className="font-semibold text-st-ready-ink">{t('shift.on')}</span> <span className="text-muted tabular-nums">· {hoursMinutes(current.workedMinutes)}</span></>
+            <><span className="font-semibold text-st-ready-ink">{t('shift.on')}</span><span className="text-sm text-muted tabular-nums">{hoursMinutes(current.workedMinutes)}</span></>
           )}
           {current?.status === 'ON_BREAK' && (
-            <><span className="font-semibold text-st-cooking-ink">{t('shift.break')}</span> <span className="text-muted tabular-nums">· {t('staff.minutes', { n: minutesSince(current.breakStartedAt) })}</span></>
+            <><span className="font-semibold text-st-cooking-ink">{t('shift.break')}</span><span className="text-sm text-muted tabular-nums">{t('staff.minutes', { n: minutesSince(current.breakStartedAt) })}</span></>
           )}
         </p>
         {!current && <button type="button" disabled={busy} onClick={() => act.mutate('start')} className="btn btn-primary">{t('shift.start')}</button>}
         {current?.status === 'ON_SHIFT' && (
           <>
-            <button type="button" disabled={busy} onClick={() => act.mutate('break/start')} className="btn btn-secondary">{t('shift.breakStart')}</button>
-            <button type="button" disabled={busy} onClick={() => act.mutate('end')} className="btn border border-ink/20">{t('shift.end')}</button>
+            <button type="button" disabled={busy} onClick={() => act.mutate('break/start')} className="btn btn-secondary px-3">{t('shift.breakStart')}</button>
+            <button type="button" disabled={busy} onClick={() => act.mutate('end')} className="btn border border-ink/20 px-3">{t('shift.end')}</button>
           </>
         )}
         {current?.status === 'ON_BREAK' && <button type="button" disabled={busy} onClick={() => act.mutate('break/end')} className="btn btn-primary">{t('shift.breakEnd')}</button>}

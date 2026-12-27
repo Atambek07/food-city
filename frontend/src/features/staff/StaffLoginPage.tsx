@@ -7,7 +7,7 @@ import { decodeJwt } from '../../auth/jwt'
 import { safeNext } from '../../auth/safeNext'
 import { LangSwitch } from '../../components/LangSwitch'
 import { useAuth } from '../../stores/auth'
-import { ROLE_HOME } from './roles'
+import { nextForRole, ROLE_HOME } from './roles'
 
 /** Вход персонала по телефону и паролю (POST /api/auth/login). После входа — `next` или экран роли. */
 export function StaffLoginPage() {
@@ -25,7 +25,7 @@ export function StaffLoginPage() {
   const role = decodeJwt(token)?.role
   if (role) {
     // только свой путь: защита от открытого редиректа и зацикливания на входе
-    return <Navigate to={safeNext(params.get('next')) ?? ROLE_HOME[role] ?? '/'} replace />
+    return <Navigate to={nextForRole(safeNext(params.get('next')), role) ?? ROLE_HOME[role] ?? '/'} replace />
   }
 
   const error = login.error

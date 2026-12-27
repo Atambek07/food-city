@@ -43,7 +43,7 @@ describe('WaiterPage', () => {
     const fetchMock = mockFetch({ 'GET /order/api/waiter/ready': [], 'GET /order/api/waiter/tables/1-07/bill': bill, 'POST /order/api/waiter/orders/42/mark-paid': order })
     const user = userEvent.setup()
     renderWithProviders(<WaiterPage />)
-    await user.click(screen.getByRole('button', { name: 'Счёт стола' }))
+    await user.click(screen.getByRole('button', { name: 'Счёт' }))
     await user.type(screen.getByLabelText('Номер стола'), '1-07')
     await user.click(screen.getByRole('button', { name: 'Показать' }))
     const section = await screen.findByRole('region', { name: 'Стол 1-07' })

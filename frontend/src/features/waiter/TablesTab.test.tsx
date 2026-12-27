@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
 import { TablesTab } from './TablesTab'
@@ -33,6 +33,7 @@ describe('Столы официанта (R1)', () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const fetchMock = mockFetch({
       'GET /order/api/visits': [summary('SERVING', '350.00')],
+      'GET /order/api/staff/shifts/me': { current: { id: 1, userId: 7, role: 'WAITER', status: 'ON_SHIFT', startedAt: new Date().toISOString(), workedMinutes: 5, breakMinutes: 0 }, history: [] },
       'GET /core/api/waiter/tables?number=1-08': { id: 8, hallId: 1, number: '1-08', capacity: 4, qrToken: 'qr-8', bookable: false, zoneId: null, active: true },
       'POST /order/api/visits': detail('OPEN', '0.00'),
       'GET /order/api/visits/5': detail('SERVING', '350.00'),
@@ -45,6 +46,7 @@ describe('Столы официанта (R1)', () => {
     const card = await screen.findByRole('button', { name: /1-07/ })
     expect(within(card).getByText('Обслуживается')).toBeInTheDocument()
 
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Открыть стол' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Открыть стол' }))
     await user.type(screen.getByLabelText('Номер стола'), '1-08')
     await user.type(screen.getByLabelText('Гостей (необязательно)'), '2')
@@ -56,5 +58,13 @@ describe('Столы официанта (R1)', () => {
     expect(bodyOf(fetchMock, 'POST /order/api/visits/5/pay')).toEqual({ method: 'CARD' })
     await user.click(await screen.findByRole('button', { name: 'Гости ушли' }))
     expect(await screen.findByRole('button', { name: 'Стол убран' })).toBeInTheDocument()
+  })
+
+  it('вне смены «Открыть стол» неактивна и есть подсказка', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    mockFetch({ 'GET /order/api/visits': [], 'GET /order/api/staff/shifts/me': { current: null, history: [] } })
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+    expect(await screen.findByText('Начните смену, чтобы открывать столы')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Открыть стол' })).toBeDisabled()
   })
 })

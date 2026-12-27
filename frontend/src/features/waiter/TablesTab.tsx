@@ -27,16 +27,21 @@ const STATUS_STYLE: Record<Status, string> = {
  * Столы зала (ТЗ v1.0 §6.3, сценарий С1): незакрытые столы, «Открыть стол», карточка стола со счётом и действиями
  * по статусу. Заказ на стол оформляется во вкладке «Заказ за гостя» — он сам попадёт в визит стола.
  */
-export function TablesTab({ onAddOrder }: { onAddOrder: () => void }) {
+export function TablesTab({ onAddOrder }: { onAddOrder: (tableNumber: string) => void }) {
   const { t } = useTranslation()
   const money = useMoney()
   const visits = useQuery({ queryKey: ['visits'], queryFn: () => api<Visit[]>('order', '/api/visits'), refetchInterval: 30_000 })
+  // открыть стол можно только на смене (сервер ответит 409) — вне смены кнопка спокойная и с подсказкой
+  const shift = useQuery({ queryKey: ['shift', 'me'], queryFn: () => api<OrderSchemas['MyShifts']>('order', '/api/staff/shifts/me') })
+  const onShift = shift.data?.current?.status === 'ON_SHIFT'
   const [opening, setOpening] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
   const list = visits.data ?? []
   return (
     <>
-      <button type="button" onClick={() => setOpening(true)} className="btn btn-primary mb-4 min-h-13 w-full text-lg">{t('visit.open')}</button>
+      <button type="button" disabled={!onShift} onClick={() => setOpening(true)} className={`btn mb-2 min-h-13 w-full text-lg ${onShift ? 'btn-primary' : 'btn-secondary'}`}>{t('visit.open')}</button>
+      {!onShift && shift.data && <p className="mb-4 text-sm text-muted">{t(shift.data.current ? 'visit.onBreakHint' : 'visit.startShiftHint')}</p>}
+      {onShift && <div className="mb-2" />}
       <QueryState isLoading={visits.isLoading} error={visits.error} onRetry={() => void visits.refetch()} />
       {visits.data && list.length === 0 && <p className="text-muted">{t('visit.empty')}</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -57,7 +62,7 @@ export function TablesTab({ onAddOrder }: { onAddOrder: () => void }) {
         ))}
       </ul>
       {opening && <OpenVisitDialog onClose={() => setOpening(false)} onOpened={(id) => { setOpening(false); setSelected(id) }} />}
-      {selected != null && <VisitDialog id={selected} onClose={() => setSelected(null)} onAddOrder={() => { setSelected(null); onAddOrder() }} />}
+      {selected != null && <VisitDialog id={selected} onClose={() => setSelected(null)} onAddOrder={(table) => { setSelected(null); onAddOrder(table) }} />}
     </>
   )
 }
@@ -92,7 +97,7 @@ function OpenVisitDialog({ onClose, onOpened }: { onClose: () => void; onOpened:
   )
 }
 
-function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => void; onAddOrder: () => void }) {
+function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => void; onAddOrder: (tableNumber: string) => void }) {
   const { t } = useTranslation()
   const l = useLocalized()
   const money = useMoney()
@@ -143,13 +148,15 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
           {/* действия по статусу, крупные, внизу — под большой палец */}
           <div className="grid gap-2">
             {(v.status === 'OPEN' || v.status === 'SERVING' || v.status === 'BILL_REQUESTED' || v.status === 'PAID') && (
-              <button type="button" onClick={onAddOrder} className="btn btn-secondary min-h-12">{t('visit.addOrder')}</button>
+              <button type="button" onClick={() => onAddOrder(v.tableNumber)} className="btn btn-secondary min-h-12">{t('visit.addOrder')}</button>
             )}
             {v.status === 'SERVING' && (
               <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'request-bill' })} className="btn btn-secondary min-h-12">{t('visit.requestBill')}</button>
             )}
             {(v.status === 'SERVING' || v.status === 'BILL_REQUESTED') && Number(v.amountDue) > 0 && (
               <div role="group" aria-label={t('visit.payAll')} className="grid grid-cols-3 gap-2">
+                {/* денежное действие подписано явно: кнопка способа = «гость заплатил всю сумму» */}
+                <p className="col-span-3 text-sm font-semibold">{t('visit.payAll')} · <span className="tabular-nums">{money(v.amountDue)}</span></p>
                 {PAY_METHODS.map((method) => (
                   <button key={method} type="button" disabled={busy} onClick={() => act.mutate({ path: 'pay', body: { method } })} className="btn btn-primary min-h-12">
                     {t(`payMethod.${method}`)}
