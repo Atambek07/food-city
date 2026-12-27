@@ -163,6 +163,15 @@ public class KitchenService {
         return ticket;
     }
 
+    /** Откат ошибочного статуса на один шаг с причиной (R3c); причина — в журнал действий. */
+    public KitchenTicket rollback(Long venueOrderId, String reason, String cook) {
+        checkOwnVenue(venueOrderId);
+        VenueOrder venueOrder = statusService.rollback(venueOrderId, cook);
+        audit.record("STATUS_ROLLBACK", "venue_order", venueOrderId,
+                Map.of("to", venueOrder.getStatus().name(), "reason", reason.strip()));
+        return ticket(venueOrder);
+    }
+
     /** Отмена с причиной на любом этапе до выдачи (ТЗ §10). */
     public KitchenTicket cancel(Long venueOrderId, String reason, String cook) {
         checkOwnVenue(venueOrderId);

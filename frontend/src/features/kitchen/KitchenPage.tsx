@@ -48,6 +48,8 @@ export function KitchenPage() {
   const [accepting, setAccepting] = useState<Ticket | null>(null)
   const [cancelling, setCancelling] = useState<Ticket | null>(null)
   const [delaying, setDelaying] = useState<Ticket | null>(null)
+  const [rollingBack, setRollingBack] = useState<Ticket | null>(null)
+  const [showHanded, setShowHanded] = useState(false)
   const [now, setNow] = useState(Date.now())
   const queryKey = ['kitchen', station]
 
@@ -56,12 +58,19 @@ export function KitchenPage() {
     queryFn: () => api<Ticket[]>('order', `/api/kitchen/orders${station ? `?station=${station}` : ''}`),
     refetchInterval: RESYNC_MS,
   })
+  // R3c: выданные сегодня — чтобы вернуть ошибочно выданный подзаказ; грузим, только когда список открыт
+  const handed = useQuery({
+    queryKey: ['kitchen', 'handed', station],
+    queryFn: () => api<Ticket[]>('order', `/api/kitchen/orders?status=HANDED_OVER${station ? `&station=${station}` : ''}`),
+    enabled: showHanded,
+  })
   const action = useMutation({
     mutationFn: ({ path, body }: Action) => api<Ticket>('order', path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
     onSuccess: () => {
       setAccepting(null)
       setCancelling(null)
       setDelaying(null)
+      setRollingBack(null)
       return queryClient.invalidateQueries({ queryKey: ['kitchen'] })
     },
   })
@@ -86,7 +95,11 @@ export function KitchenPage() {
     action.reset()
     setDelaying(ticket)
   }
-  const dialogOpen = !!accepting || !!cancelling || !!delaying
+  const openRollback = (ticket: Ticket | null) => {
+    action.reset()
+    setRollingBack(ticket)
+  }
+  const dialogOpen = !!accepting || !!cancelling || !!delaying || !!rollingBack
 
   const hasNew = tickets.data?.some((x) => x.status === 'NEW') ?? false
   useEffect(() => {
@@ -134,7 +147,7 @@ export function KitchenPage() {
       {action.error && !dialogOpen && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
       <div className="grid gap-4 p-4 md:grid-cols-3">
         {COLUMNS.map((column) => {
-          const list = (tickets.data ?? []).filter((x) => x.status === column.status).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+          const list = (tickets.data ?? []).filter((x) => x.status === column.status).sort(byPriority)
           return (
             <section key={column.status} aria-labelledby={`col-${column.status}`}>
               <h2 id={`col-${column.status}`} className="mb-3 text-xl font-semibold">
@@ -148,6 +161,7 @@ export function KitchenPage() {
                     <li key={ticket.id} className={`rounded-2xl border-2 bg-night-card p-4 ${overdue ? 'border-red-500' : ticket.status === 'NEW' ? 'border-cream' : 'border-transparent'}`}>
                       <div className="flex flex-wrap items-baseline gap-2">
                         <span className="text-2xl font-semibold tabular-nums">{ticket.orderNumber}</span>
+                        {ticket.rush && <span className="rounded-full bg-red-600 px-2 text-sm font-bold text-white">{t('kitchen.rush')}</span>}
                         <span className="rounded-full bg-st-new px-2 text-sm font-semibold text-st-new-ink">{t(`orderType.${ticket.orderType}`)}</span>
                         {ticket.tableNumber && <span className="font-semibold">{t('staff.table', { n: ticket.tableNumber })}</span>}
                         {ticket.paymentStatus !== 'PAID' && <span className="rounded-full bg-st-cooking px-2 text-sm font-semibold text-st-cooking-ink">{t('staff.unpaid')}</span>}
@@ -184,6 +198,9 @@ export function KitchenPage() {
                             {t('kitchen.handed')}
                           </button>
                         )}
+                        {ticket.status === 'READY' && (
+                          <button type="button" onClick={() => openRollback(ticket)} className="btn min-h-12 border border-cream/40">{t('kitchen.backToCooking')}</button>
+                        )}
                         <button type="button" onClick={() => openCancel(ticket)} className="btn min-h-12 border border-cream/40">{t('staff.cancel')}</button>
                       </div>
                     </li>
@@ -195,6 +212,33 @@ export function KitchenPage() {
           )
         })}
       </div>
+      <section className="px-4 pb-6">
+        <button type="button" aria-expanded={showHanded} onClick={() => setShowHanded(!showHanded)} className="btn border border-cream/40">{t('kitchen.handedToday')}</button>
+        {showHanded && (
+          <>
+            <QueryState isLoading={handed.isLoading} error={handed.error} onRetry={() => void handed.refetch()} />
+            <ul className="mt-3 grid gap-2 md:grid-cols-3">
+              {(handed.data ?? []).slice().sort((a, b) => (b.handedAt ?? '').localeCompare(a.handedAt ?? '')).slice(0, 12).map((ticket) => (
+                <li key={ticket.id} className="flex items-center gap-2 rounded-xl bg-night-card p-3">
+                  <span className="flex-1 font-semibold tabular-nums">{ticket.orderNumber}{ticket.tableNumber && ` · ${t('staff.table', { n: ticket.tableNumber })}`}</span>
+                  <button type="button" onClick={() => openRollback(ticket)} className="btn min-h-11 border border-cream/40">{t('kitchen.undoHanded')}</button>
+                </li>
+              ))}
+            </ul>
+            {handed.data?.length === 0 && <p className="mt-2 opacity-60">{t('staff.empty')}</p>}
+          </>
+        )}
+      </section>
+      {rollingBack && (
+        <ReasonDialog
+          title={t('kitchen.rollbackTitle', { number: rollingBack.orderNumber })}
+          required
+          busy={action.isPending}
+          error={action.error}
+          onSubmit={(reason) => action.mutate({ path: `/api/kitchen/orders/${rollingBack.id}/rollback`, body: { reason } })}
+          onClose={() => openRollback(null)}
+        />
+      )}
       {accepting && (
         <AcceptDialog
           ticket={accepting}
@@ -225,6 +269,11 @@ export function KitchenPage() {
       )}
     </StaffShell>
   )
+}
+
+/** Очередь кухни (ТЗ v1.0 §6.6): «Срочно» сверху, затем по курсу, затем по времени заказа. */
+function byPriority(a: Ticket, b: Ticket) {
+  return Number(!!b.rush) - Number(!!a.rush) || (a.course ?? 1) - (b.course ?? 1) || a.createdAt.localeCompare(b.createdAt)
 }
 
 const DELAY_REASONS = ['kitchen.reasonIngredient', 'kitchen.reasonLoad', 'kitchen.reasonRedo'] as const

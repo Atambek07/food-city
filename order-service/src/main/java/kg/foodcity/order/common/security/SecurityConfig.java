@@ -72,6 +72,7 @@ public class SecurityConfig {
                         .requestMatchers(GET, "/api/manage/reports/*").hasRole("VENUE_MANAGER")
                         .requestMatchers("/api/waiter/**").hasRole("WAITER")
                         .requestMatchers("/api/visits", "/api/visits/**").hasRole("WAITER")
+                        .requestMatchers(POST, "/api/staff/venue-orders/*/rush").hasAnyRole("WAITER", "ADMIN")
                         .requestMatchers("/api/staff/**").hasAnyRole("WAITER", "CASHIER", "COOK", "VENUE_MANAGER")
                         .requestMatchers("/api/cashier/**").hasRole("CASHIER")
                         // список курьеров нужен кассиру для назначения (решение AT-03 №5)

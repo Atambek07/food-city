@@ -20,6 +20,18 @@ public enum VenueOrderStatus {
     /** Кухня ещё не приняла: гость может отменить заказ (ТЗ §3). */
     public static final Set<VenueOrderStatus> GUEST_CANCELLABLE = EnumSet.of(AWAITING_PAYMENT, SCHEDULED, HELD, NEW);
 
+    /** «Срочно» имеет смысл, пока подзаказ ждёт или готовится (R3c). */
+    public static final Set<VenueOrderStatus> RUSHABLE = EnumSet.of(SCHEDULED, HELD, NEW, COOKING);
+
+    /** Откат ошибочного статуса на один шаг (R3c, ТЗ v1.0 §6.6): «Готово» → готовится, «Выдано» → готово. */
+    public VenueOrderStatus rollbackTarget() {
+        return switch (this) {
+            case READY -> COOKING;
+            case HANDED_OVER -> READY;
+            default -> null;
+        };
+    }
+
     public boolean canMoveTo(VenueOrderStatus target) {
         return switch (this) {
             case AWAITING_PAYMENT -> target == NEW || target == SCHEDULED || target == CANCELLED;

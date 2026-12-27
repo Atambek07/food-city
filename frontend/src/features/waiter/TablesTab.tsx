@@ -144,6 +144,7 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
                   </li>
                 ))}
               </ul>
+              <RushToggles visitId={id} orders={detail.data.orders} />
               <p className="flex justify-between border-t border-ink/10 pt-2 text-lg font-semibold">
                 <span>{t('visit.due')}</span><span className="tabular-nums">{money(v.amountDue)}</span>
               </p>
@@ -195,6 +196,35 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
         </div>
       )}
     </Dialog>
+  )
+}
+
+const RUSHABLE = ['SCHEDULED', 'HELD', 'NEW', 'COOKING']
+
+/** «Срочно» (R3c, ТЗ v1.0 §6.6): подзаказ, который ещё ждёт или готовится, кухня увидит первым. */
+function RushToggles({ visitId, orders }: { visitId: number; orders: VisitDetail['orders'] }) {
+  const { t } = useTranslation()
+  const l = useLocalized()
+  const queryClient = useQueryClient()
+  const rush = useMutation({
+    mutationFn: ({ id, value }: { id: number; value: boolean }) =>
+      api('order', `/api/staff/venue-orders/${id}/rush`, { method: 'POST', body: JSON.stringify({ rush: value }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['visits', visitId] }),
+  })
+  const parts = orders.flatMap((o) => (o.venueOrders ?? []).filter((vo) => RUSHABLE.includes(vo.status)).map((vo) => ({ order: o, vo })))
+  if (parts.length === 0) return null
+  return (
+    <div className="grid gap-1">
+      {parts.map(({ order, vo }) => (
+        <button key={vo.id} type="button" aria-pressed={!!vo.rush} disabled={rush.isPending}
+          onClick={() => rush.mutate({ id: vo.id, value: !vo.rush })}
+          className={`btn min-h-11 justify-between ${vo.rush ? 'bg-red-600 text-white' : 'btn-secondary'}`}>
+          <span>{order.number} · {l(vo.venueName)}</span>
+          <span>{vo.rush ? t('visit.rushOn') : t('visit.rush')}</span>
+        </button>
+      ))}
+      {rush.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{rush.error.message}</p>}
+    </div>
   )
 }
 

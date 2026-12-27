@@ -591,6 +591,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/kitchen/orders/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Откатить ошибочный статус на шаг с причиной (R3c)
+         * @description `READY → COOKING` (позиции снова не готовы) и `HANDED_OVER → READY`. Закрытый заказ и доставку у курьера не откатить (409). Причина — в журнал действий.
+         */
+        post: operations["kitchenRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/venue-orders/{id}/rush": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Срочно»: приоритет подзаказа на кухне (R3c)
+         * @description Официант — только столы своего зала, администратор — любые. Только пока подзаказ ждёт или готовится, иначе 409.
+         */
+        post: operations["setVenueOrderRush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/waiter/ready": {
         parameters: {
             query?: never;
@@ -1986,6 +2026,8 @@ export interface components {
             cancelReason?: string | null;
             /** @description R3b — курс подачи; HELD — курс ещё не подан */
             course?: number;
+            /** @description R3c — «Срочно» (официант или администратор); кухня видит такие первыми */
+            rush?: boolean;
             items: components["schemas"]["OrderItem"][];
         };
         /** @description Позиция — снимок на момент заказа (ADR 0005). */
@@ -3220,6 +3262,68 @@ export interface operations {
             200: components["responses"]["KitchenTicketOk"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    kitchenRollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id подзаказа (`venue_order.id`). */
+                id: components["parameters"]["VenueOrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["KitchenTicketOk"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setVenueOrderRush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id подзаказа (`venue_order.id`). */
+                id: components["parameters"]["VenueOrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rush: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        rush: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

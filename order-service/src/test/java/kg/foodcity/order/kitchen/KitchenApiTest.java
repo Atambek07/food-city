@@ -178,6 +178,56 @@ class KitchenApiTest {
         mvc.perform(as(get("/api/kitchen/orders?status=HANDED_OVER"), KESE)).andExpect(jsonPath("$", hasSize(1)));
     }
 
+    /** R3c: «Срочно» от официанта своего зала поднимает подзаказ наверх очереди; откат статуса на шаг с причиной. */
+    @Test
+    void rushGoesFirstAndWrongStatusRollsBackOneStepWithReason() throws Exception {
+        jdbc.execute("TRUNCATE audit_log");  // id подзаказов начинаются заново в каждом тесте
+        long first = create(OrderType.PICKUP, PaymentMethod.CASH, 0, plov(0)).venueOrders().get(0).id();
+        long second = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0)).venueOrders().get(0).id();
+        String waiter = TestJwt.access("7", "WAITER", Map.of("hallId", 1L));
+        String otherHall = TestJwt.access("60", "WAITER", Map.of("hallId", 2L));
+
+        mvc.perform(json(post("/api/staff/venue-orders/" + second + "/rush"), "{\"rush\":true}")
+                .header("Authorization", "Bearer " + waiter))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rush").value(true));
+        mvc.perform(as(get("/api/kitchen/orders"), KESE))
+                .andExpect(jsonPath("$[0].id").value(second))
+                .andExpect(jsonPath("$[0].rush").value(true))
+                .andExpect(jsonPath("$[1].id").value(first));
+        mvc.perform(json(post("/api/staff/venue-orders/" + second + "/rush"), "{\"rush\":true}")
+                .header("Authorization", "Bearer " + otherHall)).andExpect(status().isForbidden());
+        mvc.perform(json(as(post("/api/staff/venue-orders/" + second + "/rush"), KESE), "{\"rush\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/staff/venue-orders/" + second + "/rush"), "{}")
+                .header("Authorization", "Bearer " + waiter)).andExpect(status().isBadRequest());
+
+        String rollback = "/api/kitchen/orders/" + second + "/rollback";
+        mvc.perform(json(as(post(rollback), KESE), "{\"reason\":\"ошибся\"}")).andExpect(status().isConflict());
+        mvc.perform(json(as(post("/api/kitchen/orders/" + second + "/accept"), KESE), "{\"etaMinutes\":10}"));
+        mvc.perform(as(post("/api/kitchen/orders/" + second + "/ready"), KESE)).andExpect(jsonPath("$.status").value("READY"));
+        mvc.perform(json(as(post(rollback), KESE), "{\"reason\":\" \"}")).andExpect(status().isBadRequest());
+        mvc.perform(json(as(post(rollback), KESE), "{\"reason\":\"не тот стол\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COOKING"))
+                .andExpect(jsonPath("$.readyAt", nullValue()))
+                .andExpect(jsonPath("$.items[0].readyAt", nullValue()));
+        mvc.perform(as(post("/api/kitchen/orders/" + second + "/ready"), KESE));
+        mvc.perform(as(post("/api/kitchen/orders/" + second + "/handed"), KESE));
+        mvc.perform(json(as(post(rollback), KESE), "{\"reason\":\"унесли не тому\"}"))
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.handedAt", nullValue()));
+        mvc.perform(json(post("/api/staff/venue-orders/" + second + "/rush"), "{\"rush\":true}")
+                .header("Authorization", "Bearer " + waiter)).andExpect(status().isConflict());
+
+        assertThat(jdbc.queryForList("SELECT from_status || '>' || to_status FROM status_history"
+                + " WHERE venue_order_id = ? AND from_status IS NOT NULL ORDER BY id", String.class, second))
+                .containsExactly("NEW>COOKING", "COOKING>READY", "READY>COOKING", "COOKING>READY",
+                        "READY>HANDED_OVER", "HANDED_OVER>READY");
+        assertThat(jdbc.queryForList("SELECT details ->> 'reason' FROM audit_log WHERE action = 'STATUS_ROLLBACK'"
+                + " AND entity_id = ? ORDER BY id", String.class, String.valueOf(second)))
+                .containsExactly("не тот стол", "унесли не тому");
+    }
+
     @Test
     void validationNotFoundAndForbiddenTransitions() throws Exception {
         long kese = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0)).venueOrders().get(0).id();
