@@ -367,6 +367,14 @@ public class VisitService {
         }
     }
 
+    /** R6 «Зал»: активные столы зала для администратора (без «мой стол»). */
+    @Transactional(readOnly = true)
+    public List<VisitSummary> listHall(Long hallId) {
+        List<TableVisit> active = visits.findActiveInHall(hallId);
+        Map<Long, List<Order>> byVisit = ordersOf(active.stream().map(TableVisit::getId).toList());
+        return active.stream().map(v -> summary(v, byVisit.getOrDefault(v.getId(), List.of()), null, null)).toList();
+    }
+
     @Transactional
     public VisitDetail cleaned(Long id, Jwt user) {
         TableVisit visit = lockOwnHall(id);

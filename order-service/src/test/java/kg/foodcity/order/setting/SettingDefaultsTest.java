@@ -40,6 +40,12 @@ class SettingDefaultsTest {
         assertThat(settings.getBoolean(GUEST_QR_ORDERING_ENABLED)).isFalse(); // V17: заказ в зале принимает официант
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
         assertThat(settings.getDuration(STAFF_HANDOVER_TIMEOUT)).isEqualTo(Duration.ofMinutes(10)); // V27, ⚠ N минут
-        assertThat(SettingKey.values()).hasSize(14);
+        // R6 ⚠ пороги «Зала» и срок поручения — значения задаст владелец
+        assertThat(settings.getDuration(ALERT_BILL_WAIT)).isEqualTo(Duration.ofMinutes(5));
+        assertThat(settings.getDuration(ALERT_READY_WAIT)).isEqualTo(Duration.ofMinutes(5));
+        assertThat(settings.getDuration(ALERT_NO_ORDER_WAIT)).isEqualTo(Duration.ofMinutes(10));
+        assertThat(settings.getInt(ALERT_WAITER_MAX_TABLES)).isEqualTo(8);
+        assertThat(settings.getDuration(STAFF_TASK_TIMEOUT)).isEqualTo(Duration.ofMinutes(15));
+        assertThat(SettingKey.values()).hasSize(19);
     }
 }

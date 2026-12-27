@@ -19,7 +19,9 @@ public interface StaffRequestRepository extends JpaRepository<StaffRequest, Long
             select r from StaffRequest r
             where r.createdAt >= :since
               and (r.fromUserId = :me or r.toUserId = :me or (r.toUserId is null and r.hallId = :hallId))
-            order by case when r.status = kg.foodcity.order.staffrequest.StaffRequest.Status.OPEN then 0 else 1 end,
+            order by case when r.status = kg.foodcity.order.staffrequest.StaffRequest.Status.OPEN
+                            or (r.type = kg.foodcity.order.staffrequest.StaffRequest.Type.TASK
+                                and r.status = kg.foodcity.order.staffrequest.StaffRequest.Status.ACCEPTED) then 0 else 1 end,
                      r.createdAt desc""")
     List<StaffRequest> findMine(Long me, Long hallId, OffsetDateTime since);
 
@@ -28,4 +30,11 @@ public interface StaffRequestRepository extends JpaRepository<StaffRequest, Long
             where r.type = kg.foodcity.order.staffrequest.StaffRequest.Type.HANDOVER
               and r.status = kg.foodcity.order.staffrequest.StaffRequest.Status.OPEN and r.createdAt < :before""")
     List<Long> findOverdueHandoverIds(OffsetDateTime before);
+
+    /** «Зал» (R6): запросы зала (и без зала) за период — живые и закрытые, новые выше. */
+    @Query("""
+            select r from StaffRequest r
+            where r.createdAt >= :since and (r.hallId = :hallId or r.hallId is null)
+            order by r.createdAt desc""")
+    List<StaffRequest> findForFloor(Long hallId, OffsetDateTime since);
 }

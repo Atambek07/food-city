@@ -3,7 +3,7 @@ import { SEAT_TYPES } from './seatTypes'
 import { LayoutEditor } from './layout/LayoutEditor'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Navigate, NavLink, Route, Routes } from 'react-router'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, type Schemas } from '../../api/client'
 import { useClaims } from '../../auth/RequireRole'
@@ -31,7 +31,7 @@ function useAdminList<T>(path: string) {
 export function AdminPage() {
   const { t } = useTranslation()
   return (
-    <StaffShell title={t('admin.title')}>
+    <StaffShell title={t('admin.title')} actions={<Link to="/floor" className="btn border border-cream/60">{t('floor.title')}</Link>}>
       <div className="grid gap-4 p-4 md:grid-cols-[14rem_1fr] lg:p-8">
         <nav aria-label={t('admin.sections')} className="no-print flex gap-1 overflow-x-auto md:flex-col">
           {SECTIONS.map((s) => (

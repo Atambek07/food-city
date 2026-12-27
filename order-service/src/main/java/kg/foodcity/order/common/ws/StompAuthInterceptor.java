@@ -135,6 +135,11 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             }
             return;
         }
+        // R6: «Зал» администратора — вызовы администратора и поручения
+        if (destination.equals("/topic/admin")) {
+            staff(user, "ADMIN");
+            return;
+        }
         if (destination.equals("/topic/cashier")) {
             staff(user, "CASHIER", "ADMIN");
             return;

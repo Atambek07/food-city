@@ -26,6 +26,7 @@ import { ManageReviewsPage } from './features/reviews/Reviews'
 import { WaiterPage } from './features/waiter/WaiterPage'
 import { CashierPage } from './features/cashier/CashierPage'
 import { AdminPage } from './features/admin/AdminPage'
+import { FloorPage } from './features/floor/FloorPage'
 import { BoardPage } from './features/board/BoardPage'
 import { BookingPage } from './features/booking/BookingPage'
 import { ReservationPage } from './features/booking/ReservationPage'
@@ -65,6 +66,7 @@ export default function App() {
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
       <Route path="/cashier/delivery" element={<RequireRole roles={['CASHIER']}><CashierDeliveryPage /></RequireRole>} />
       <Route path="/cashier/bookings" element={<RequireRole roles={['CASHIER', 'ADMIN']}><CashierBookingsPage /></RequireRole>} />
+      <Route path="/floor" element={<RequireRole roles={['ADMIN']}><FloorPage /></RequireRole>} />
       <Route path="/admin/*" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
       <Route path="/board" element={<BoardPage />} />
     </Routes>

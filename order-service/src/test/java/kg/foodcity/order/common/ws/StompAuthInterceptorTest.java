@@ -108,6 +108,13 @@ class StompAuthInterceptorTest {
     }
 
     @Test
+    void adminTopicOnlyForAdmin() {
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/admin", staff("ADMIN", "x", 0))).doesNotThrowAnyException();
+        assertDenied("/topic/admin", staff("WAITER", "hallId", 1));
+        assertDenied("/topic/admin", null);
+    }
+
+    @Test
     void patternsUnknownTopicsAndPaymentsAreDenied() {
         // брокер понимает шаблоны: такая подписка получила бы сообщения всех точек и всех заказов
         assertDenied("/topic/kitchen/*", staff("COOK", "venueId", 1));

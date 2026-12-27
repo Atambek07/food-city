@@ -45,7 +45,7 @@ abstract class OrderApiTestBase {
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription, saved_address, table_visit, shift_break, staff_shift, cash_movement, cash_shift RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription, saved_address, table_visit, shift_break, staff_shift, cash_movement, cash_shift, audit_log RESTART IDENTITY CASCADE");
         // R1: официант оформляет заказ за столом только на смене — у тестовых официантов (7, 60) смена идёт
         jdbc.update("INSERT INTO staff_shift (user_id, role, hall_id, status, started_at) VALUES (7, 'WAITER', 1, 'ON_SHIFT', now()), (60, 'WAITER', 1, 'ON_SHIFT', now())");
         // R4b: наличные принимаются только в открытой кассе — у кассира 50 смена открыта (id 1); наличные официантов
