@@ -13,7 +13,9 @@ import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.ForbiddenException;
+import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.visit.TableVisitRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -34,9 +36,11 @@ public class ShiftService {
     private final AuditService audit;
     private final Clock clock;
     private final AssignmentRepository assignments;
+    private final ApplicationEventPublisher events;
 
     public ShiftService(StaffShiftRepository shifts, ShiftBreakRepository breaks, TableVisitRepository visits,
-            AuditService audit, Clock clock, AssignmentRepository assignments) {
+            AuditService audit, Clock clock, AssignmentRepository assignments, ApplicationEventPublisher events) {
+        this.events = events;
         this.shifts = shifts;
         this.breaks = breaks;
         this.visits = visits;
@@ -82,13 +86,22 @@ public class ShiftService {
     }
 
     @Transactional
-    public ShiftView startBreak(Jwt user) {
+    public ShiftView startBreak(Jwt user, Long substituteUserId) {
         StaffShift shift = open(user);
         if (shift.getStatus() != StaffShift.Status.ON_SHIFT) {
             throw new ConflictException("Перерыв уже идёт");
         }
+        if (substituteUserId != null) {
+            boolean eligible = "WAITER".equals(shift.getRole()) && shift.getHallId() != null
+                    && !substituteUserId.equals(shift.getUserId()) && shifts.findOpen(substituteUserId)
+                    .filter(s -> "WAITER".equals(s.getRole()) && shift.getHallId().equals(s.getHallId())
+                            && s.getStatus() == StaffShift.Status.ON_SHIFT).isPresent();
+            if (!eligible) {
+                throw new ConflictException("Выберите другого официанта своего зала на смене");
+            }
+        }
         shift.setStatus(StaffShift.Status.ON_BREAK);
-        breaks.save(new ShiftBreak(shift.getId(), now()));
+        notifyCover(breaks.save(new ShiftBreak(shift.getId(), now(), substituteUserId)));
         audit.record("SHIFT_BREAK_START", "shift", shift.getId(), Map.of());
         return view(shift);
     }
@@ -99,7 +112,7 @@ public class ShiftService {
         if (shift.getStatus() != StaffShift.Status.ON_BREAK) {
             throw new ConflictException("Перерыв не начат");
         }
-        breaks.findByShiftIdAndEndedAtIsNull(shift.getId()).ifPresent(b -> b.end(now()));
+        finishBreak(shift, now());
         shift.setStatus(StaffShift.Status.ON_SHIFT);
         audit.record("SHIFT_BREAK_END", "shift", shift.getId(), Map.of());
         return view(shift);
@@ -113,7 +126,7 @@ public class ShiftService {
             throw new ConflictException("У вас незакрытые столы (" + openTables + "): закройте или передайте их");
         }
         OffsetDateTime now = now();
-        breaks.findByShiftIdAndEndedAtIsNull(shift.getId()).ifPresent(b -> b.end(now));
+        finishBreak(shift, now);
         shift.close(now);
         assignments.close(shift.getId(), now);
         audit.record("SHIFT_END", "shift", shift.getId(), Map.of());
@@ -138,6 +151,25 @@ public class ShiftService {
         OffsetDateTime from = date.atStartOfDay(BISHKEK).toOffsetDateTime();
         return views(shifts.findByStartedAtGreaterThanEqualAndStartedAtLessThanOrderByStartedAtDesc(from,
                 from.plusDays(1)));
+    }
+
+    public Map<Long, String> coveredWaiters(Long me) {
+        return shifts.findCoveredBy(me).stream().collect(Collectors.toMap(StaffShift::getUserId,
+                s -> s.getUserName() == null || s.getUserName().isBlank() ? "№" + s.getUserId() : s.getUserName()));
+    }
+
+    private void finishBreak(StaffShift shift, OffsetDateTime at) {
+        breaks.findByShiftIdAndEndedAtIsNull(shift.getId()).ifPresent(b -> {
+            b.end(at);
+            notifyCover(b);
+        });
+    }
+
+    private void notifyCover(ShiftBreak pause) {
+        if (pause.getSubstituteUserId() != null) {
+            events.publishEvent(new WsEvent("/topic/staff/" + pause.getSubstituteUserId(),
+                    Map.of("kind", "cover", "id", pause.getId())));
+        }
     }
 
     private StaffShift open(Jwt user) {

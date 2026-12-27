@@ -73,10 +73,11 @@ export function TablesTab({ onAddOrder }: { onAddOrder: (tableNumber: string) =>
         {list.map((v) => (
           <li key={v.id}>
             <button type="button" onClick={() => setSelected(v.id)} className="press w-full rounded-2xl bg-white p-4 text-left">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="ticket text-xl font-semibold tabular-nums">{v.tableNumber}</span>
                 <span className={`rounded-full px-2 py-0.5 text-sm font-semibold ${STATUS_STYLE[v.status]}`}>{t(`visit.status.${v.status}`)}</span>
-                {!v.mine && <span className="text-sm text-muted">{t('visit.colleague')}</span>}
+                {v.coverFor && <span className="wrap-anywhere font-semibold text-brand">{t('breakCover.label', { name: v.coverFor })}</span>}
+                {!v.mine && !v.coverFor && <span className="text-sm text-muted">{t('visit.colleague')}</span>}
               </div>
               <p className="mt-2 flex justify-between text-sm text-muted">
                 <span>{v.guests ? t('visit.guests', { n: v.guests }) : t('visit.guestsUnknown')} · {t('staff.minutes', { n: minutesSince(v.openedAt) })}</span>

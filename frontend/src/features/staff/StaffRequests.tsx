@@ -19,7 +19,10 @@ export function useStaffRequests() {
     void queryClient.invalidateQueries({ queryKey: ['staffRequests'] })
     void queryClient.invalidateQueries({ queryKey: ['visits'] })
   }
-  useStomp(sub ? `/topic/staff/${sub}` : null, refresh)
+  useStomp<{ kind?: string }>(sub ? `/topic/staff/${sub}` : null, event => {
+    if (event.kind === 'cover') void queryClient.invalidateQueries({ queryKey: ['visits'] })
+    else if (!event.kind || event.kind === 'request') refresh()
+  })
   useStomp(hallId ? `/topic/staff-hall/${hallId}` : null, refresh)
   const incoming = (query.data ?? []).filter((r) => r.forMe && r.status === 'OPEN').length
   return { query, incoming }

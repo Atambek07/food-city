@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
+import { Dialog } from '../../components/Dialog'
+import { useColleagues } from './StaffRequests'
 import { minutesSince } from './roles'
 
 type MyShifts = OrderSchemas['MyShifts']
@@ -20,9 +23,18 @@ export function ShiftBar() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const shifts = useQuery({ queryKey: ['shift', 'me'], queryFn: () => api<MyShifts>('order', '/api/staff/shifts/me'), refetchInterval: 60_000 })
+  const [choosing, setChoosing] = useState(false)
+  const [substitute, setSubstitute] = useState('')
+  const colleagues = useColleagues(choosing)
   const act = useMutation({
-    mutationFn: (path: string) => api('order', `/api/staff/shifts/${path}`, { method: 'POST' }),
+    mutationFn: (path: string) => api('order', `/api/staff/shifts/${path}`, {
+      method: 'POST',
+      body: path === 'break/start' && substitute ? JSON.stringify({ substituteUserId: Number(substitute) }) : undefined,
+    }),
     onSuccess: () => {
+      setChoosing(false)
+      setSubstitute('')
+      void queryClient.invalidateQueries({ queryKey: ['staffChat'] })
       void queryClient.invalidateQueries({ queryKey: ['shift'] })
       void queryClient.invalidateQueries({ queryKey: ['visits'] })
     },
@@ -48,13 +60,30 @@ export function ShiftBar() {
         {!current && <button type="button" disabled={busy} onClick={() => act.mutate('start')} className="btn btn-primary">{t('shift.start')}</button>}
         {current?.status === 'ON_SHIFT' && (
           <>
-            <button type="button" disabled={busy} onClick={() => act.mutate('break/start')} className="btn btn-secondary px-3">{t('shift.breakStart')}</button>
+            <button type="button" disabled={busy} onClick={() => {
+              if (current.role === 'WAITER') { act.reset(); setSubstitute(''); setChoosing(true) }
+              else act.mutate('break/start')
+            }} className="btn btn-secondary px-3">{t('shift.breakStart')}</button>
             <button type="button" disabled={busy} onClick={() => act.mutate('end')} className="btn border border-ink/20 px-3">{t('shift.end')}</button>
           </>
         )}
         {current?.status === 'ON_BREAK' && <button type="button" disabled={busy} onClick={() => act.mutate('break/end')} className="btn btn-primary">{t('shift.breakEnd')}</button>}
       </div>
-      {act.error && <p role="alert" className="mt-2 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{act.error.message}</p>}
+      {choosing && (
+        <Dialog title={t('shift.breakStart')} onClose={() => setChoosing(false)} error={act.error ?? colleagues.error}>
+          <label>{t('breakCover.who')}
+            <select className="field mt-1 min-h-12" value={substitute} onChange={e => setSubstitute(e.target.value)}>
+              <option value="">{t('breakCover.none')}</option>
+              {colleagues.data?.filter(c => c.status === 'ON_SHIFT').map(c => <option key={c.userId} value={c.userId}>{c.name}</option>)}
+            </select>
+          </label>
+          <div className="mt-4 flex gap-2">
+            <button type="button" className="btn btn-secondary min-h-12" onClick={() => setChoosing(false)}>{t('staff.back')}</button>
+            <button type="button" className="btn btn-primary min-h-12" disabled={busy} onClick={() => act.mutate('break/start')}>{t('staff.confirm')}</button>
+          </div>
+        </Dialog>
+      )}
+      {!choosing && act.error && <p role="alert" className="mt-2 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{act.error.message}</p>}
     </section>
   )
 }

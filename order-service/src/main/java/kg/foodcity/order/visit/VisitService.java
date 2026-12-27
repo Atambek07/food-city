@@ -94,7 +94,7 @@ public class VisitService {
 
     /** Стол в списке: сумма заказов, остаток к оплате, «мой» — я ответственный. */
     public record VisitSummary(Long id, String tableNumber, Long hallId, Integer guests, Long waiterId, boolean mine,
-            VisitStatus status, OffsetDateTime openedAt, OffsetDateTime billRequestedAt, OffsetDateTime paidAt,
+            String coverFor, VisitStatus status, OffsetDateTime openedAt, OffsetDateTime billRequestedAt, OffsetDateTime paidAt,
             int ordersCount, BigDecimal total, BigDecimal amountDue) {
     }
 
@@ -106,7 +106,9 @@ public class VisitService {
         List<TableVisit> active = visits.findActiveInHall(guard.currentHallId());
         Map<Long, List<Order>> byVisit = ordersOf(active.stream().map(TableVisit::getId).toList());
         Long me = ShiftService.userId(user);
-        return active.stream().map(v -> summary(v, byVisit.getOrDefault(v.getId(), List.of()), me)).toList();
+        Map<Long, String> covers = shifts.coveredWaiters(me);
+        return active.stream().map(v -> summary(v, byVisit.getOrDefault(v.getId(), List.of()), me,
+                covers.get(v.getWaiterId()))).toList();
     }
 
     @Transactional
@@ -175,7 +177,7 @@ public class VisitService {
         if (payments.existsByIdempotencyKey(idempotencyKey)) {
             return new PaymentResult(detail(visit, ShiftService.userId(user)), zero, zero);
         }
-        BigDecimal due = summary(visit, liveOrders(visit), null).amountDue();
+        BigDecimal due = summary(visit, liveOrders(visit), null, null).amountDue();
         if (due.signum() == 0) {
             throw new ConflictException("Нечего оплачивать: стол уже оплачен");
         }
@@ -458,10 +460,10 @@ public class VisitService {
         }
         List<StaffOrderResponse> orderViews = all.stream().map(o -> StaffOrderResponse.from(o,
                 numbers.format(o.getNumber()), payments.findLastIdByOrderId(o.getId()))).toList();
-        return new VisitDetail(summary(visit, all, me), orderViews, List.copyOf(byVenue.values()));
+        return new VisitDetail(summary(visit, all, me, me == null ? null : shifts.coveredWaiters(me).get(visit.getWaiterId())), orderViews, List.copyOf(byVenue.values()));
     }
 
-    private VisitSummary summary(TableVisit v, List<Order> all, Long me) {
+    private VisitSummary summary(TableVisit v, List<Order> all, Long me, String coverFor) {
         List<Order> live = all.stream().filter(o -> o.getStatus() != OrderStatus.CANCELLED).toList();
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         BigDecimal total = live.stream().map(Order::amountDue).reduce(zero, BigDecimal::add);
@@ -472,7 +474,7 @@ public class VisitService {
                 .map(o -> o.amountDue().subtract(paid.getOrDefault(o.getId(), zero)).max(zero))
                 .reduce(zero, BigDecimal::add);
         return new VisitSummary(v.getId(), v.getTableNumber(), v.getHallId(), v.getGuests(), v.getWaiterId(),
-                Objects.equals(v.getWaiterId(), me), v.getStatus(), v.getOpenedAt(), v.getBillRequestedAt(),
+                Objects.equals(v.getWaiterId(), me), coverFor, v.getStatus(), v.getOpenedAt(), v.getBillRequestedAt(),
                 v.getPaidAt(), live.size(), total, due);
     }
 

@@ -24,6 +24,10 @@ public interface StaffShiftRepository extends JpaRepository<StaffShift, Long> {
             + " and s.status <> kg.foodcity.order.shift.StaffShift.Status.CLOSED order by s.userName, s.userId")
     List<StaffShift> findOpenWaitersInHall(Long hallId);
 
+    @Query("select s from StaffShift s join ShiftBreak b on b.shiftId = s.id"
+            + " where b.endedAt is null and b.substituteUserId = :userId")
+    List<StaffShift> findCoveredBy(Long userId);
+
     List<StaffShift> findByStartedAtGreaterThanEqualAndStartedAtLessThanOrderByStartedAtDesc(OffsetDateTime from,
             OffsetDateTime to);
 }

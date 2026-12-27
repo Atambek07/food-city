@@ -25,10 +25,21 @@ public class ShiftBreak {
 
     private OffsetDateTime endedAt;
 
+    private Long substituteUserId;
+
+    public Long getSubstituteUserId() {
+        return substituteUserId;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
     protected ShiftBreak() {
     }
 
-    public ShiftBreak(Long shiftId, OffsetDateTime startedAt) {
+    public ShiftBreak(Long shiftId, OffsetDateTime startedAt, Long substituteUserId) {
+        this.substituteUserId = substituteUserId;
         this.shiftId = shiftId;
         this.startedAt = startedAt;
     }

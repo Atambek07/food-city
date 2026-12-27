@@ -210,3 +210,24 @@ describe('Столы официанта (R1)', () => {
     expect(screen.getByRole('button', { name: 'Открыть стол' })).toBeDisabled()
   })
 })
+
+it('выбор подмены только из работающих коллег и метка на столе', async () => {
+  loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+  const fetch = mockFetch({
+    'GET /order/api/staff/shifts/me': { current: { role: 'WAITER', status: 'ON_SHIFT', workedMinutes: 20 } },
+    'GET /order/api/staff/colleagues': [
+      { userId: 60, name: 'Бек', status: 'ON_SHIFT' },
+      { userId: 61, name: 'Анна', status: 'ON_BREAK' },
+    ],
+    'POST /order/api/staff/shifts/break/start': {},
+    'GET /order/api/visits': [{ ...summary('SERVING', '350.00'), waiterId: 61, mine: false, coverFor: 'Анна' }],
+  })
+  const user = userEvent.setup()
+  renderWithProviders(<><ShiftBar /><TablesTab onAddOrder={() => {}} /></>)
+  expect(await screen.findByText('Подмена за Анна')).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Перерыв' }))
+  await user.selectOptions(screen.getByLabelText('Кто подменит'), await screen.findByRole('option', { name: 'Бек' }))
+  expect(screen.queryByRole('option', { name: 'Анна' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Подтвердить' }))
+  expect(bodyOf(fetch, 'POST /order/api/staff/shifts/break/start')).toEqual({ substituteUserId: 60 })
+})

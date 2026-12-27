@@ -8,6 +8,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,10 +35,13 @@ public class ShiftController {
         return shifts.start(user);
     }
 
+    public record BreakRequest(Long substituteUserId) {}
+
     @Operation(summary = "Начать перерыв")
     @PostMapping("/api/staff/shifts/break/start")
-    public ShiftService.ShiftView startBreak(@AuthenticationPrincipal Jwt user) {
-        return shifts.startBreak(user);
+    public ShiftService.ShiftView startBreak(@AuthenticationPrincipal Jwt user,
+            @RequestBody(required = false) BreakRequest body) {
+        return shifts.startBreak(user, body == null ? null : body.substituteUserId());
     }
 
     @Operation(summary = "Закончить перерыв")

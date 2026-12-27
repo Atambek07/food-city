@@ -7,6 +7,7 @@ import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
+import { StaffChatButton } from '../staff/StaffChat'
 import { StaffShell } from '../staff/StaffShell'
 import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { PAY_METHODS } from '../staff/roles'
@@ -47,6 +48,7 @@ export function CashierPage() {
       actions={
         <>
           <CashierTabs />
+          <StaffChatButton />
           <button type="button" onClick={() => setCreating('regular')} className="btn bg-cream text-brand">{t('cashier.newOrder')}</button>
           <button type="button" onClick={() => setCreating('external')} className="btn bg-cream text-brand">{t('externalOrder.title')}</button>
         </>
