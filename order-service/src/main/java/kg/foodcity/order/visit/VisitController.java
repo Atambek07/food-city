@@ -85,6 +85,26 @@ public class VisitController {
         return visits.fireCourse(id, request.course() == null ? 0 : request.course(), user);
     }
 
+    public record MoveRequest(String tableQrToken) {
+    }
+
+    public record MergeRequest(Long sourceVisitId) {
+    }
+
+    @Operation(summary = "Пересадить гостей за другой стол (свободный; занят — 409)")
+    @PostMapping("/api/visits/{id}/move")
+    public VisitService.VisitDetail move(@PathVariable Long id, @RequestBody MoveRequest request,
+            @AuthenticationPrincipal Jwt user) {
+        return visits.moveTable(id, request.tableQrToken(), user);
+    }
+
+    @Operation(summary = "Объединить столы: заказы стола sourceVisitId — в этот визит, стол-источник освобождается")
+    @PostMapping("/api/visits/{id}/merge")
+    public VisitService.VisitDetail merge(@PathVariable Long id, @RequestBody MergeRequest request,
+            @AuthenticationPrincipal Jwt user) {
+        return visits.merge(id, request.sourceVisitId(), user);
+    }
+
     @Operation(summary = "Стол убран → свободен")
     @PostMapping("/api/visits/{id}/cleaned")
     public VisitService.VisitDetail cleaned(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {

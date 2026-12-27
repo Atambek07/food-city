@@ -267,6 +267,104 @@ public class VisitService {
         return detail(visit, ShiftService.userId(user));
     }
 
+    /**
+     * Пересадить гостей за другой стол (R2, ТЗ v1.0 §6.3): визит, его заказы и оплаты переезжают, номер стола у
+     * заказов меняется (кухня и официант несут на новый стол). Стол занят — 409, объединяйте столы.
+     * Порядок блокировок как в оформлении заказа: сначала столы (по ключу), потом строка визита.
+     */
+    @Transactional
+    public VisitDetail moveTable(Long id, String tableQrToken, Jwt user) {
+        if (tableQrToken == null || tableQrToken.isBlank()) {
+            throw new BadRequestException("Укажите стол");
+        }
+        TableVisitRepository.Place current = visits.findPlace(id).orElseThrow(VisitService::notFound);
+        guard.checkHall(current.getHallId());
+        CoreClient.TablePublic target = core.table(tableQrToken.strip());
+        guard.checkHall(target.hall().id());
+        lockTables(tableKey(current.getHallId(), current.getTableNumber()), tableKey(target.hall().id(), target.number()));
+        TableVisit visit = lockOwnHall(id);
+        requireSameTable(visit, current);
+        requireMovable(visit);
+        String from = visit.getTableNumber();
+        if (target.hall().id().equals(visit.getHallId()) && target.number().equals(from)) {
+            throw new ConflictException("Гости уже за этим столом");
+        }
+        if (visits.findActive(target.hall().id(), target.number()).isPresent()) {
+            throw new ConflictException("Стол " + target.number() + " занят: объедините столы");
+        }
+        visit.moveToTable(target.hall().id(), target.number());
+        liveOrders(visit).forEach(o -> o.setTableNumber(target.number()));
+        visits.flush();
+        audit.record("VISIT_MOVE", "visit", id, Map.of("from", from, "to", target.number()));
+        return detail(visit, ShiftService.userId(user));
+    }
+
+    /**
+     * Объединить столы (R2): заказы стола {@code sourceId} переходят в визит {@code id} (один общий счёт), стол-источник
+     * закрывается и освобождается. Оплаченное остаётся оплаченным; есть неоплаченное — общий стол снова «обслуживается».
+     */
+    @Transactional
+    public VisitDetail merge(Long id, Long sourceId, Jwt user) {
+        if (sourceId == null || sourceId.equals(id)) {
+            throw new BadRequestException("Выберите другой стол для объединения");
+        }
+        TableVisitRepository.Place targetPeek = visits.findPlace(id).orElseThrow(VisitService::notFound);
+        TableVisitRepository.Place sourcePeek = visits.findPlace(sourceId).orElseThrow(VisitService::notFound);
+        guard.checkHall(targetPeek.getHallId());
+        guard.checkHall(sourcePeek.getHallId());
+        lockTables(tableKey(targetPeek.getHallId(), targetPeek.getTableNumber()),
+                tableKey(sourcePeek.getHallId(), sourcePeek.getTableNumber()));
+        // строки визитов — по возрастанию id, как заказы в оплате стола
+        TableVisit first = lockOwnHall(Math.min(id, sourceId));
+        TableVisit second = lockOwnHall(Math.max(id, sourceId));
+        TableVisit visit = first.getId().equals(id) ? first : second;
+        TableVisit source = first.getId().equals(id) ? second : first;
+        requireSameTable(visit, targetPeek);
+        requireSameTable(source, sourcePeek);
+        requireMovable(visit);
+        requireMovable(source);
+        List<Order> moved = liveOrders(source);
+        moved.forEach(o -> {
+            o.setVisitId(visit.getId());
+            o.setTableNumber(visit.getTableNumber());
+        });
+        visit.addGuests(source.getGuests());
+        source.closeMerged(now());
+        boolean unpaid = moved.stream().anyMatch(o -> o.getPaymentStatus() != PaymentStatus.PAID);
+        if (unpaid && visit.getStatus() == VisitStatus.PAID) {
+            visit.moveTo(VisitStatus.SERVING, now());
+        } else if (!moved.isEmpty() && visit.getStatus() == VisitStatus.OPEN) {
+            visit.moveTo(VisitStatus.SERVING, now());
+        }
+        visits.flush();
+        recalc(visit);
+        audit.record("VISIT_MERGE", "visit", id, Map.of("from", source.getTableNumber(), "fromVisit", sourceId,
+                "orders", moved.size()));
+        return detail(visit, ShiftService.userId(user));
+    }
+
+    /** Переносить и объединять можно только стол с гостями: после оплаты и ухода (уборка) — уже нет. */
+    private static void requireMovable(TableVisit visit) {
+        if (visit.getStatus() == VisitStatus.CLEANING || visit.getStatus() == VisitStatus.CLOSED) {
+            throw new ConflictException("Стол " + visit.getTableNumber() + " уже освобождён");
+        }
+    }
+
+    /** Стол пересадили, пока ждали блокировку: заблокирован уже не тот номер — пусть официант повторит. */
+    private static void requireSameTable(TableVisit locked, TableVisitRepository.Place seen) {
+        if (!locked.getTableNumber().equals(seen.getTableNumber()) || !locked.getHallId().equals(seen.getHallId())) {
+            throw new ConflictException("Стол " + seen.getTableNumber() + " только что изменили: повторите");
+        }
+    }
+
+    /** Блокировки двух столов всегда в одном порядке: два встречных переноса не ждут друг друга вечно. */
+    private void lockTables(String a, String b) {
+        dbLock.lock(a.compareTo(b) <= 0 ? a : b);
+        if (!a.equals(b)) {
+            dbLock.lock(a.compareTo(b) <= 0 ? b : a);
+        }
+    }
+
     @Transactional
     public VisitDetail cleaned(Long id, Jwt user) {
         TableVisit visit = lockOwnHall(id);
