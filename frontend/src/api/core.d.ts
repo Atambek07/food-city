@@ -877,6 +877,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/halls/{id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Сохранить план зала одной транзакцией
+         * @description Для существующих столов обязательны id и version. Для вывода из работы передать active=false. Пропущенные столы не меняются.
+         */
+        put: operations["adminSaveLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/halls/{id}": {
         parameters: {
             query?: never;
@@ -1661,6 +1683,8 @@ export interface components {
             hall: components["schemas"]["Hall"];
         };
         Table: {
+            /** Format: int64 */
+            version: number;
             id: components["schemas"]["Id"];
             hallId: components["schemas"]["Id"];
             number: string;
@@ -1680,6 +1704,14 @@ export interface components {
             height?: number | null;
             /** @description DEMO-стол — реальной планировки ещё нет (V53 пометил все прежние столы) */
             demo: boolean;
+        };
+        LayoutRequest: {
+            tables: {
+                id?: components["schemas"]["Id"];
+                /** Format: int64 */
+                version?: number;
+                table: components["schemas"]["TableRequest"];
+            }[];
         };
         TableRequest: {
             hallId: components["schemas"]["Id"];
@@ -3642,6 +3674,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Hall"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adminSaveLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Все столы зала с актуальными версиями */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Table"][];
                 };
             };
             400: components["responses"]["BadRequest"];

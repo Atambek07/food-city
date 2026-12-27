@@ -42,6 +42,28 @@ class ReservationApiTest extends BookingTestBase {
 
     DiningTable table;
     DiningTable big;
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void bufferIsStoredAndBlocksAdjacentBookingAndSelection() throws Exception {
+        jdbc.update("update setting set value='15' where key='booking.buffer'");
+        try {
+            create(table.getId(), null, 2, "+996555000001").andExpect(status().isCreated());
+            mvc.perform(get("/api/booking/availability").param("date", TOMORROW.toString())
+                    .param("time", "17:00").param("guests", "2"))
+                    .andExpect(jsonPath("$.tables", hasSize(1)));
+        } finally {
+            jdbc.update("update setting set value='0' where key='booking.buffer'");
+        }
+        mvc.perform(get("/api/booking/availability").param("date", TOMORROW.toString())
+                .param("time", "21:00").param("guests", "2"))
+                .andExpect(jsonPath("$.tables", hasSize(1)));
+        mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                .content(json(table.getId(), null, 2, "+996555000002", "\"consent\": true")
+                        .replace("19:00", "21:00"))).andExpect(status().isConflict());
+    }
+
 
     @BeforeEach
     void tables() {

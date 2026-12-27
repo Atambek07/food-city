@@ -25,7 +25,7 @@ public record TableResponse(
         int rotation,
         BigDecimal width,
         BigDecimal height,
-        boolean demo) {
+        boolean demo, long version) {
 
     /** Маппинг entity → DTO в одном месте: добавили колонку — правим только здесь. */
     public static TableResponse from(DiningTable table) {
@@ -45,6 +45,6 @@ public record TableResponse(
                 table.getRotation(),
                 table.getWidth(),
                 table.getHeight(),
-                table.isDemo());
+                table.isDemo(), table.getVersion());
     }
 }

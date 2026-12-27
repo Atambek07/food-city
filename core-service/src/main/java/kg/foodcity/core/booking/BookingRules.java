@@ -35,7 +35,8 @@ public class BookingRules {
     }
 
     /** Полуоткрытый интервал брони {@code [start, end)}. */
-    public record Period(OffsetDateTime start, OffsetDateTime end) {
+    public record Period(OffsetDateTime start, OffsetDateTime end, int bufferMinutes) {
+        public OffsetDateTime busyUntil() { return end.plusMinutes(bufferMinutes); }
     }
 
     /** Дата и время в зоне Asia/Bishkek + длительность в часах (null — по умолчанию) → проверенный интервал. */
@@ -61,7 +62,9 @@ public class BookingRules {
         if (start.isAfter(now.plus(maxAdvance))) {
             throw new BadRequestException("Бронь — не дальше чем на " + human(maxAdvance) + " вперёд");
         }
-        return new Period(start, start.plus(duration));
+        int buffer = settings.getInt(kg.foodcity.core.setting.SettingKey.BOOKING_BUFFER);
+        if (buffer < 0) throw new IllegalStateException("booking.buffer не может быть отрицательным");
+        return new Period(start, start.plus(duration), buffer);
     }
 
     /** Сумма депозита или null: нужен для зоны или от N гостей, N × ставка за гостя (ТЗ §6.6). */

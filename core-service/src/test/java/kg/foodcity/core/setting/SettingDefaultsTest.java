@@ -26,6 +26,7 @@ class SettingDefaultsTest {
     @Test
     void everyKeyHasParseableDefault() {
         assertThat(settings.getTime(WORKDAY_START)).isEqualTo(LocalTime.of(5, 0));
+        assertThat(settings.getInt(BOOKING_BUFFER)).isZero();
         assertThat(settings.getDuration(BOOKING_MIN_ADVANCE)).isEqualTo(Duration.ofHours(1));
         assertThat(settings.getDuration(BOOKING_MAX_ADVANCE)).isEqualTo(Duration.ofDays(30));
         assertThat(settings.getDuration(BOOKING_DURATION_DEFAULT)).isEqualTo(Duration.ofHours(2));
@@ -42,6 +43,6 @@ class SettingDefaultsTest {
         assertThat(settings.getString(BAR_VENUE_BY_FLOOR)).isEqualTo("1:kese,2:kese,3:tez-tez");
         assertThat(settings.getString(BAR_DEFAULT_VENUE)).isEqualTo("kese");
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
-        assertThat(SettingKey.values()).hasSize(16);
+        assertThat(SettingKey.values()).hasSize(17);
     }
 }
