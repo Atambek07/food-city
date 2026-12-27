@@ -106,6 +106,17 @@ class HallServiceTest {
     }
 
     @Test
+    void deleteRejectsHallWithZones() {
+        when(hallRepository.findById(1L)).thenReturn(Optional.of(hall(1)));
+        when(zoneRepository.existsByHallId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> hallService.delete(1L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("В зале есть зоны, сначала удалите их");
+        verify(hallRepository, never()).delete(any());
+    }
+
+    @Test
     void deleteRejectsHallWithWaiters() {
         when(hallRepository.findById(1L)).thenReturn(Optional.of(hall(1)));
         when(userRepository.existsByHallId(1L)).thenReturn(true);

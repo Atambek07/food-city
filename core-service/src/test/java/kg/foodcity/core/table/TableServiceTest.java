@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import kg.foodcity.core.booking.ReservationStatus;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.ConflictException;
 import kg.foodcity.core.common.error.NotFoundException;
@@ -118,6 +119,31 @@ class TableServiceTest {
     }
 
     @Test
+    void updateWithActiveTrueTurnsInactiveTableBackOn() {
+        DiningTable table = table(1L, "1-07");
+        table.setActive(false);
+        when(tableRepository.findById(5L)).thenReturn(Optional.of(table));
+        when(hallRepository.existsById(1L)).thenReturn(true);
+
+        TableResponse result = tableService.update(5L, request(1L, "1-07", true));
+
+        assertThat(result.active()).isTrue();
+    }
+
+    @Test
+    void updateRejectsMoveToAnotherHallWhileTableHasActiveReservation() {
+        DiningTable table = table(1L, "1-07");
+        when(tableRepository.findById(5L)).thenReturn(Optional.of(table));
+        when(hallRepository.existsById(2L)).thenReturn(true);
+        when(reservationRepository.existsByTableIdAndStatusIn(5L, ReservationStatus.ACTIVE)).thenReturn(true);
+
+        assertThatThrownBy(() -> tableService.update(5L, request(2L, "1-07", null)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("У стола есть активные брони: зал и зону сейчас менять нельзя");
+        assertThat(table.getHallId()).isEqualTo(1L);
+    }
+
+    @Test
     void updateRejectsNumberOfAnotherTableInSameHall() {
         when(tableRepository.findById(5L)).thenReturn(Optional.of(table(1L, "1-07")));
         when(hallRepository.existsById(1L)).thenReturn(true);
@@ -199,6 +225,17 @@ class TableServiceTest {
         tableService.delete(5L);
 
         verify(tableRepository).delete(table);
+    }
+
+    @Test
+    void deleteRejectsTableWithReservations() {
+        when(tableRepository.findById(5L)).thenReturn(Optional.of(table(1L, "1-07")));
+        when(reservationRepository.existsByTableId(5L)).thenReturn(true);
+
+        assertThatThrownBy(() -> tableService.delete(5L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("У стола есть брони: выключите его (active = false) вместо удаления");
+        verify(tableRepository, never()).delete(any());
     }
 
     private static DiningTable table(Long hallId, String number) {
