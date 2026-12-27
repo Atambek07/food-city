@@ -57,7 +57,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // гость: заказ и статус по секретному токену, оплата, учебный банк (callback проверяет HMAC)
                         .requestMatchers("/api/orders/**", "/api/payments/**", "/bank/**").permitAll()
-                        .requestMatchers(GET, "/api/board", "/api/reviews").permitAll()
+                        .requestMatchers(GET, "/api/board", "/api/reviews", "/api/config").permitAll()
                         // Web Push: ключ VAPID и подписка браузера на бронь по её секретному токену (AT-14b-webpush)
                         .requestMatchers(GET, "/api/push/public-key").permitAll()
                         .requestMatchers(POST, "/api/reservations/*/push-subscribe").permitAll()

@@ -92,6 +92,7 @@ class OrderWsTest {
     @BeforeEach
     void setUp() {
         jdbc.execute("TRUNCATE orders, order_counter RESTART IDENTITY CASCADE");
+        jdbc.update("UPDATE setting SET value = 'true' WHERE key = 'guest.qr_ordering.enabled'");
         when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), pizza(1)), table(1)));
         client.setMessageConverter(new MappingJackson2MessageConverter());
     }

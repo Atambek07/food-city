@@ -92,6 +92,7 @@ class KitchenApiTest {
     @BeforeEach
     void clean() {
         jdbc.execute("TRUNCATE orders, order_counter RESTART IDENTITY CASCADE");
+        jdbc.update("UPDATE setting SET value = 'true' WHERE key = 'guest.qr_ordering.enabled'");
     }
 
     @Test

@@ -22,6 +22,8 @@ async function mockBackend(page: Page) {
   await page.route('**/core/api/venues', (route) => route.fulfill({ json: venues }))
   await page.route('**/core/api/tables/qr-7', (route) => route.fulfill({ json: table }))
   await page.route('**/order/api/orders/quote', (route) => route.fulfill({ json: quote }))
+  // сценарий С1-QR (ТЗ v1.0 §8): самостоятельный заказ за столом — только при включённом флаге владельца
+  await page.route('**/order/api/config', (route) => route.fulfill({ json: { guestQrOrdering: true } }))
   await page.route('**/order/api/orders', (route) => route.fulfill({ status: 201, json: order('PENDING', 'AWAITING_PAYMENT', 'AWAITING_PAYMENT') }))
   await page.route('**/order/api/payments/9001?token=*', (route) => route.fulfill({ json: payment }))
   await page.route('**/order/api/orders/tok-1234567890abcdefghij', (route) => route.fulfill({ json: order('PAID', 'ACTIVE', 'COOKING') }))

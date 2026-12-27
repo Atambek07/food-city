@@ -83,7 +83,7 @@ class OrderWithoutPhoneApiTest extends OrderApiTestBase {
     }
 
     private ResultActions cashier(String body) throws Exception {
-        return mvc.perform(post("/api/cashier/orders").header("Authorization", "Bearer " + CASHIER)
+        return mvc.perform(post("/api/cashier/orders").header("Authorization", "Bearer " + CASHIER).header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 }

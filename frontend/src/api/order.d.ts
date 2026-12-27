@@ -42,6 +42,8 @@ export interface paths {
          *     `ONLINE` → заказ ждёт оплаты, в ответе `paymentId` → `/pay/{paymentId}`. `CASH` → подзаказы сразу `NEW`.
          *     Повтор с тем же `Idempotency-Key` и тем же телом → 200 и тот же заказ; с другим телом → 409 (решение владельца).
          *     Ошибки позиций при оформлении → 400 с `errors`.
+         *     R0 (ТЗ v1.0 §3): `DINE_IN` без токена сотрудника (`WAITER`/`CASHIER`) при `guest.qr_ordering.enabled=false`
+         *     (по умолчанию) → 403 «Заказ за столом принимает официант».
          */
         post: operations["createOrder"];
         delete?: never;
@@ -674,7 +676,8 @@ export interface paths {
          * Заказ за гостя
          * @description Уходит на кухню сразу с меткой «не оплачено» (ТЗ §3). Только `paymentMethod: CASH` (иначе 400). Не больше
          *     ⚠ `cashier.unpaid_per_phone` активных неоплаченных заказов на телефон → 409; лимит «1 на стол» к кассиру не
-         *     применяется. `Idempotency-Key` не нужен (решение AT-03 №23).
+         *     применяется. R0 (ТЗ v1.0 §6.7): `Idempotency-Key` обязателен — повтор с тем же ключом и телом → 200 и тот же
+         *     заказ, с другим телом → 409 (было: не нужен, решение AT-03 №23).
          */
         post: operations["cashierCreateOrder"];
         delete?: never;
@@ -906,6 +909,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage/reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Отчёты `[Э2]`
+         * @description Отчёт своей точки (ТЗ §4 «отчёт по точке», AT-13b): то же, что admin-отчёт, только подзаказы точки менеджера
+         *     (точка из токена). Заполняемости брони нет — она в core и общая.
+         *     ТЗ §6.13, AT-14b-analytics. Период — рабочие дни `business_date` включительно, не длиннее 366 дней
+         *     (иначе 400). Считаются оплаченные заказы, отменённые подзаказы не входят; выручка — сумма подзаказов (по
+         *     блюдам: без доставки, скидок и баллов); названия — снимок RU. Колонки:
+         *     `revenue` — `date|venue|type, orders, revenue` (по точкам и типам — доходные сверху);
+         *     `average-check` — `date, orders, revenue, averageCheck` + строка `total`;
+         *     `top-dishes` — `dish, venue, qty, revenue` (20 позиций);
+         *     `cooking-time` — `venue, orders, avgMinutes, maxMinutes` (от «принял» до «готово», оплата не важна);
+         *     `hourly-load` — `hour, orders`, 24 строки по Бишкеку (все неотменённые заказы).
+         *     Заполняемость брони — `GET /api/admin/reports/booking-occupancy` в core. CSV — по `Accept: text/csv`
+         *     (UTF-8 с BOM, CRLF, `Content-Disposition: attachment`).
+         */
+        get: operations["manageGetReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings": {
         parameters: {
             query?: never;
@@ -923,6 +957,27 @@ export interface paths {
          * @description Частичное обновление по ключам из `docs/settings.md` (раздел order-service). Неизвестный ключ или неверный формат → 400.
          */
         put: operations["adminUpdateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Публичные флаги для фронта гостя
+         * @description R0 (ТЗ v1.0 §3): `guestQrOrdering` — может ли гость сам оформить заказ за столом по QR (настройка
+         *     `guest.qr_ordering.enabled`, по умолчанию `false`: заказ в зале принимает официант).
+         */
+        get: operations["getPublicConfig"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1121,6 +1176,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PublicConfig: {
+            guestQrOrdering: boolean;
+        };
         /**
          * Format: int64
          * @description Идентификатор `bigint` (решение владельца).
@@ -2708,7 +2766,10 @@ export interface operations {
     cashierCreateOrder: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Случайный ключ на одну попытку оформления (UUID с фронта), против двойного клика (ТЗ §6.3). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2718,6 +2779,7 @@ export interface operations {
             };
         };
         responses: {
+            200: components["responses"]["OrderCreated"];
             201: components["responses"]["OrderCreated"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -3127,6 +3189,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    manageGetReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Для `revenue` — по дням (по умолчанию), точкам или типам заказа; другие значения → 400. */
+                groupBy?: "day" | "venue" | "type";
+            };
+            header?: never;
+            path: {
+                report: "revenue" | "average-check" | "top-dishes" | "cooking-time" | "hourly-load";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Таблица отчёта */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportTable"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     adminGetSettings: {
         parameters: {
             query?: never;
@@ -3164,6 +3257,26 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getPublicConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Флаги */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicConfig"];
+                };
+            };
         };
     };
     getBoard: {

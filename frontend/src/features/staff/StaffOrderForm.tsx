@@ -70,7 +70,8 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
         comment: form.comment.trim() || null,
         consent: true,
       }
-      const headers = endpoint === '/api/orders' ? { 'Idempotency-Key': idempotencyKey } : undefined
+      // ключ на попытку и у кассы (ТЗ v1.0 §6.7): повтор после обрыва сети не создаёт второй заказ
+      const headers = { 'Idempotency-Key': idempotencyKey }
       const order = await api<OrderSchemas['PublicOrder']>('order', endpoint, { method: 'POST', headers, body: JSON.stringify(body) })
       if (form.payNow && markPaidPath) {
         await api('order', markPaidPath(order.id), { method: 'POST', body: JSON.stringify({ method: form.payNow }) })

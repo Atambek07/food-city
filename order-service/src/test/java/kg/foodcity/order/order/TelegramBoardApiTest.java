@@ -1,5 +1,7 @@
 package kg.foodcity.order.order;
 
+import java.util.UUID;
+
 import static kg.foodcity.order.order.CoreFixtures.pizza;
 import static kg.foodcity.order.order.CoreFixtures.plov;
 import static kg.foodcity.order.order.CoreFixtures.response;
@@ -269,7 +271,7 @@ class TelegramBoardApiTest extends OrderApiTestBase {
     }
 
     private ResultActions order(String lang) throws Exception {
-        return mvc.perform(post("/api/cashier/orders").header("Authorization", "Bearer " + CASHIER)
+        return mvc.perform(post("/api/cashier/orders").header("Authorization", "Bearer " + CASHIER).header("Idempotency-Key", UUID.randomUUID().toString())
                 .header("Accept-Language", lang).contentType(MediaType.APPLICATION_JSON)
                 .content(CreateOrderApiTest.body("PICKUP", "CASH", "+99655580" + String.format("%04d", seq++), "")));
     }

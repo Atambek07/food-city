@@ -127,6 +127,10 @@ public class OrderService {
         if (waiter && request.type() != OrderType.DINE_IN) {
             throw new BadRequestException("Официант оформляет только заказ за столом");
         }
+        // ТЗ v1.0 §3: в зале заказ принимает официант; гость по QR сам не заказывает, пока владелец не включит флаг
+        if (request.type() == OrderType.DINE_IN && !staff && !settings.getBoolean(SettingKey.GUEST_QR_ORDERING_ENABLED)) {
+            throw new ForbiddenException("Заказ за столом принимает официант");
+        }
         QuoteResult quote = validQuote(request, customerId(caller));
         // официант работает только в своём зале (ТЗ §4)
         if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
