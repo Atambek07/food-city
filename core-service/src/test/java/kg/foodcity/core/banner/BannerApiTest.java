@@ -3,6 +3,7 @@ package kg.foodcity.core.banner;
 import static kg.foodcity.core.StaffTokens.staff;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -180,9 +181,13 @@ class BannerApiTest {
         expectFieldError("""
                 {"title": {"kg": "Акция", "ru": "Акция"}}
                 """, "imageUrl", "Укажите ссылку на картинку");
-        expectFieldError("""
+        // у пробелов две ошибки сразу (пусто и не http) — порядок не задан, поэтому ищем нужную среди всех
+        send(post(URL), admin(), """
                 {"title": {"kg": "Акция", "ru": "Акция"}, "imageUrl": "  "}
-                """, "imageUrl", "Укажите ссылку на картинку");
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'imageUrl')].message",
+                        hasItem("Укажите ссылку на картинку")));
         expectFieldError(banner("\"link\": \"https://example.com/" + "a".repeat(481) + "\""),
                 "link", "Ссылка длиннее 500 символов");
         expectFieldError(banner("\"sortOrder\": -1"), "sortOrder", "Порядок не может быть отрицательным");
