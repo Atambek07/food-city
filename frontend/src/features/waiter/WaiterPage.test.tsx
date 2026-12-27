@@ -30,6 +30,8 @@ describe('WaiterPage', () => {
     const fetchMock = mockFetch({ 'GET /order/api/waiter/ready': [ticket], 'POST /order/api/waiter/venue-orders/15/served': { ...ticket, status: 'HANDED_OVER' } })
     const user = userEvent.setup()
     renderWithProviders(<WaiterPage />)
+    // R1: первая вкладка — «Столы», к подаче переходят сами
+    await user.click(await screen.findByRole('button', { name: 'К подаче · 1' }))
     expect(await screen.findByText('Стол 1-07')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'К подаче · 1' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: 'Подано' }))

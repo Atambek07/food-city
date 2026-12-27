@@ -14,24 +14,27 @@ import { TicketItems } from '../staff/TicketItems'
 import { minutesSince, PAY_METHODS, upsertById } from '../staff/roles'
 import { beep, useSound } from '../staff/sound'
 import { SoundUnlock } from '../staff/SoundUnlock'
+import { ShiftBar } from '../staff/ShiftBar'
+import { TablesTab } from './TablesTab'
 
 type Ticket = OrderSchemas['KitchenTicket']
-type Tab = 'ready' | 'table' | 'order'
+type Tab = 'tables' | 'ready' | 'table' | 'order'
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'tables', label: 'waiter.tabTables' },
   { id: 'ready', label: 'waiter.tabReady' },
   { id: 'table', label: 'waiter.tabTable' },
   { id: 'order', label: 'waiter.tabOrder' },
 ]
 
 /**
- * Официант /waiter (ТЗ С6а, дизайн V2-Waiter): телефон. К подаче своего зала (/topic/waiter/{hallId}) → «Подано»,
+ * Официант /waiter (ТЗ С6а, дизайн V2-Waiter): телефон. Смена и столы зала (R1, ТЗ v1.0 §6.3–6.4). К подаче своего зала (/topic/waiter/{hallId}) → «Подано»,
  * счёт стола по точкам и «Оплачено» нал/карта/QR, заказ за гостя у стола.
  */
 export function WaiterPage() {
   const { t } = useTranslation()
   const { hallId } = useClaims()
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<Tab>('ready')
+  const [tab, setTab] = useState<Tab>('tables')
   const [sound, setSound, soundLocked, unlockSound] = useSound('fc-waiter-sound')
   const [notice, setNotice] = useState('')
 
@@ -41,6 +44,7 @@ export function WaiterPage() {
     if (sound && isReady && !ready.data?.some((x) => x.id === ticket.id)) beep()
     queryClient.setQueryData<Ticket[]>(['waiter', 'ready'], (list = []) => (isReady ? upsertById(list, ticket) : list.filter((x) => x.id !== ticket.id)))
     void queryClient.invalidateQueries({ queryKey: ['waiter', 'bill'] })
+    void queryClient.invalidateQueries({ queryKey: ['visits'] })
   }, { onConnect: () => void queryClient.invalidateQueries({ queryKey: ['waiter'] }) })
 
   const count = ready.data?.length ?? 0
@@ -54,6 +58,7 @@ export function WaiterPage() {
       }
     >
       <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
+      <ShiftBar />
       {!hallId && <p role="alert" className="p-4">{t('waiter.noHall')}</p>}
       {/* переключатели разделов (aria-pressed), а не ARIA tabs: так честнее без tabpanel и стрелок */}
       <nav aria-label={t('waiter.title')} className="flex gap-1 overflow-x-auto bg-white px-2">
@@ -65,6 +70,7 @@ export function WaiterPage() {
       </nav>
       <main className="p-4">
         {notice && <p role="status" className="mb-3 rounded-xl bg-st-ready p-3 text-st-ready-ink">{notice}</p>}
+        {tab === 'tables' && <TablesTab onAddOrder={() => setTab('order')} />}
         {tab === 'ready' && <ReadyList tickets={ready.data} query={ready} />}
         {tab === 'table' && <TableBill />}
         {tab === 'order' && (

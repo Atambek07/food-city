@@ -58,6 +58,28 @@ public class CoreClient {
         }
     }
 
+    /** Стол по QR-токену (публичный {@code GET /api/tables/{qrToken}} в core): нет/выключен → 404, core недоступен → 503. */
+    public record TablePublic(Long id, String number, int capacity, HallRef hall) {
+    }
+
+    public record HallRef(Long id) {
+    }
+
+    public TablePublic table(String qrToken) {
+        try {
+            TablePublic table = restClient.get().uri("/api/tables/{token}", qrToken).retrieve().body(TablePublic.class);
+            if (table == null || table.hall() == null) {
+                throw new RestClientException("пустой ответ");
+            }
+            return table;
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new kg.foodcity.order.common.error.NotFoundException("Стол не найден");
+        } catch (RestClientException e) {
+            log.error("core /api/tables недоступен", e);
+            throw new ServiceUnavailableException("Сервис столов недоступен, попробуйте через минуту");
+        }
+    }
+
     public record VenueRatingRequest(java.math.BigDecimal ratingAvg, int ratingCount) {
     }
 

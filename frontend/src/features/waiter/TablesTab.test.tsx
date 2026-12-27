@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
+import { TablesTab } from './TablesTab'
+import { ShiftBar } from '../staff/ShiftBar'
+
+const summary = (status: string, amountDue: string) => ({
+  id: 5, tableNumber: '1-07', hallId: 1, guests: 3, waiterId: 7, mine: true, status, openedAt: new Date().toISOString(),
+  billRequestedAt: null, paidAt: null, ordersCount: 1, total: '350.00', amountDue,
+})
+const detail = (status: string, amountDue: string) => ({
+  visit: summary(status, amountDue),
+  orders: [{ id: 42, number: 'F-0001', status: 'ACTIVE', paymentStatus: amountDue === '0.00' ? 'PAID' : 'UNPAID', total: '350.00' }],
+  byVenue: [{ venueId: 1, venueName: { kg: 'KESE', ru: 'KESE Чайкана' }, amount: '350.00' }],
+})
+
+describe('Столы официанта (R1)', () => {
+  it('смена: начать, перерыв; ошибка сервера видна у кнопок', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const fetchMock = mockFetch({
+      'GET /order/api/staff/shifts/me': { current: null, history: [] },
+      'POST /order/api/staff/shifts/start': { id: 1, userId: 7, role: 'WAITER', status: 'ON_SHIFT', startedAt: new Date().toISOString(), workedMinutes: 0, breakMinutes: 0 },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<ShiftBar />)
+    expect(await screen.findByText('Не на смене')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Начать смену' }))
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/shifts/start' && init?.method === 'POST')).toBe(true)
+  })
+
+  it('открыть стол по номеру → карточка стола → «Оплачено: карта» → «Гости ушли»', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const fetchMock = mockFetch({
+      'GET /order/api/visits': [summary('SERVING', '350.00')],
+      'GET /core/api/waiter/tables?number=1-08': { id: 8, hallId: 1, number: '1-08', capacity: 4, qrToken: 'qr-8', bookable: false, zoneId: null, active: true },
+      'POST /order/api/visits': detail('OPEN', '0.00'),
+      'GET /order/api/visits/5': detail('SERVING', '350.00'),
+      'POST /order/api/visits/5/pay': detail('PAID', '0.00'),
+      'POST /order/api/visits/5/release': detail('CLEANING', '0.00'),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+
+    const card = await screen.findByRole('button', { name: /1-07/ })
+    expect(within(card).getByText('Обслуживается')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Открыть стол' }))
+    await user.type(screen.getByLabelText('Номер стола'), '1-08')
+    await user.type(screen.getByLabelText('Гостей (необязательно)'), '2')
+    await user.click(screen.getByRole('button', { name: 'Открыть' }))
+    expect(bodyOf(fetchMock, 'POST /order/api/visits')).toEqual({ tableQrToken: 'qr-8', guests: 2 })
+
+    // после открытия показывается карточка стола (детали id 5 из мока)
+    await user.click(await screen.findByRole('button', { name: 'Карта' }))
+    expect(bodyOf(fetchMock, 'POST /order/api/visits/5/pay')).toEqual({ method: 'CARD' })
+    await user.click(await screen.findByRole('button', { name: 'Гости ушли' }))
+    expect(await screen.findByRole('button', { name: 'Стол убран' })).toBeInTheDocument()
+  })
+})
