@@ -1,3 +1,4 @@
+import { AssignmentsSection } from './AssignmentsSection'
 import { SEAT_TYPES } from './seatTypes'
 import { LayoutEditor } from './layout/LayoutEditor'
 import { useState } from 'react'
@@ -15,7 +16,7 @@ import { AnalyticsSection } from './AnalyticsSection'
 import { CheckField, SelectField, TextField } from './Fields'
 import { QrDialog, QrPdfButton } from './QrDialog'
 
-const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables', 'analytics', 'reviews'] as const
+const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables', 'assignments', 'analytics', 'reviews'] as const
 
 /** Справочники для выпадающих списков — тот же ключ, что у списка раздела, поэтому обновляются вместе. */
 function useAdminList<T>(path: string) {
@@ -48,6 +49,7 @@ export function AdminPage() {
             <Route path="halls/:id/layout" element={<LayoutEditor />} />
             <Route path="zones" element={<ZonesSection />} />
             <Route path="tables" element={<TablesSection />} />
+            <Route path="assignments" element={<AssignmentsSection />} />
             <Route path="analytics" element={<AnalyticsSection />} />
             <Route path="reviews" element={<AdminReviewsSection />} />
           </Routes>

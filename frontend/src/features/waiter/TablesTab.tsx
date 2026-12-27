@@ -36,14 +36,37 @@ export function TablesTab({ onAddOrder }: { onAddOrder: (tableNumber: string) =>
   // открыть стол можно только на смене (сервер ответит 409) — вне смены кнопка спокойная и с подсказкой
   const shift = useQuery({ queryKey: ['shift', 'me'], queryFn: () => api<OrderSchemas['MyShifts']>('order', '/api/staff/shifts/me') })
   const onShift = shift.data?.current?.status === 'ON_SHIFT'
-  const [opening, setOpening] = useState(false)
+  const mine = useQuery({
+    queryKey: ['assignments', shift.data?.current?.id],
+    queryFn: () => api<string[]>('order', '/api/staff/assignments/me'),
+    enabled: !!shift.data?.current,
+    refetchInterval: 30_000,
+  })
+  const [opening, setOpening] = useState<string | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
   const list = visits.data ?? []
   return (
     <>
-      <button type="button" disabled={!onShift} onClick={() => setOpening(true)} className={`btn mb-2 min-h-13 w-full text-lg ${onShift ? 'btn-primary' : 'btn-secondary'}`}>{t('visit.open')}</button>
+      <button type="button" disabled={!onShift} onClick={() => setOpening('')} className={`btn mb-2 min-h-13 w-full text-lg ${onShift ? 'btn-primary' : 'btn-secondary'}`}>{t('visit.open')}</button>
       {!onShift && shift.data && <p className="mb-4 text-sm text-muted">{t(shift.data.current ? 'visit.onBreakHint' : 'visit.startShiftHint')}</p>}
       {onShift && <div className="mb-2" />}
+      <QueryState isLoading={mine.isLoading} error={mine.error} onRetry={() => void mine.refetch()} />
+      {!!mine.data?.length && (
+        <section className="mb-4 rounded-2xl bg-white p-4">
+          <h2 className="font-semibold">{t('assignment.mine')}</h2>
+          <ul className="mt-2 flex flex-wrap gap-3">
+            {mine.data.map(number => (
+              <li key={number} className="flex min-h-12 items-center gap-2">
+                <strong>{number}</strong>
+                {visits.isSuccess && !list.some(v => v.tableNumber === number) && (
+                  <button type="button" disabled={!onShift} className="btn btn-secondary min-h-12"
+                    aria-label={t('visit.openSubmit') + ' ' + number} onClick={() => setOpening(number)}>{t('visit.openSubmit')}</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <QueryState isLoading={visits.isLoading} error={visits.error} onRetry={() => void visits.refetch()} />
       {visits.data && list.length === 0 && <p className="text-muted">{t('visit.empty')}</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -63,16 +86,16 @@ export function TablesTab({ onAddOrder }: { onAddOrder: (tableNumber: string) =>
           </li>
         ))}
       </ul>
-      {opening && <OpenVisitDialog onClose={() => setOpening(false)} onOpened={(id) => { setOpening(false); setSelected(id) }} />}
+      {opening !== null && <OpenVisitDialog initialTable={opening} onClose={() => setOpening(null)} onOpened={(id) => { setOpening(null); setSelected(id) }} />}
       {selected != null && <VisitDialog id={selected} onClose={() => setSelected(null)} onAddOrder={(table) => { setSelected(null); onAddOrder(table) }} />}
     </>
   )
 }
 
-function OpenVisitDialog({ onClose, onOpened }: { onClose: () => void; onOpened: (id: number) => void }) {
+function OpenVisitDialog({ initialTable, onClose, onOpened }: { initialTable: string; onClose: () => void; onOpened: (id: number) => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [table, setTable] = useState('')
+  const [table, setTable] = useState(initialTable)
   const [guests, setGuests] = useState('')
   const open = useMutation({
     mutationFn: async () => {
