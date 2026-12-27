@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
@@ -54,9 +56,12 @@ public class KitchenService {
     private final Clock clock;
     private final SettingService settings;
 
+    private final AuditService audit;
+
     public KitchenService(VenueOrderRepository venueOrderRepository, OrderRepository orderRepository,
             OrderStatusService statusService, OrderNumberService numbers, OwnershipGuard ownershipGuard,
-            ApplicationEventPublisher events, Clock clock, SettingService settings) {
+            ApplicationEventPublisher events, Clock clock, SettingService settings, AuditService audit) {
+        this.audit = audit;
         this.venueOrderRepository = venueOrderRepository;
         this.orderRepository = orderRepository;
         this.statusService = statusService;
@@ -147,7 +152,9 @@ public class KitchenService {
     /** Отмена с причиной на любом этапе до выдачи (ТЗ §10). */
     public KitchenTicket cancel(Long venueOrderId, String reason, String cook) {
         checkOwnVenue(venueOrderId);
-        return ticket(statusService.cancel(venueOrderId, reason.strip(), cook));
+        KitchenTicket ticket = ticket(statusService.cancel(venueOrderId, reason.strip(), cook));
+        audit.record("VENUE_ORDER_CANCEL", "venue_order", venueOrderId, Map.of("reason", reason.strip()));
+        return ticket;
     }
 
     /** Чужая точка → 403 (order.yaml: «только подзаказы своей точки, иначе 403»), нет подзаказа → 404. */

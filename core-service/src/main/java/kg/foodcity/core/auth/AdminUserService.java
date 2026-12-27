@@ -1,6 +1,8 @@
 package kg.foodcity.core.auth;
 
 import java.util.List;
+import java.util.Map;
+import kg.foodcity.core.audit.AuditService;
 import kg.foodcity.core.auth.dto.UserRequest;
 import kg.foodcity.core.auth.dto.UserResponse;
 import kg.foodcity.core.common.error.BadRequestException;
@@ -27,8 +29,11 @@ public class AdminUserService {
     private final HallRepository hallRepository;
     private final PasswordEncoder passwordEncoder;
 
+    private final AuditService audit;
+
     public AdminUserService(AppUserRepository userRepository, VenueRepository venueRepository,
-            HallRepository hallRepository, PasswordEncoder passwordEncoder) {
+            HallRepository hallRepository, PasswordEncoder passwordEncoder, AuditService audit) {
+        this.audit = audit;
         this.userRepository = userRepository;
         this.venueRepository = venueRepository;
         this.hallRepository = hallRepository;
@@ -60,7 +65,10 @@ public class AdminUserService {
         }
         AppUser user = new AppUser();
         apply(request, email, user);
-        return UserResponse.from(userRepository.save(user));
+        AppUser saved = userRepository.save(user);
+        // без пароля и телефона: журнал читают люди, ПДн там не нужны
+        audit.record("USER_CREATE", "user", saved.getId(), Map.of("role", saved.getRole().name()));
+        return UserResponse.from(saved);
     }
 
     @Transactional
@@ -77,7 +85,11 @@ public class AdminUserService {
                 && (request.role() != Role.ADMIN || Boolean.FALSE.equals(request.active()))) {
             throw new ConflictException("Нельзя отключить себя или снять с себя роль ADMIN");
         }
+        Role oldRole = user.getRole();
+        boolean wasActive = user.isActive();
         apply(request, email, user);
+        audit.record("USER_UPDATE", "user", id, Map.of("oldRole", oldRole.name(), "role", user.getRole().name(),
+                "wasActive", wasActive, "active", user.isActive(), "passwordChanged", request.password() != null));
         return UserResponse.from(user);
     }
 
@@ -90,6 +102,7 @@ public class AdminUserService {
         try {
             userRepository.delete(user);
             userRepository.flush();
+            audit.record("USER_DELETE", "user", id, Map.of("role", user.getRole().name()));
         } catch (DataIntegrityViolationException e) {
             // На пользователя ссылаются другие таблицы (брони и т. п.): удалять нельзя, только отключить
             throw new ConflictException("У пользователя есть связанные данные, отключите его (active=false)");

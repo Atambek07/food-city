@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -501,5 +502,36 @@ class DishApiTest {
         category.setNameKg(nameRu);
         category.setNameRu(nameRu);
         return categoryRepository.save(category).getId();
+    }
+
+    @Test
+    void priceChangesAndStopListAreRecordedInAuditLog() throws Exception {
+        jdbc.execute("TRUNCATE audit_log");
+        long id = createdId(send(post(URL), manager(kese), dish(keseHot, "350")));
+        send(put(URL + "/" + id), manager(kese), withVersion(dish(keseHot, "390"), 0)).andExpect(status().isOk());
+        mvc.perform(patch(URL + "/" + id + "/availability").with(manager(kese))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"available\": false}"))
+                .andExpect(status().isOk());
+
+        // свежие сверху; автор — subject токена менеджера
+        mvc.perform(get("/api/admin/audit").param("entity", "dish").param("entityId", String.valueOf(id))
+                        .with(staff("ADMIN", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].action").value("DISH_AVAILABILITY"))
+                .andExpect(jsonPath("$[0].details.available").value(false))
+                .andExpect(jsonPath("$[1].action").value("DISH_UPDATE"))
+                .andExpect(jsonPath("$[1].details.oldPrice").value("350.00"))
+                .andExpect(jsonPath("$[1].details.price").value("390.00"))
+                .andExpect(jsonPath("$[2].action").value("DISH_CREATE"))
+                .andExpect(jsonPath("$[2].actorId").isNotEmpty());
+
+        // журнал читает только ADMIN
+        mvc.perform(get("/api/admin/audit").with(manager(kese))).andExpect(status().isForbidden());
+
+        // неудачное изменение (чужая версия) в журнал не попадает: запись в той же транзакции
+        send(put(URL + "/" + id), manager(kese), withVersion(dish(keseHot, "1"), 0)).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action = 'DISH_UPDATE'", Integer.class))
+                .isEqualTo(1);
     }
 }

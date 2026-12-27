@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
@@ -57,9 +58,12 @@ public class CashierService {
     private final TransactionTemplate tx;
     private final CourierDirectory couriers;
 
+    private final AuditService audit;
+
     public CashierService(OrderRepository orders, OrderService orderService, OrderStatusService statusService,
             PaymentService paymentService, PaymentRepository payments, OrderNumberService numbers,
-            PlatformTransactionManager txManager, CourierDirectory couriers) {
+            PlatformTransactionManager txManager, CourierDirectory couriers, AuditService audit) {
+        this.audit = audit;
         this.orders = orders;
         this.orderService = orderService;
         this.statusService = statusService;
@@ -133,13 +137,18 @@ public class CashierService {
      */
     @Transactional
     public StaffOrderResponse refund(Long orderId, String reason, String cashier) {
-        return toResponse(cancelRemaining(orderId, reason == null ? REFUND_REASON : reason, cashier, true));
+        String why = reason == null ? REFUND_REASON : reason;
+        StaffOrderResponse response = toResponse(cancelRemaining(orderId, why, cashier, true));
+        audit.record("ORDER_REFUND", "order", orderId, Map.of("reason", why));
+        return response;
     }
 
     /** Отмена неоплаченного заказа с причиной (решение AT-03 №20); оплаченный — только через возврат. */
     @Transactional
     public StaffOrderResponse cancel(Long orderId, String reason, String cashier) {
-        return toResponse(cancelRemaining(orderId, reason, cashier, false));
+        StaffOrderResponse response = toResponse(cancelRemaining(orderId, reason, cashier, false));
+        audit.record("ORDER_CANCEL", "order", orderId, Map.of("reason", reason));
+        return response;
     }
 
     /**
@@ -149,7 +158,10 @@ public class CashierService {
     @Transactional
     public StaffOrderResponse assignCourier(Long orderId, Long courierId, String cashier) {
         CourierDirectory.Courier courier = couriers.activeCourier(courierId);
-        return toResponse(statusService.sendToCourier(orderId, courier.id(), courier.name(), courier.phone(), cashier));
+        StaffOrderResponse response =
+                toResponse(statusService.sendToCourier(orderId, courier.id(), courier.name(), courier.phone(), cashier));
+        audit.record("COURIER_ASSIGN", "order", orderId, Map.of("courierId", courier.id()));
+        return response;
     }
 
     /** «Доставлено»: заказ завершён (наличная доставка — только после «Оплачено»). */

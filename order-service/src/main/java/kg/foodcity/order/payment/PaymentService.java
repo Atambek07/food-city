@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
+import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.ForbiddenException;
@@ -78,9 +79,12 @@ public class PaymentService implements PaymentTopicAccess {
     private final TransactionTemplate tx;
     private final Map<Payment.Provider, PaymentProvider> providers = new EnumMap<>(Payment.Provider.class);
 
+    private final AuditService audit;
+
     public PaymentService(PaymentRepository payments, OrderRepository orders, OrderStatusService statusService,
             SettingService settings, DbLock dbLock, ApplicationEventPublisher events, ObjectMapper objectMapper,
-            Clock clock, PlatformTransactionManager txManager, List<PaymentProvider> providerList) {
+            Clock clock, PlatformTransactionManager txManager, List<PaymentProvider> providerList, AuditService audit) {
+        this.audit = audit;
         this.payments = payments;
         this.orders = orders;
         this.statusService = statusService;
@@ -205,6 +209,7 @@ public class PaymentService implements PaymentTopicAccess {
         // платить нечего (всё отменено до оплаты или закрыто депозитом) — платежа нет, CHECK amount > 0
         if (amount.signum() > 0) {
             change(payments.save(Payment.onSite(orderId, amount, method, staffId, now())), Payment.Status.PAID);
+            audit.record("PAYMENT_ON_SITE", "order", orderId, Map.of("method", method.name(), "amount", amount.toPlainString()));
         }
         statusService.markPaid(orderId, staffId);
         return order;
