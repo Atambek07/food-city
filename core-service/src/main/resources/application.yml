@@ -30,6 +30,10 @@ spring:
 app:
   # Фото блюд: в Docker /app/files (volume core-files), отдаются как статика по GET /files/** (снаружи /core/files/**)
   files-dir: ${FILES_DIR:files}
+  # Демо-меню (BK-10): <dir>/menu/*.json грузит MenuSeedLoader, только в профиле demo-seed.
+  # Путь — от рабочей папки: в Docker это /app/seed (том ./seed:/app/seed:ro в compose.yaml)
+  seed:
+    dir: seed
   # Общий секрет подписи JWT (HS256): core выпускает токены, order проверяет (ADR 0002). Не короче 32 байт
   jwt-secret: ${JWT_SECRET}
   # Ключ межсервисных вызовов /internal/** (заголовок X-Internal-Key)
