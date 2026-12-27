@@ -611,6 +611,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои запросы за сутки: от меня, мне и всем в моём зале (R5a) */
+        get: operations["myStaffRequests"];
+        put?: never;
+        /**
+         * Создать запрос; HANDOVER — передать свой стол официанту своего зала (R5a)
+         * @description Только на смене. HANDOVER — только официант и только свой стол, адресат — официант своего зала на смене; один открытый запрос на стол (иначе 409). Без toUserId запрос видят все в зале.
+         */
+        post: operations["createStaffRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/requests/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Принять передачу стола: ответственный меняется сразу (R5a) */
+        post: operations["acceptStaffRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/requests/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отклонить (адресат) или отозвать (отправитель) (R5a) */
+        post: operations["declineStaffRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/requests/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Выполнено — не для передачи стола (R5a) */
+        post: operations["doneStaffRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/colleagues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Официанты моего зала на смене — кому передать стол (R5a) */
+        get: operations["staffColleagues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/venue-orders/{id}/rush": {
         parameters: {
             query?: never;
@@ -2189,6 +2278,37 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        /** @enum {string} */
+        StaffRequestType: "HANDOVER" | "HELP" | "CALL_ADMIN" | "EXTRA_STAFF" | "ORDER_PROBLEM" | "URGENT";
+        /** @description Запрос сотрудника (R5a, ТЗ v1.0 §6.5) */
+        StaffRequestView: {
+            /** Format: int64 */
+            id: number;
+            type: components["schemas"]["StaffRequestType"];
+            /** Format: int64 */
+            fromUserId: number;
+            fromName: string;
+            /** Format: int64 */
+            toUserId?: number | null;
+            toName?: string | null;
+            /** Format: int64 */
+            visitId?: number | null;
+            tableNumber?: string | null;
+            text?: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "DONE";
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Только у HANDOVER — когда передача станет просроченной (⚠ staff.handover.timeout)
+             */
+            expiresAt?: string | null;
+            /** @description Я отправитель */
+            mine: boolean;
+            /** @description Адресован мне (или всем в зале, кроме отправителя) */
+            forMe: boolean;
+        };
         /** @description Подзаказ + то, что повару и официанту нужно видеть крупно (тип, стол, «не оплачено»). */
         KitchenTicket: components["schemas"]["VenueOrder"] & {
             source: components["schemas"]["OrderSource"];
@@ -3323,6 +3443,162 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    myStaffRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Открытые сверху, новые выше */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"][];
+                };
+            };
+        };
+    };
+    createStaffRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    type: components["schemas"]["StaffRequestType"];
+                    /** Format: int64 */
+                    toUserId?: number | null;
+                    /** Format: int64 */
+                    visitId?: number | null;
+                    text?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Создан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    acceptStaffRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    declineStaffRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    doneStaffRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    staffColleagues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        userId: number;
+                        name: string;
+                        /** @enum {string} */
+                        status: "ON_SHIFT" | "ON_BREAK" | "CLOSED";
+                    }[];
+                };
+            };
         };
     };
     setVenueOrderRush: {

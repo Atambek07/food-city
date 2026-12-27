@@ -1,0 +1,265 @@
+package kg.foodcity.order.staffrequest;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import kg.foodcity.order.audit.AuditService;
+import kg.foodcity.order.common.error.BadRequestException;
+import kg.foodcity.order.common.error.ConflictException;
+import kg.foodcity.order.common.error.ForbiddenException;
+import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.common.ws.WsEvent;
+import kg.foodcity.order.setting.SettingKey;
+import kg.foodcity.order.setting.SettingService;
+import kg.foodcity.order.shift.ShiftService;
+import kg.foodcity.order.shift.StaffShift;
+import kg.foodcity.order.shift.StaffShiftRepository;
+import kg.foodcity.order.staffrequest.StaffRequest.Status;
+import kg.foodcity.order.staffrequest.StaffRequest.Type;
+import kg.foodcity.order.visit.TableVisit;
+import kg.foodcity.order.visit.TableVisitRepository;
+import kg.foodcity.order.visit.VisitStatus;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Запросы сотрудников и передача стола (R5a, ТЗ v1.0 §6.5). Передача: запрос → принимающий подтверждает → ответственный
+ * меняется в той же транзакции → журнал. Не подтвердили за {@code staff.handover.timeout} ⚠ — запрос просрочен, стол
+ * остаётся у прежнего официанта: стол никогда не остаётся без ответственного.
+ * <p>
+ * Блокировки: создание — строка визита, затем вставка запроса; подтверждение — строка запроса, затем строка визита.
+ * Оплата и действия со столом берут только строку визита, поэтому взаимной блокировки нет.
+ */
+@Service
+public class StaffRequestService {
+
+    private final StaffRequestRepository requests;
+    private final TableVisitRepository visits;
+    private final StaffShiftRepository shifts;
+    private final ShiftService shiftService;
+    private final SettingService settings;
+    private final AuditService audit;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    public StaffRequestService(StaffRequestRepository requests, TableVisitRepository visits, StaffShiftRepository shifts,
+            ShiftService shiftService, SettingService settings, AuditService audit, ApplicationEventPublisher events,
+            Clock clock) {
+        this.requests = requests;
+        this.visits = visits;
+        this.shifts = shifts;
+        this.shiftService = shiftService;
+        this.settings = settings;
+        this.audit = audit;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    public record CreateRequest(Type type, Long toUserId, Long visitId, String text) {
+    }
+
+    public record RequestView(Long id, Type type, Long fromUserId, String fromName, Long toUserId, String toName,
+            Long visitId, String tableNumber, String text, Status status, OffsetDateTime createdAt,
+            OffsetDateTime expiresAt, boolean mine, boolean forMe) {
+    }
+
+    public record Colleague(Long userId, String name, StaffShift.Status status) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<RequestView> mine(Jwt user) {
+        Long me = ShiftService.userId(user);
+        // shortcut: «за сутки» вместо рабочего дня — запросы короткоживущие, для смены этого хватает
+        return requests.findMine(me, hallOf(user), now().minusHours(24)).stream().map(r -> view(r, me)).toList();
+    }
+
+    /** Официанты моего зала на смене (кроме меня): кому можно передать стол. */
+    @Transactional(readOnly = true)
+    public List<Colleague> colleagues(Jwt user) {
+        Long me = ShiftService.userId(user);
+        Long hall = hallOf(user);
+        if (hall == null) {
+            return List.of();
+        }
+        return shifts.findOpenWaitersInHall(hall).stream().filter(s -> !s.getUserId().equals(me))
+                .map(s -> new Colleague(s.getUserId(), nameOrId(s.getUserName(), s.getUserId()), s.getStatus())).toList();
+    }
+
+    @Transactional
+    public RequestView create(CreateRequest body, Jwt user) {
+        if (body.type() == null) {
+            throw new BadRequestException("Укажите тип запроса");
+        }
+        String text = body.text() == null || body.text().isBlank() ? null : body.text().strip();
+        if (text != null && text.length() > 500) {
+            throw new BadRequestException("Текст длиннее 500 символов");
+        }
+        if (body.type() == Type.HANDOVER && !"WAITER".equals(user.getClaimAsString("role"))) {
+            throw new ForbiddenException("Передать стол может только официант");
+        }
+        Long me = ShiftService.userId(user);
+        shiftService.requireOnShift(me);
+        Long hall = hallOf(user);
+        String toName = null;
+        Long visitId = body.visitId();
+        if (body.type() == Type.HANDOVER) {
+            if (visitId == null || body.toUserId() == null) {
+                throw new BadRequestException("Укажите стол и кому передать");
+            }
+            if (body.toUserId().equals(me)) {
+                throw new BadRequestException("Стол уже ваш");
+            }
+            TableVisit visit = visits.findForUpdate(visitId).orElseThrow(() -> new NotFoundException("Стол не найден"));
+            if (!me.equals(visit.getWaiterId())) {
+                throw new ForbiddenException("Передать можно только свой стол");
+            }
+            if (visit.getStatus() == VisitStatus.CLOSED) {
+                throw new ConflictException("Стол уже закрыт");
+            }
+            StaffShift target = shifts.findOpen(body.toUserId())
+                    .filter(s -> "WAITER".equals(s.getRole()) && hall != null && hall.equals(s.getHallId()))
+                    .orElseThrow(() -> new ConflictException("Этот официант не на смене в вашем зале"));
+            toName = nameOrId(target.getUserName(), target.getUserId());
+        } else if (body.toUserId() != null) {
+            toName = shifts.findOpen(body.toUserId()).map(s -> nameOrId(s.getUserName(), s.getUserId()))
+                    .orElseThrow(() -> new ConflictException("Этот сотрудник не на смене"));
+        }
+        StaffRequest request = new StaffRequest(body.type(), me, user.getClaimAsString("name"), body.toUserId(), toName,
+                hall, visitId, text, now());
+        try {
+            requests.saveAndFlush(request);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("Этот стол уже ждёт подтверждения передачи");
+        }
+        audit.record("STAFF_REQUEST", "staff_request", request.getId(),
+                Map.of("type", body.type().name(), "to", body.toUserId() == null ? "all" : body.toUserId()));
+        notify(request);
+        return view(request, me);
+    }
+
+    /** Принимающий подтверждает передачу: ответственный за стол меняется в этой же транзакции. */
+    @Transactional
+    public RequestView accept(Long id, Jwt user) {
+        Long me = ShiftService.userId(user);
+        StaffRequest request = lockOpen(id);
+        if (request.getType() != Type.HANDOVER) {
+            throw new ConflictException("Это не передача стола: отметьте «Выполнено»");
+        }
+        if (!me.equals(request.getToUserId())) {
+            throw new ForbiddenException("Запрос адресован другому сотруднику");
+        }
+        // статус EXPIRED ставит планировщик: запись здесь откатилась бы вместе с ответом 409
+        if (expired(request)) {
+            throw new ConflictException("Запрос просрочен: стол остался у прежнего официанта");
+        }
+        shiftService.requireOnShift(me);
+        TableVisit visit = visits.findForUpdate(request.getVisitId()).orElseThrow(() -> new NotFoundException("Стол не найден"));
+        if (!request.getFromUserId().equals(visit.getWaiterId()) || visit.getStatus() == VisitStatus.CLOSED) {
+            throw new ConflictException("Стол уже передан или закрыт: отклоните запрос");
+        }
+        visit.handOverTo(me);
+        request.resolve(Status.ACCEPTED, me, now());
+        audit.record("VISIT_HANDOVER", "visit", visit.getId(),
+                Map.of("from", request.getFromUserId(), "to", me, "table", visit.getTableNumber()));
+        notify(request);
+        return view(request, me);
+    }
+
+    /** Принимающий отказывается или отправитель отзывает: стол остаётся у прежнего. */
+    @Transactional
+    public RequestView decline(Long id, Jwt user) {
+        Long me = ShiftService.userId(user);
+        StaffRequest request = lockOpen(id);
+        if (!me.equals(request.getToUserId()) && !me.equals(request.getFromUserId())) {
+            throw new ForbiddenException("Запрос адресован другому сотруднику");
+        }
+        request.resolve(Status.DECLINED, me, now());
+        notify(request);
+        return view(request, me);
+    }
+
+    /** Помощь оказана, вопрос решён: отмечает адресат (или любой в зале, если запрос всем) или отправитель. */
+    @Transactional
+    public RequestView done(Long id, Jwt user) {
+        Long me = ShiftService.userId(user);
+        StaffRequest request = lockOpen(id);
+        if (request.getType() == Type.HANDOVER) {
+            throw new ConflictException("Передачу стола подтверждают или отклоняют");
+        }
+        boolean addressee = request.getToUserId() == null
+                ? request.getHallId() == null || request.getHallId().equals(hallOf(user))
+                : me.equals(request.getToUserId());
+        if (!addressee && !me.equals(request.getFromUserId())) {
+            throw new ForbiddenException("Запрос адресован другому сотруднику");
+        }
+        request.resolve(Status.DONE, me, now());
+        notify(request);
+        return view(request, me);
+    }
+
+    /** Планировщик: передачи, которые не подтвердили вовремя, — просрочены. */
+    @Transactional
+    public void expire(Long id) {
+        requests.findForUpdate(id).filter(r -> r.getStatus() == Status.OPEN && expired(r)).ifPresent(r -> {
+            r.resolve(Status.EXPIRED, null, now());
+            audit.record("HANDOVER_EXPIRED", "staff_request", r.getId(), Map.of("visit", r.getVisitId()));
+            notify(r);
+        });
+    }
+
+    List<Long> overdueHandovers() {
+        return requests.findOverdueHandoverIds(now().minus(settings.getDuration(SettingKey.STAFF_HANDOVER_TIMEOUT)));
+    }
+
+    private StaffRequest lockOpen(Long id) {
+        StaffRequest request = requests.findForUpdate(id).orElseThrow(() -> new NotFoundException("Запрос не найден"));
+        if (request.getStatus() != Status.OPEN) {
+            throw new ConflictException("Запрос уже закрыт");
+        }
+        return request;
+    }
+
+    private boolean expired(StaffRequest request) {
+        return request.getType() == Type.HANDOVER && !now().isBefore(expiresAt(request));
+    }
+
+    private OffsetDateTime expiresAt(StaffRequest request) {
+        return request.getCreatedAt().plus(settings.getDuration(SettingKey.STAFF_HANDOVER_TIMEOUT));
+    }
+
+    /** В топик — только id: текст запроса клиент берёт по API со своими правами. */
+    private void notify(StaffRequest request) {
+        Map<String, Object> payload = Map.of("id", request.getId(), "status", request.getStatus().name());
+        if (request.getToUserId() != null) {
+            events.publishEvent(new WsEvent("/topic/staff/" + request.getToUserId(), payload));
+        } else if (request.getHallId() != null) {
+            events.publishEvent(new WsEvent("/topic/staff-hall/" + request.getHallId(), payload));
+        }
+        events.publishEvent(new WsEvent("/topic/staff/" + request.getFromUserId(), payload));
+    }
+
+    private RequestView view(StaffRequest r, Long me) {
+        String table = r.getVisitId() == null ? null : visits.findById(r.getVisitId()).map(TableVisit::getTableNumber).orElse(null);
+        return new RequestView(r.getId(), r.getType(), r.getFromUserId(), nameOrId(r.getFromName(), r.getFromUserId()),
+                r.getToUserId(), r.getToName(), r.getVisitId(), table, r.getText(), r.getStatus(), r.getCreatedAt(),
+                r.getType() == Type.HANDOVER ? expiresAt(r) : null, me.equals(r.getFromUserId()),
+                r.getToUserId() == null ? !me.equals(r.getFromUserId()) : me.equals(r.getToUserId()));
+    }
+
+    private static String nameOrId(String name, Long id) {
+        return name == null || name.isBlank() ? "№" + id : name;
+    }
+
+    private static Long hallOf(Jwt user) {
+        Number hall = user.getClaim("hallId");
+        return hall == null ? null : hall.longValue();
+    }
+
+    private OffsetDateTime now() {
+        return OffsetDateTime.now(clock);
+    }
+}

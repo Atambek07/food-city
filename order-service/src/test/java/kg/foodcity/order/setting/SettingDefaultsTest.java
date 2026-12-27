@@ -39,6 +39,7 @@ class SettingDefaultsTest {
         assertThat(settings.getDuration(TELEGRAM_SUBSCRIPTION_RETENTION)).isEqualTo(Duration.ofDays(30));
         assertThat(settings.getBoolean(GUEST_QR_ORDERING_ENABLED)).isFalse(); // V17: заказ в зале принимает официант
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
-        assertThat(SettingKey.values()).hasSize(13);
+        assertThat(settings.getDuration(STAFF_HANDOVER_TIMEOUT)).isEqualTo(Duration.ofMinutes(10)); // V27, ⚠ N минут
+        assertThat(SettingKey.values()).hasSize(14);
     }
 }
