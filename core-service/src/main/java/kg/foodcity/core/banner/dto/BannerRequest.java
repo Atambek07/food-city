@@ -3,6 +3,7 @@ package kg.foodcity.core.banner.dto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
@@ -21,9 +22,12 @@ public record BannerRequest(
 
         // картинку файлом не загружаем: только ссылка (вопрос в карточке BK-11); предел длины — как у логотипа точки
         @NotBlank(message = "Укажите ссылку на картинку")
-        @Size(max = 500, message = "Ссылка длиннее 500 символов") String imageUrl,
+        @Size(max = 500, message = "Ссылка длиннее 500 символов")
+        @Pattern(regexp = URL_PATTERN, message = URL_MESSAGE) String imageUrl,
 
-        @Size(max = 500, message = "Ссылка длиннее 500 символов") String link,
+        // необязательное поле: @Pattern пропускает null сам
+        @Size(max = 500, message = "Ссылка длиннее 500 символов")
+        @Pattern(regexp = URL_PATTERN, message = URL_MESSAGE) String link,
 
         OffsetDateTime startsAt,
 
@@ -31,4 +35,12 @@ public record BannerRequest(
 
         // примитив: поле не пришло в JSON → 0, как DEFAULT в таблице
         @PositiveOrZero(message = "Порядок не может быть отрицательным") int sortOrder) {
+
+    /**
+     * Только http(s) и пути своего сайта (BK-11a). Фронт кладёт ссылку в {@code href} и {@code src}:
+     * {@code javascript:} или {@code data:} там выполнили бы чужой код в браузере гостя (XSS).
+     */
+    static final String URL_PATTERN = "^(https?://|/).*";
+
+    static final String URL_MESSAGE = "Ссылка должна начинаться с http://, https:// или /";
 }
