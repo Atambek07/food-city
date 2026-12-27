@@ -55,6 +55,7 @@ export function AdminPage() {
 }
 
 const yesNo = (t: (k: string) => string, v: boolean) => (v ? t('admin.yes') : t('admin.no'))
+const SEAT_TYPES = ['SOFA_4', 'CHAIRS_4', 'CHAIRS_2', 'ROUND_SOFA_4', 'WALL_SOFA_2'] as const
 
 function VenuesSection() {
   const { t } = useTranslation()
@@ -170,15 +171,29 @@ function TablesSection() {
           </>
         }
         columns={[
-          { header: t('admin.number'), cell: (x) => <span className="font-semibold">{x.number}</span> },
+          {
+            header: t('admin.number'),
+            cell: (x) => (
+              <span className="font-semibold">
+                {x.number}
+                {/* ТЗ v1.0 §6.8: реальной планировки нет — демо-стол помечен текстом, а не только цветом */}
+                {x.demo && <span className="ml-2 rounded border border-muted/50 px-1.5 text-xs font-medium text-muted">DEMO</span>}
+              </span>
+            ),
+          },
           { header: t('admin.hall'), cell: (x) => hallName(x.hallId) },
           { header: t('admin.capacity'), cell: (x) => x.capacity },
+          { header: t('admin.seatType'), cell: (x) => (x.seatType ? t(`admin.seatTypes.${x.seatType}`) : '—') },
           { header: t('admin.bookable'), cell: (x) => yesNo(t, x.bookable) },
           { header: t('admin.zone'), cell: (x) => l(zones.find((z) => z.id === x.zoneId)?.name) || '—' },
           { header: t('admin.active'), cell: (x) => yesNo(t, x.active) },
         ]}
-        empty={{ hallId: Number(hallId) || 0, number: '', capacity: 4, bookable: true, active: true }}
-        toRequest={(x) => ({ hallId: x.hallId, number: x.number, capacity: x.capacity, bookable: x.bookable, zoneId: x.zoneId, active: x.active })}
+        empty={{ hallId: Number(hallId) || 0, number: '', capacity: 4, bookable: true, active: true, demo: false }}
+        toRequest={(x) => ({
+          hallId: x.hallId, number: x.number, capacity: x.capacity, bookable: x.bookable, zoneId: x.zoneId, active: x.active,
+          // координаты плана правит редактор планировки (R9); форма переносит их как есть — PUT заменяет запись целиком
+          seatType: x.seatType, shape: x.shape, x: x.x, y: x.y, rotation: x.rotation, width: x.width, height: x.height, demo: x.demo,
+        })}
         form={(x, set) => (
           <>
             <SelectField label={t('admin.hall')} value={x.hallId || ''} onChange={(s) => set({ hallId: Number(s), zoneId: null })} required>
@@ -192,7 +207,12 @@ function TablesSection() {
               {zones.filter((z) => z.hallId === x.hallId).map((z) => <option key={z.id} value={z.id}>{l(z.name)}</option>)}
             </SelectField>
             <CheckField label={t('admin.bookable')} checked={x.bookable} onChange={(bookable) => set({ bookable })} />
-            <CheckField label={t('admin.active')} checked={x.active} onChange={(active) => set({ active })} />
+            <CheckField label={t('admin.active')} checked={x.active ?? true} onChange={(active) => set({ active })} />
+            <SelectField label={t('admin.seatType')} value={x.seatType ?? ''} onChange={(s) => set({ seatType: (s || null) as Schemas['TableRequest']['seatType'] })}>
+              <option value="">{t('admin.seatTypeNone')}</option>
+              {SEAT_TYPES.map((st) => <option key={st} value={st}>{t(`admin.seatTypes.${st}`)}</option>)}
+            </SelectField>
+            <CheckField label={t('admin.demo')} checked={x.demo ?? false} onChange={(demo) => set({ demo })} />
           </>
         )}
         rowActions={(x) => <button type="button" onClick={() => setQr(x)} className="btn btn-secondary">{t('admin.qr')}</button>}

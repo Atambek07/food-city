@@ -176,5 +176,13 @@ public class TableService {
         table.setZoneId(request.zoneId());
         // Поле не пришло → стол в работе (default true из контракта)
         table.setActive(request.active() == null || request.active());
+        table.setSeatType(request.seatType());
+        table.setShape(request.shape());
+        table.setPosX(request.x());
+        table.setPosY(request.y());
+        table.setRotation(request.rotation() == null ? 0 : request.rotation());
+        table.setWidth(request.width());
+        table.setHeight(request.height());
+        table.setDemo(Boolean.TRUE.equals(request.demo()));
     }
 }
