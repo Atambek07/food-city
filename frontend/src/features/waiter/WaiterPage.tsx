@@ -8,6 +8,7 @@ import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
+import { StaffChat } from '../staff/StaffChat'
 import { StaffShell } from '../staff/StaffShell'
 import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { TicketItems } from '../staff/TicketItems'
@@ -20,10 +21,11 @@ import { TablesTab } from './TablesTab'
 import { StaffRequests, useStaffRequests } from '../staff/StaffRequests'
 
 type Ticket = OrderSchemas['KitchenTicket']
-type Tab = 'tables' | 'ready' | 'table' | 'order' | 'requests'
+type Tab = 'tables' | 'ready' | 'table' | 'order' | 'requests' | 'chat'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'tables', label: 'waiter.tabTables' },
   { id: 'requests', label: 'waiter.tabRequests' },
+  { id: 'chat', label: 'staffChat.title' },
   { id: 'ready', label: 'waiter.tabReady' },
   { id: 'table', label: 'waiter.tabTable' },
   { id: 'order', label: 'waiter.tabOrder' },
@@ -82,6 +84,7 @@ export function WaiterPage() {
         {notice && <p role="status" className="mb-3 rounded-xl bg-st-ready p-3 text-st-ready-ink">{notice}</p>}
         {tab === 'tables' && <TablesTab onAddOrder={(table) => { setOrderTable(table); setTab('order') }} />}
         {tab === 'ready' && <ReadyList tickets={ready.data} query={ready} />}
+        {tab === 'chat' && <StaffChat />}
         {tab === 'requests' && <StaffRequests query={requests.query} />}
         {tab === 'table' && <TableBill />}
         {tab === 'order' && (

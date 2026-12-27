@@ -68,6 +68,19 @@ class StompAuthInterceptorTest {
     }
 
     @Test
+    void staffChatAndPersonalTopics() {
+        var waiter = staff("WAITER", "hallId", 1);
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/staff-chat", staff("COOK", "venueId", 2)))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/staff/15", waiter)).doesNotThrowAnyException();
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/staff-hall/1", waiter)).doesNotThrowAnyException();
+        assertDenied("/topic/staff-hall/2", waiter);
+        assertDenied("/topic/staff/16", waiter);
+        assertDenied("/topic/staff/*", waiter);
+        assertDenied("/topic/staff-chat", null);
+    }
+
+    @Test
     void waiterAndCashierTopicsByRole() {
         assertThatCode(() -> interceptor.checkSubscribe("/topic/waiter/1", staff("WAITER", "hallId", 1)))
                 .doesNotThrowAnyException();

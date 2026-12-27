@@ -109,6 +109,11 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             requireClaim(staff(user, "WAITER"), "hallId", waiter.group(1));
             return;
         }
+        // R5b: общий чат смены — всем сотрудникам на смене
+        if (destination.equals("/topic/staff-chat")) {
+            staff(user, "WAITER", "CASHIER", "COOK", "VENUE_MANAGER");
+            return;
+        }
         // R5a: личный топик сотрудника — только его собственный id; топик зала — по claim hallId
         Matcher personal = STAFF.matcher(destination);
         if (personal.matches()) {

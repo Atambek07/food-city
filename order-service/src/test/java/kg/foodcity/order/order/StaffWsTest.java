@@ -8,6 +8,8 @@ import static kg.foodcity.order.order.CoreFixtures.table;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.lang.reflect.Type;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.MediaType;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
@@ -87,6 +90,38 @@ class StaffWsTest extends OrderApiTestBase {
                 // сессия уже закрыта сервером
             }
         }
+    }
+
+    @Test
+    void staffChatAndCoverSendOnlyKindAndId() throws Exception {
+        var sender = subscribe(connect(waiter(1)), "/topic/staff/7");
+        var recipient = subscribe(connect(TestJwt.access("60", "WAITER", Map.of("hallId", 1))), "/topic/staff/60");
+        var common = subscribe(connect(waiter(1)), "/topic/staff-chat");
+        String auth = "Bearer " + waiter(1);
+        mvc.perform(post("/api/staff/chat").header("Authorization", auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Всем\"}"))
+                .andExpect(status().isCreated());
+        assertSignal(next(common), "chat");
+        mvc.perform(post("/api/staff/chat").header("Authorization", auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Личное\",\"toUserId\":60}"))
+                .andExpect(status().isCreated());
+        JsonNode personal = next(recipient);
+        assertSignal(personal, "chat");
+        assertThat(next(sender)).isEqualTo(personal);
+        mvc.perform(post("/api/staff/shifts/break/start").header("Authorization", auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"substituteUserId\":60}"))
+                .andExpect(status().isOk());
+        JsonNode start = next(recipient);
+        assertSignal(start, "cover");
+        mvc.perform(post("/api/staff/shifts/break/end").header("Authorization", auth)).andExpect(status().isOk());
+        assertThat(next(recipient)).isEqualTo(start);
+        assertThat(common).isEmpty();
+    }
+
+    private static void assertSignal(JsonNode signal, String kind) {
+        assertThat(signal.size()).isEqualTo(2);
+        assertThat(signal.path("kind").asText()).isEqualTo(kind);
+        assertThat(signal.path("id").asLong()).isPositive();
     }
 
     @Test
