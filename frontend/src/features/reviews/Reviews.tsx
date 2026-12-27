@@ -80,7 +80,7 @@ export function VenueReviews({ venueId }: { venueId: number }) {
   if (!list.data?.length) return null
   return (
     <section aria-labelledby="venue-reviews" className="mt-6">
-      <h2 id="venue-reviews" className="mb-2 text-xl font-bold">{t('reviews.title')}</h2>
+      <h2 id="venue-reviews" className="mb-2 text-xl font-semibold">{t('reviews.title')}</h2>
       <ul className="grid gap-2">{list.data.slice(0, 10).map((r) => <ReviewCard key={r.id} review={r} />)}</ul>
     </section>
   )
@@ -100,7 +100,7 @@ export function ManageReviewsPage({ tabs }: { tabs: ReactNode }) {
   return (
     <StaffShell title={t('reviews.title')} actions={tabs}>
       <div className="p-4 lg:p-8">
-        <h2 className="mb-4 text-2xl font-bold">{t('reviews.title')}</h2>
+        <h2 className="mb-4 text-2xl font-semibold">{t('reviews.title')}</h2>
         <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} />
         {reply.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{reply.error.message}</p>}
         {list.data?.length === 0 && <p className="text-muted">{t('reviews.none')}</p>}
@@ -149,7 +149,7 @@ export function AdminReviewsSection() {
   return (
     <section aria-labelledby="admin-section">
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <h2 id="admin-section" className="mr-auto text-2xl font-bold">{t('reviews.title')}</h2>
+        <h2 id="admin-section" className="mr-auto text-2xl font-semibold">{t('reviews.title')}</h2>
         <label className="font-medium">{t('admin.venue')}
           <select value={current} onChange={(e) => setVenueId(e.target.value)} className="field mt-1">
             {venues.data?.map((v) => <option key={v.id} value={v.id}>{l(v.name)}</option>)}

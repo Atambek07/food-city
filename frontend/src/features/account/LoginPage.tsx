@@ -28,7 +28,7 @@ export function LoginPage() {
   return (
     <main className="mx-auto grid max-w-md gap-4 p-6">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('account.loginTitle')}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{t('account.loginTitle')}</h1>
         <p className="mt-1 text-muted">{t('account.loginWhy')}</p>
       </div>
       <form

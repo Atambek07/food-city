@@ -147,7 +147,7 @@ export function CheckoutPage() {
   if (lines.length === 0) {
     return (
       <main className="flex flex-col items-center gap-4 p-8 text-center">
-        <h1 className="text-2xl font-extrabold">{t('cart.empty')}</h1>
+        <h1 className="text-2xl font-semibold">{t('cart.empty')}</h1>
         <Link to="/" className="btn btn-primary">{t('cart.toMenu')}</Link>
       </main>
     )
@@ -165,7 +165,7 @@ export function CheckoutPage() {
     <main className="p-4 pb-36">
       <div className="flex items-center gap-2">
         <Link to="/cart" aria-label={t('checkout.backToCart')} className="flex h-11 w-11 items-center justify-center rounded-full text-xl"><span aria-hidden="true">←</span></Link>
-        <h1 className="text-2xl font-extrabold">{t('checkout.title')}</h1>
+        <h1 className="text-2xl font-semibold">{t('checkout.title')}</h1>
       </div>
 
       <form
@@ -188,20 +188,20 @@ export function CheckoutPage() {
         </fieldset>
 
         {type === 'DINE_IN' && table && (
-          <fieldset className="grid gap-2 rounded-3xl bg-white p-4">
-            <legend className="float-left mb-1 font-bold">{t('table.badge', { number: table.number, hall: l(table.hallName) })}</legend>
+          <fieldset className="grid gap-2 rounded-2xl bg-white p-4">
+            <legend className="float-left mb-1 font-semibold">{t('table.badge', { number: table.number, hall: l(table.hallName) })}</legend>
             <Radio name="serve" checked={serveToTable} onChange={() => setServeToTable(true)} label={t('checkout.serveToTable')} />
             <Radio name="serve" checked={!serveToTable} onChange={() => setServeToTable(false)} label={t('checkout.selfPickup')} />
           </fieldset>
         )}
 
         {type === 'PICKUP' && (
-          <p className="rounded-3xl bg-peach p-4">{t('checkout.pickupHint')}</p>
+          <p className="rounded-2xl bg-peach p-4">{t('checkout.pickupHint')}</p>
         )}
 
         {type === 'PREORDER' && (
-          <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
-            <legend className="float-left font-bold">{t('checkout.when')}</legend>
+          <fieldset className="grid gap-3 rounded-2xl bg-white p-4">
+            <legend className="float-left font-semibold">{t('checkout.when')}</legend>
             <div className="clear-both grid grid-cols-2 gap-2">
               {days.map((d, i) => (
                 <button key={d.date} type="button" aria-pressed={dayIndex === i} onClick={() => { setDayIndex(i); setSlot(null) }} className={`btn ${dayIndex === i ? 'btn-primary' : 'btn-secondary'}`}>
@@ -229,8 +229,8 @@ export function CheckoutPage() {
         )}
 
         {type === 'DELIVERY' && (
-          <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
-            <legend className="float-left font-bold">{t('checkout.address')}</legend>
+          <fieldset className="grid gap-3 rounded-2xl bg-white p-4">
+            <legend className="float-left font-semibold">{t('checkout.address')}</legend>
             <label className="clear-both block font-medium">{t('checkout.street')}
               <input value={address.address} onChange={(e) => setAddr({ address: e.target.value })} onBlur={commitAddress} required maxLength={300} autoComplete="street-address" className="field mt-1" />
             </label>
@@ -252,8 +252,8 @@ export function CheckoutPage() {
           </fieldset>
         )}
 
-        <fieldset className="grid gap-3 rounded-3xl bg-white p-4">
-          <legend className="float-left font-bold">{t('checkout.contacts')}</legend>
+        <fieldset className="grid gap-3 rounded-2xl bg-white p-4">
+          <legend className="float-left font-semibold">{t('checkout.contacts')}</legend>
           <label className="clear-both block font-medium">{t('form.name')}
             <input value={contact.name} onChange={(e) => set({ name: e.target.value })} required maxLength={100} autoComplete="name" className="field mt-1" />
           </label>
@@ -263,36 +263,36 @@ export function CheckoutPage() {
           </label>
         </fieldset>
 
-        <fieldset className="grid gap-2 rounded-3xl bg-white p-4">
-          <legend className="float-left mb-1 font-bold">{t('checkout.payment')}</legend>
+        <fieldset className="grid gap-2 rounded-2xl bg-white p-4">
+          <legend className="float-left mb-1 font-semibold">{t('checkout.payment')}</legend>
           <Radio name="payment" checked={payment === 'ONLINE'} onChange={() => setPayment('ONLINE')} label={t('checkout.payOnline')} />
           <Radio name="payment" checked={payment === 'CASH'} onChange={() => setPayment('CASH')} label={t(`checkout.payCash.${type}`)} />
         </fieldset>
 
-        <div className="grid gap-2 rounded-3xl bg-white p-4">
+        <div className="grid gap-2 rounded-2xl bg-white p-4">
           <label className="flex min-h-11 items-start gap-3 font-medium">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required className="mt-1 h-6 w-6 shrink-0 accent-brand" />
-            <span>{t('consent.label')} <span className="text-sm font-normal text-muted">{t('consent.lawyer')}</span></span>
+            <span>{t('consent.label')}</span>
           </label>
           <Link to="/privacy" className="ml-9 inline-flex min-h-11 items-center font-semibold text-brand underline">{t('consent.policy')}</Link>
         </div>
 
         {customer && loyalty.data && toCents(loyalty.data.balance) > 0 && (
-          <label className="grid gap-1 rounded-3xl bg-white p-4 font-medium">
+          <label className="grid gap-1 rounded-2xl bg-white p-4 font-medium">
             {t('loyalty.pay', { balance: money(loyalty.data.balance) })}
             <input type="number" min={0} step="0.01" inputMode="decimal" value={points} onChange={(e) => setPoints(e.target.value)} className="field" />
             <span className="text-sm font-normal text-muted">{t('loyalty.payHint')}</span>
           </label>
         )}
 
-        <section aria-label={t('cart.summary')} className="grid gap-1 rounded-3xl bg-white p-4">
+        <section aria-label={t('cart.summary')} className="grid gap-1 rounded-2xl bg-white p-4">
           {quote.data && (
             <>
               <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(quote.data.subtotal)}</span></p>
               {toCents(quote.data.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(quote.data.discount)}</span></p>}
               {toCents(quote.data.pointsUsed) > 0 && <p className="flex justify-between"><span>{t('loyalty.used')}</span><span className="tabular-nums">−{money(quote.data.pointsUsed)}</span></p>}
               {type === 'DELIVERY' && <p className="flex justify-between"><span>{t('checkout.deliveryFee')}</span><span className="tabular-nums">{money(quote.data.deliveryFee)}</span></p>}
-              <p className="flex justify-between text-lg font-extrabold"><span>{t('cart.total')}</span><span data-testid="checkout-total" className="tabular-nums">{quote.isPlaceholderData ? '…' : money(quote.data.total)}</span></p>
+              <p className="flex justify-between text-lg font-semibold"><span>{t('cart.total')}</span><span data-testid="checkout-total" className="tabular-nums">{quote.isPlaceholderData ? '…' : money(quote.data.total)}</span></p>
             </>
           )}
           {quote.error && <p role="alert">{problemText(quote.error, t)}</p>}

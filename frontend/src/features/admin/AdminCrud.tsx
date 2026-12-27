@@ -44,7 +44,7 @@ export function AdminCrud<T extends { id: number }, R>({ title, path, listQuery 
   return (
     <section aria-labelledby="admin-section">
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <h2 id="admin-section" className="mr-auto text-2xl font-bold">{title}</h2>
+        <h2 id="admin-section" className="mr-auto text-2xl font-semibold">{title}</h2>
         {filters}
         <button type="button" onClick={() => setEditing({ id: null, value: empty })} className="btn btn-primary">{t('admin.add')}</button>
       </div>

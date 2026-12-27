@@ -46,18 +46,18 @@ export function MePage() {
   return (
     <main className="grid gap-4 p-4 pb-10">
       {accessToken ? (
-        <section aria-label={t('account.profile')} className="rounded-3xl bg-peach p-4">
+        <section aria-label={t('account.profile')} className="rounded-2xl bg-peach p-4">
           <QueryState isLoading={me.isLoading} error={me.error} onRetry={() => void me.refetch()} />
           {me.data && (
             <>
-              <h1 className="text-2xl font-extrabold">{me.data.name}</h1>
+              <h1 className="text-2xl font-semibold">{me.data.name}</h1>
               <p className="tabular-nums text-muted">{me.data.phone}</p>
             </>
           )}
         </section>
       ) : (
-        <section className="rounded-3xl bg-peach p-4">
-          <h1 className="text-2xl font-extrabold">{t('nav.myOrders')}</h1>
+        <section className="rounded-2xl bg-peach p-4">
+          <h1 className="text-2xl font-semibold">{t('nav.myOrders')}</h1>
           <p className="mt-1">{t('account.loginForHistory')}</p>
           <Link to="/login?next=/me" className="btn btn-primary mt-3 w-full">{t('nav.login')}</Link>
         </section>
@@ -67,14 +67,14 @@ export function MePage() {
 
       {accessToken && (
         <section aria-label={t('account.orders')}>
-          <h2 className="mb-2 text-lg font-bold">{t('account.orders')}</h2>
+          <h2 className="mb-2 text-lg font-semibold">{t('account.orders')}</h2>
           <QueryState isLoading={orders.isLoading} error={orders.error} onRetry={() => void orders.refetch()} />
           {orders.data?.length === 0 && <p className="text-muted">{t('account.noOrders')}</p>}
           <ul className="grid gap-2">
             {orders.data?.map((o) => (
               <li key={o.id}>
                 <Link to={`/o/${encodeURIComponent(o.publicToken)}`} className="block rounded-2xl bg-white p-4">
-                  <span className="flex justify-between font-bold">
+                  <span className="flex justify-between font-semibold">
                     <span>{o.number} · {day(o.createdAt)}</span>
                     <span className="tabular-nums">{money(o.total)}</span>
                   </span>
@@ -91,7 +91,7 @@ export function MePage() {
       {customer && (
         <section aria-label={t('account.reservations')}>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">{t('account.reservations')}</h2>
+            <h2 className="text-lg font-semibold">{t('account.reservations')}</h2>
             <Link to="/booking" className="btn text-brand underline">{t('booking.title')}</Link>
           </div>
           <QueryState isLoading={reservations.isLoading} error={reservations.error} onRetry={() => void reservations.refetch()} />
@@ -111,7 +111,7 @@ export function MePage() {
 
       <section aria-label={t('account.deviceOrders')}>
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">{t('account.deviceOrders')}</h2>
+          <h2 className="text-lg font-semibold">{t('account.deviceOrders')}</h2>
           {device.length > 0 && <button type="button" onClick={clearDevice} className="btn text-brand underline">{t('account.clearDevice')}</button>}
         </div>
         {device.length === 0 ? (
@@ -147,7 +147,7 @@ function LoyaltyCard() {
   if (!account.data) return null
   return (
     <section aria-label={t('loyalty.title')} className="rounded-2xl bg-white p-4">
-      <h2 className="flex justify-between text-lg font-bold"><span>{t('loyalty.title')}</span><span className="tabular-nums">{money(account.data.balance)}</span></h2>
+      <h2 className="flex justify-between text-lg font-semibold"><span>{t('loyalty.title')}</span><span className="tabular-nums">{money(account.data.balance)}</span></h2>
       <p className="text-sm text-muted">{t('loyalty.rules')}</p>
       {account.data.transactions.length > 0 && (
         <ul className="mt-2 grid gap-1 text-sm">

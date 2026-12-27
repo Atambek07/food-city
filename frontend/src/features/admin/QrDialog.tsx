@@ -22,7 +22,7 @@ export function QrDialog({ table, onClose }: { table: Schemas['Table']; onClose:
   return (
     <Dialog title={t('admin.qrTitle', { number: table.number })} onClose={onClose}>
       <div className="print-area flex flex-col items-center gap-3 text-center">
-        <p className="text-4xl font-extrabold">{table.number}</p>
+        <p className="text-4xl font-semibold">{table.number}</p>
         {svg && <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} alt={t('admin.qrTitle', { number: table.number })} className="h-64 w-64" />}
         <p className="font-semibold">{t('admin.qrHint')}</p>
         <p className="break-all text-sm text-muted">{url}</p>

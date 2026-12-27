@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schemas } from '../../api/client'
 import { useLocalized } from '../../components/useLocalized'
@@ -6,6 +6,7 @@ import { useCart, type CartState } from '../../stores/cart'
 import { fromCents, toCents } from './money'
 import { invalidGroups, priceWithOptions, type Selection } from './modifiers'
 import { ModifierFields } from './ModifierFields'
+import { Sheet } from '../../components/Sheet'
 
 type Dish = Schemas['Dish']
 
@@ -29,13 +30,6 @@ export function ComboDialog({ combo, dishes, venueSlug, onClose, onAdd }: {
   const [picked, setPicked] = useState<{ dishId?: number; selection: Selection }[]>(() =>
     slots.map((slot) => ({ dishId: slot.dishIds.length === 1 ? slot.dishIds[0] : undefined, selection: {} })),
   )
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const chosenDishes = picked.map((p) => (p.dishId != null ? dishes.get(p.dishId) : undefined))
   const ready = chosenDishes.every((dish, i) => dish && invalidGroups(dish.modifierGroups, picked[i].selection).length === 0)
   const unitCents = chosenDishes.reduce(
@@ -62,18 +56,7 @@ export function ComboDialog({ combo, dishes, venueSlug, onClose, onAdd }: {
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="combo-title"
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-cream p-4 sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <h2 id="combo-title" className="text-xl font-bold">{l(combo.name)}</h2>
-          <button type="button" onClick={onClose} aria-label={t('dish.close')} className="px-2 text-2xl leading-none">×</button>
-        </div>
+    <Sheet titleId="combo-title" title={l(combo.name)} onClose={onClose}>
         {slots.map((slot, i) => {
           const dish = chosenDishes[i]
           return (
@@ -108,11 +91,10 @@ export function ComboDialog({ combo, dishes, venueSlug, onClose, onAdd }: {
           type="button"
           disabled={!ready}
           onClick={submit}
-          className="mt-5 w-full rounded-xl bg-brand py-3 font-semibold text-cream disabled:opacity-50"
+          className="btn btn-primary mt-5 w-full"
         >
           {t('dish.add', { price: t('money', { value: fromCents(unitCents) }) })}
         </button>
-      </div>
-    </div>
+    </Sheet>
   )
 }

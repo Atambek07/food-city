@@ -56,7 +56,7 @@ function StatusBadge({ r }: { r: Reservation }) {
   const { t } = useTranslation()
   const late = lateMinutes(r)
   return (
-    <span className={`w-max rounded-full px-2.5 py-1 text-sm font-bold ${late ? 'bg-st-cancel text-st-cancel-ink' : BADGE[r.status]}`}>
+    <span className={`w-max rounded-full px-2.5 py-1 text-sm font-semibold ${late ? 'bg-st-cancel text-st-cancel-ink' : BADGE[r.status]}`}>
       {late ? t('cashier.late', { n: late }) : t(`reservationStatus.${r.status}`)}
     </span>
   )
@@ -94,7 +94,7 @@ export function CashierBookingsPage() {
       <div className="grid gap-4 p-4 lg:grid-cols-[3fr_2fr] lg:p-8">
         <section aria-labelledby="bookings-title">
           <div className="flex flex-wrap items-end gap-3">
-            <h2 id="bookings-title" className="mr-auto text-2xl font-bold">{t('cashier.bookingsDay')}</h2>
+            <h2 id="bookings-title" className="mr-auto text-2xl font-semibold">{t('cashier.bookingsDay')}</h2>
             <label className="font-medium">{t('cashier.date')}
               <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="field mt-1" />
             </label>
@@ -117,7 +117,7 @@ export function CashierBookingsPage() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} className={`border-b border-cream ${r.id === selectedId ? 'bg-cream' : ''}`}>
-                      <td className="p-3 font-bold tabular-nums">
+                      <td className="p-3 font-semibold tabular-nums">
                         <button type="button" aria-pressed={r.id === selectedId} onClick={() => setSelectedId(r.id)} className="min-h-11 underline decoration-dotted">
                           {r.status === 'AWAITING_DEPOSIT' ? '—' : hhmm(minutesOf(r.startsAt))}
                           <span className="sr-only"> · {r.name}</span>
@@ -163,7 +163,7 @@ function BookingDetail({ r }: { r: Reservation }) {
 
   return (
     <article className="rounded-2xl bg-white p-6">
-      <h2 className="text-xl font-bold">{t('cashier.bookingTitle', { time: hhmm(minutesOf(r.startsAt)), place: placeOf(r, t) })}</h2>
+      <h2 className="text-xl font-semibold">{t('cashier.bookingTitle', { time: hhmm(minutesOf(r.startsAt)), place: placeOf(r, t) })}</h2>
       <div className="mt-2"><StatusBadge r={r} /></div>
       <dl className="mt-3">
         {field(t('cashier.guest'), <>{r.name}, <a href={`tel:${r.phone}`} className="tabular-nums">{r.phone}</a></>)}

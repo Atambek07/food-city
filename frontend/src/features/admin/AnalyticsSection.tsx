@@ -52,7 +52,7 @@ export function AnalyticsSection({ basePath = '/api/admin/reports', reports = RE
 
   return (
     <section aria-labelledby="admin-section">
-      <h2 id="admin-section" className="mb-4 text-2xl font-bold">{title ?? t('admin.analytics')}</h2>
+      <h2 id="admin-section" className="mb-4 text-2xl font-semibold">{title ?? t('admin.analytics')}</h2>
       <div className="mb-4 grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <SelectField label={t('admin.report')} value={report} onChange={(r) => setReport(r as Report)}>
           {reports.map((r) => <option key={r} value={r}>{t(`admin.reports.${r}`)}</option>)}
@@ -82,7 +82,7 @@ export function AnalyticsSection({ basePath = '/api/admin/reports', reports = RE
                 </thead>
                 <tbody>
                   {table.data.rows.map((row, i) => (
-                    <tr key={i} className={`border-t border-st-new ${row[0] === 'total' ? 'font-bold' : ''}`}>
+                    <tr key={i} className={`border-t border-st-new ${row[0] === 'total' ? 'font-semibold' : ''}`}>
                       {row.map((v, j) => <td key={j} className="p-3 tabular-nums">{cell(table.data.columns[j], v)}</td>)}
                     </tr>
                   ))}

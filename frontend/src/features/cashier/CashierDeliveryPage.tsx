@@ -45,7 +45,7 @@ export function CashierDeliveryPage() {
   const card = (o: Order, actions: React.ReactNode) => (
     <li key={o.id} className="rounded-xl bg-white p-3">
       <div className="flex justify-between gap-2">
-        <span className="font-bold tabular-nums">{o.number}</span>
+        <span className="font-semibold tabular-nums">{o.number}</span>
         <span className="font-semibold tabular-nums">{money(o.total)}</span>
       </div>
       <p className="text-sm">{o.delivery?.address}{o.delivery?.apartment ? `, ${t('delivery.apt', { n: o.delivery.apartment })}` : ''}</p>

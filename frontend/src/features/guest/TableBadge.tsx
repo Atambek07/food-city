@@ -11,7 +11,7 @@ export function TableBadge() {
   if (!table) return null
   return (
     <div className="flex items-center gap-1 px-4 pt-3">
-      <span className="rounded-full bg-brand px-3 py-1.5 text-sm font-bold text-white">
+      <span className="rounded-full bg-brand px-3 py-1.5 text-sm font-semibold text-white">
         {t('table.badge', { number: table.number, hall: l(table.hallName) })}
       </span>
       <button type="button" onClick={clearTable} aria-label={t('table.forget')} className="flex h-11 w-11 items-center justify-center rounded-full text-xl text-muted">×</button>

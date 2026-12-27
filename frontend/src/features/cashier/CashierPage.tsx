@@ -78,7 +78,7 @@ export function CashierPage() {
                   }}
                   className={`grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-xl p-3 text-left ${order.id === selectedId ? 'bg-peach ring-2 ring-brand' : 'bg-white'}`}
                 >
-                  <span className="font-bold tabular-nums">{order.number}</span>
+                  <span className="font-semibold tabular-nums">{order.number}</span>
                   <span className="text-sm text-muted">{t(`orderType.${order.type}`)} · {t(`orderStatus.${order.status}`)}</span>
                   <span className="text-right font-semibold tabular-nums">{money(order.total)}</span>
                   <span className={`col-span-3 text-sm ${order.paymentStatus === 'PAID' ? 'text-st-ready-ink' : 'text-st-cooking-ink'}`}>{t(`payStatus.${order.paymentStatus}`)}</span>
@@ -92,7 +92,7 @@ export function CashierPage() {
           {creating ? (
             <>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xl font-bold">{t('cashier.newOrder')}</h2>
+                <h2 className="text-xl font-semibold">{t('cashier.newOrder')}</h2>
                 <button type="button" onClick={() => setCreating(false)} className="btn btn-secondary">{t('cashier.close')}</button>
               </div>
               <StaffOrderForm
@@ -140,7 +140,7 @@ function OrderDetail({ order }: { order: Order }) {
 
   return (
     <article className="rounded-2xl bg-white p-6">
-      <h2 className="text-2xl font-bold tabular-nums">{order.number}</h2>
+      <h2 className="text-2xl font-semibold tabular-nums">{order.number}</h2>
       <p className="text-muted">
         {t(`orderType.${order.type}`)} · {t(`orderStatus.${order.status}`)}
         {order.tableNumber && ` · ${t('staff.table', { n: order.tableNumber })}`}
@@ -163,7 +163,7 @@ function OrderDetail({ order }: { order: Order }) {
           </ul>
         </div>
       ))}
-      <p className="mt-4 flex justify-between border-t pt-3 text-xl font-bold"><span>{t('staff.total')}</span><span className="tabular-nums">{money(order.total)}</span></p>
+      <p className="mt-4 flex justify-between border-t pt-3 text-xl font-semibold"><span>{t('staff.total')}</span><span className="tabular-nums">{money(order.total)}</span></p>
       <p className={`mt-1 font-semibold ${order.paymentStatus === 'PAID' ? 'text-st-ready-ink' : 'text-st-cooking-ink'}`}>{t(`payStatus.${order.paymentStatus}`)}</p>
 
       {action.error && !dialog && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}

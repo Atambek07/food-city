@@ -122,7 +122,7 @@ function ZonesSection() {
         title={t('admin.zones')}
         path="/api/admin/zones"
         columns={[
-          { header: t('admin.name'), cell: (z) => <span className="font-bold">{l(z.name)}</span> },
+          { header: t('admin.name'), cell: (z) => <span className="font-semibold">{l(z.name)}</span> },
           { header: t('admin.hall'), cell: (z) => l(halls.find((h) => h.id === z.hallId)?.name) || `#${z.hallId}` },
           { header: t('admin.capacity'), cell: (z) => z.capacity },
           { header: t('admin.tables'), cell: (z) => z.tableIds.map((id) => tables.find((x) => x.id === id)?.number ?? `#${id}`).join(', ') || '—' },
@@ -170,7 +170,7 @@ function TablesSection() {
           </>
         }
         columns={[
-          { header: t('admin.number'), cell: (x) => <span className="font-bold">{x.number}</span> },
+          { header: t('admin.number'), cell: (x) => <span className="font-semibold">{x.number}</span> },
           { header: t('admin.hall'), cell: (x) => hallName(x.hallId) },
           { header: t('admin.capacity'), cell: (x) => x.capacity },
           { header: t('admin.bookable'), cell: (x) => yesNo(t, x.bookable) },

@@ -80,8 +80,8 @@ export function PayPage() {
 
   return (
     <main className="flex flex-col items-center gap-4 p-6 text-center">
-      <p className="text-sm font-bold uppercase tracking-wider text-muted">{order.data ? t('pay.order', { number: order.data.number }) : t('pay.title')}</p>
-      {payment.data && <h1 className="text-5xl font-extrabold tracking-tight tabular-nums">{money(payment.data.amount)}</h1>}
+      <p className="text-sm font-medium text-muted">{order.data ? t('pay.order', { number: order.data.number }) : t('pay.title')}</p>
+      {payment.data && <h1 className="text-5xl font-semibold tracking-tight tabular-nums">{money(payment.data.amount)}</h1>}
       {payment.isLoading && <p role="status" className="text-muted">{t('app.loading')}</p>}
       {payment.error && (
         <div role="alert">
@@ -109,7 +109,7 @@ export function PayPage() {
 
       {status === 'FAILED' && (
         <div role="alert" className="grid w-full max-w-sm gap-3">
-          <p className="text-xl font-bold text-st-cancel-ink">{t('pay.failed')}</p>
+          <p className="text-xl font-semibold text-st-cancel-ink">{t('pay.failed')}</p>
           {/* новый платёж депозита API не создаёт — гость возвращается к брони */}
           {!reservation && <button type="button" onClick={() => retry.mutate()} disabled={retry.isPending} className="btn btn-primary min-h-14 text-lg">{t('pay.tryAgain')}</button>}
           {retry.error && <p>{problemText(retry.error, t)}</p>}
@@ -120,7 +120,7 @@ export function PayPage() {
 
       {status === 'EXPIRED' && (
         <div role="alert" className="grid w-full max-w-sm gap-3">
-          <p className="text-xl font-bold">{t(reservation ? 'booking.depositExpired' : 'pay.expired')}</p>
+          <p className="text-xl font-semibold">{t(reservation ? 'booking.depositExpired' : 'pay.expired')}</p>
           {backup
             ? <button type="button" onClick={restoreCart} className="btn btn-primary min-h-14 text-lg">{t('pay.restoreCart')}</button>
             : <Link to={reservation ? statusLink : '/'} className="btn btn-primary min-h-14 text-lg">{t(reservation ? 'booking.toReservation' : 'pay.rebuild')}</Link>}
@@ -129,7 +129,7 @@ export function PayPage() {
 
       {status === 'REFUNDED' && (
         <div role="alert" className="grid w-full max-w-sm gap-3">
-          <p className="text-xl font-bold">{t('pay.refunded')}</p>
+          <p className="text-xl font-semibold">{t('pay.refunded')}</p>
           <Link to={statusLink} className="btn btn-primary">{t(reservation ? 'booking.toReservation' : 'pay.toStatus')}</Link>
         </div>
       )}

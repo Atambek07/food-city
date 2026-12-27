@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from '../../components/Icon'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
@@ -48,7 +49,7 @@ export function WaiterPage() {
       title={t('waiter.title')}
       actions={
         <button type="button" aria-pressed={sound} onClick={() => setSound(!sound)} className={`btn ${sound ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
-          {sound ? '🔔' : '🔕'} {t('staff.sound')}
+          <Icon name={sound ? 'bell' : 'bellOff'} /> <span className="ml-2">{t('staff.sound')}</span>
         </button>
       }
     >
@@ -97,7 +98,7 @@ function ReadyList({ tickets, query }: { tickets: Ticket[] | undefined; query: {
         {sorted.map((ticket) => (
           <li key={ticket.id} className="rounded-2xl bg-white p-4">
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-2xl font-extrabold">{t('staff.table', { n: ticket.tableNumber ?? '—' })}</span>
+              <span className="text-2xl font-semibold">{t('staff.table', { n: ticket.tableNumber ?? '—' })}</span>
               <span className="rounded-full bg-peach px-2 text-sm font-semibold">{l(ticket.venueName)}</span>
               <span className="text-sm text-muted">{ticket.orderNumber} · {t('waiter.readyAgo', { n: minutesSince(ticket.readyAt) })}</span>
             </div>
@@ -144,7 +145,7 @@ function TableBill() {
       {pay.error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{pay.error.message}</p>}
       {bill.data && (
         <section aria-label={t('staff.table', { n: bill.data.tableNumber })} className="mt-4 rounded-2xl bg-white p-4">
-          <h2 className="text-xl font-bold">{t('staff.table', { n: bill.data.tableNumber })}</h2>
+          <h2 className="text-xl font-semibold">{t('staff.table', { n: bill.data.tableNumber })}</h2>
           {bill.data.orders.length === 0 ? (
             <p className="text-muted">{t('waiter.billEmpty')}</p>
           ) : (
@@ -154,7 +155,7 @@ function TableBill() {
                   <li key={v.venueId} className="flex justify-between py-1"><span>{l(v.venueName)}</span><span className="tabular-nums">{money(v.amount)}</span></li>
                 ))}
               </ul>
-              <p className="mt-1 flex justify-between border-t pt-2 text-lg font-bold"><span>{t('staff.total')}</span><span className="tabular-nums">{money(bill.data.total)}</span></p>
+              <p className="mt-1 flex justify-between border-t pt-2 text-lg font-semibold"><span>{t('staff.total')}</span><span className="tabular-nums">{money(bill.data.total)}</span></p>
               {bill.data.orders.map((order) => (
                 <div key={order.id} className="mt-4">
                   <p className="font-semibold">{order.number} · {money(order.total)}</p>

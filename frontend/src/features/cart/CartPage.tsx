@@ -53,7 +53,7 @@ export function CartPage() {
   if (lines.length === 0 && !removed) {
     return (
       <main className="flex flex-col items-center gap-4 p-8 text-center">
-        <h1 className="text-2xl font-extrabold">{t('cart.empty')}</h1>
+        <h1 className="text-2xl font-semibold">{t('cart.empty')}</h1>
         <Link to="/" className="btn btn-primary">{t('cart.toMenu')}</Link>
       </main>
     )
@@ -79,11 +79,11 @@ export function CartPage() {
 
   return (
     <main className="p-4 pb-32">
-      <h1 className="text-2xl font-extrabold">{t('cart.title')}</h1>
+      <h1 className="text-2xl font-semibold">{t('cart.title')}</h1>
 
       {slugs.map((slug) => (
-        <section key={slug} aria-label={venueName(slug)} className="mt-4 rounded-3xl bg-white p-4">
-          <h2 className="mb-2 w-max rounded-md bg-brand px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-cream">{venueName(slug)}</h2>
+        <section key={slug} aria-label={venueName(slug)} className="mt-4 rounded-2xl bg-white p-4">
+          <h2 className="mb-2 font-semibold text-brand">{venueName(slug)}</h2>
           <ul className="divide-y divide-cream">
             {lines.map((line, index) => {
               if (line.venueSlug !== slug) return null
@@ -129,12 +129,12 @@ export function CartPage() {
       </form>
       {byField.has('promoCode') && <p role="alert" className="mt-1 text-sm font-semibold text-st-cancel-ink">{byField.get('promoCode')}</p>}
 
-      <section aria-label={t('cart.summary')} aria-busy={quote.isFetching} className="mt-4 grid gap-1 rounded-3xl bg-white p-4">
+      <section aria-label={t('cart.summary')} aria-busy={quote.isFetching} className="mt-4 grid gap-1 rounded-2xl bg-white p-4">
         {quote.data && (
           <>
             <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(quote.data.subtotal)}</span></p>
             {toCents(quote.data.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(quote.data.discount)}</span></p>}
-            <p className="flex justify-between text-lg font-extrabold"><span>{t('cart.total')}</span><span data-testid="cart-total" className="tabular-nums">{fresh ? money(quote.data.total) : '…'}</span></p>
+            <p className="flex justify-between text-lg font-semibold"><span>{t('cart.total')}</span><span data-testid="cart-total" className="tabular-nums">{fresh ? money(quote.data.total) : '…'}</span></p>
             <p className="text-xs text-muted">{t('cart.serverNote')}</p>
           </>
         )}
@@ -153,7 +153,7 @@ export function CartPage() {
       {removed && (
         <div role="status" className="fixed inset-x-4 bottom-24 z-10 mx-auto flex max-w-md items-center justify-between rounded-2xl bg-ink px-4 py-2 text-cream">
           <span>{t('cart.removed', { name: l(removed.line.name) })}</span>
-          <button type="button" onClick={undo} className="btn font-bold text-peach">{t('cart.undo')}</button>
+          <button type="button" onClick={undo} className="btn font-semibold text-peach">{t('cart.undo')}</button>
         </div>
       )}
 

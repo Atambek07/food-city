@@ -8,7 +8,7 @@ export function TicketItems({ items }: { items: OrderSchemas['OrderItem'][] }) {
     <ul className="mt-2 grid gap-1">
       {items.map((item, i) => (
         <li key={item.id ?? i} className={item.readyAt ? 'line-through opacity-70' : ''}>
-          <span className="font-bold">{item.qty} × </span>
+          <span className="font-semibold">{item.qty} × </span>
           {l(item.name)}
           {item.modifiers.length > 0 && <span className="block pl-6 text-sm opacity-80">{item.modifiers.map((m) => m.optionName).join(', ')}</span>}
           {item.comment && <span className="block pl-6 text-sm italic opacity-80">«{item.comment}»</span>}

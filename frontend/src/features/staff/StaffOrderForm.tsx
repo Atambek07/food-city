@@ -123,7 +123,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) 
           submit.mutate()
         }}
       >
-        <h3 className="text-lg font-bold">{t('staffOrder.cart')}</h3>
+        <h3 className="text-lg font-semibold">{t('staffOrder.cart')}</h3>
         {lines.length === 0 && <p className="text-muted">{t('staffOrder.emptyCart')}</p>}
         <ul className="grid gap-1">
           {lines.map((line) => (

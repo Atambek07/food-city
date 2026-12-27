@@ -32,16 +32,16 @@ export function BankPage() {
 
   return (
     <div className="min-h-dvh bg-slate-100 px-4 py-6 font-sans text-slate-900">
-      <p role="note" className="mx-auto max-w-md rounded-xl border-2 border-amber-500 bg-amber-50 p-3 text-center font-bold text-amber-900">{t('bank.training')}</p>
+      <p role="note" className="mx-auto max-w-md rounded-xl border-2 border-amber-500 bg-amber-50 p-3 text-center font-semibold text-amber-900">{t('bank.training')}</p>
       <main className="mx-auto mt-4 max-w-md rounded-2xl bg-white p-6 shadow">
-        <h1 className="text-xl font-bold">{t('bank.title')}</h1>
+        <h1 className="text-xl font-semibold">{t('bank.title')}</h1>
         {payment.isLoading && <p role="status" className="mt-4 text-slate-600">{t('app.loading')}</p>}
         {payment.error && <p role="alert" className="mt-4">{problemText(payment.error, t)}</p>}
         {p && (
           <>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
               <dt className="text-slate-600">{t('bank.merchant')}</dt><dd className="font-semibold">{p.merchantName}</dd>
-              <dt className="text-slate-600">{t('bank.amount')}</dt><dd className="text-2xl font-bold tabular-nums">{money(p.amount)}</dd>
+              <dt className="text-slate-600">{t('bank.amount')}</dt><dd className="text-2xl font-semibold tabular-nums">{money(p.amount)}</dd>
               <dt className="text-slate-600">{t('bank.number')}</dt><dd className="break-all font-mono text-sm">{p.id}</dd>
             </dl>
             {p.status === 'PENDING' ? (
@@ -50,7 +50,7 @@ export function BankPage() {
                 <button type="button" onClick={() => act.mutate('decline')} disabled={act.isPending} className="btn border border-slate-400 text-slate-800">{t('bank.decline')}</button>
               </div>
             ) : (
-              <p role="status" className="mt-6 rounded-xl bg-slate-100 p-3 text-center text-lg font-bold">{t(`bank.status.${p.status}`)}</p>
+              <p role="status" className="mt-6 rounded-xl bg-slate-100 p-3 text-center text-lg font-semibold">{t(`bank.status.${p.status}`)}</p>
             )}
             {act.error && <p role="alert" className="mt-3 text-red-800">{problemText(act.error, t)}</p>}
             {!back && p.status !== 'PENDING' && <p className="mt-3 text-sm text-slate-600">{t('bank.backHint')}</p>}
