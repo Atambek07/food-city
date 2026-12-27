@@ -52,6 +52,9 @@ public class Payment {
     // кто отметил «Оплачено» на месте (решение «Оплачено у официанта и кассира»), у онлайн-платежа null
     private String paidBy;
 
+    /** Ключ запроса оплаты стола (R4a, V23): повтор того же запроса не создаёт второй платёж заказа. */
+    private String idempotencyKey;
+
     private String providerRef;
     private OffsetDateTime createdAt;
     private OffsetDateTime paidAt;
@@ -87,6 +90,17 @@ public class Payment {
         payment.paidAt = now;
         payment.status = Status.PAID;
         return payment;
+    }
+
+    static Payment onSite(Long orderId, BigDecimal amount, Method method, String paidBy, OffsetDateTime now,
+            String idempotencyKey) {
+        Payment payment = onSite(orderId, amount, method, paidBy, now);
+        payment.idempotencyKey = idempotencyKey;
+        return payment;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 
     /** Сколько ещё можно вернуть. */

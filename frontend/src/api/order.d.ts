@@ -1317,6 +1317,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/visits/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Платёж стола: часть или весь остаток, сдача с наличных (R4a)
+         * @description Сумма раскладывается по неоплаченным заказам стола по возрастанию id. `amount` нет — весь остаток; больше
+         *     остатка — 400. `received` — только для CASH, не меньше суммы; в ответе `change`. Повтор того же
+         *     `Idempotency-Key` ничего не списывает второй раз (`accepted: 0`).
+         */
+        post: operations["addVisitPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/visits/{id}/cleaned": {
         parameters: {
             query?: never;
@@ -4101,6 +4123,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addVisitPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    method: "CASH" | "CARD" | "QR";
+                    amount?: number | null;
+                    received?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Стол после платежа и сдача */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: components["schemas"]["VisitDetail"];
+                        accepted: number;
+                        change: number;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -145,7 +145,71 @@ public class VisitService {
         return detail(visit, ShiftService.userId(user));
     }
 
-    /** «Оплачено: весь стол» одним способом. Частичная и комбинированная оплата — этап R4. */
+    /** Платёж стола: способ, сумма (null — весь остаток), сколько дал гость наличными (для сдачи). */
+    public record PaymentRequest(Payment.Method method, BigDecimal amount, BigDecimal received) {
+    }
+
+    /** Стол после платежа и сдача гостю (только наличные с указанным «получено»). */
+    public record PaymentResult(VisitDetail detail, BigDecimal accepted, BigDecimal change) {
+    }
+
+    /**
+     * Частичная и комбинированная оплата стола (R4a, ТЗ v1.0 §6.7): сумма раскладывается по неоплаченным заказам
+     * стола по возрастанию id (тот же порядок блокировок, что в оплате стола). Больше остатка — 400; «получено»
+     * меньше суммы — 400. Повтор того же {@code Idempotency-Key} ничего не списывает второй раз.
+     */
+    @Transactional
+    public PaymentResult addPayment(Long id, PaymentRequest request, String idempotencyKey, Jwt user) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 64) {
+            throw new BadRequestException("Нужен заголовок Idempotency-Key (до 64 символов)");
+        }
+        if (request.method() == null || request.method() == Payment.Method.ONLINE) {
+            throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
+        }
+        TableVisit visit = lockOwnHall(id);
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        if (payments.existsByIdempotencyKey(idempotencyKey)) {
+            return new PaymentResult(detail(visit, ShiftService.userId(user)), zero, zero);
+        }
+        BigDecimal due = summary(visit, liveOrders(visit), null).amountDue();
+        if (due.signum() == 0) {
+            throw new ConflictException("Нечего оплачивать: стол уже оплачен");
+        }
+        BigDecimal amount = request.amount() == null ? due : request.amount().setScale(2, java.math.RoundingMode.UNNECESSARY);
+        if (amount.signum() <= 0 || amount.compareTo(due) > 0) {
+            throw new BadRequestException("Сумма — больше 0 и не больше остатка " + due.toPlainString());
+        }
+        BigDecimal change = zero;
+        if (request.received() != null) {
+            if (request.method() != Payment.Method.CASH || request.received().compareTo(amount) < 0) {
+                throw new BadRequestException("«Получено» — только для наличных и не меньше суммы");
+            }
+            change = request.received().subtract(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        BigDecimal left = amount;
+        for (Order order : liveOrders(visit).stream().filter(o -> o.getPaymentStatus() != PaymentStatus.PAID)
+                .sorted(Comparator.comparing(Order::getId)).toList()) {
+            if (left.signum() <= 0) {
+                break;
+            }
+            left = left.subtract(paymentService.payOnSitePart(order.getId(), request.method(), left, user.getSubject(),
+                    idempotencyKey));
+        }
+        recalc(visit);
+        audit.record("VISIT_PAYMENT", "visit", id, Map.of("method", request.method().name(),
+                "amount", amount.subtract(left).toPlainString(), "change", change.toPlainString()));
+        return new PaymentResult(detail(visit, ShiftService.userId(user)), amount.subtract(left), change);
+    }
+
+    private Map<Long, BigDecimal> paidNet(List<Long> orderIds) {
+        if (orderIds.isEmpty()) {
+            return Map.of();
+        }
+        return payments.paidNetByOrderIds(orderIds).stream()
+                .collect(Collectors.toMap(r -> (Long) r[0], r -> ((BigDecimal) r[1]).setScale(2)));
+    }
+
+    /** «Оплачено: весь стол» одним способом (остаток с учётом частичных оплат). */
     @Transactional
     public VisitDetail pay(Long id, Payment.Method method, Jwt user) {
         TableVisit visit = lockOwnHall(id);
@@ -293,11 +357,15 @@ public class VisitService {
         return new VisitDetail(summary(visit, all, me), orderViews, List.copyOf(byVenue.values()));
     }
 
-    private static VisitSummary summary(TableVisit v, List<Order> all, Long me) {
+    private VisitSummary summary(TableVisit v, List<Order> all, Long me) {
         List<Order> live = all.stream().filter(o -> o.getStatus() != OrderStatus.CANCELLED).toList();
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         BigDecimal total = live.stream().map(Order::amountDue).reduce(zero, BigDecimal::add);
-        BigDecimal due = live.stream().filter(o -> o.getPaymentStatus() != PaymentStatus.PAID).map(Order::amountDue)
+        // R4a: у неоплаченного заказа часть уже могли внести — остаток за вычетом частичных оплат
+        Map<Long, BigDecimal> paid = paidNet(live.stream().filter(o -> o.getPaymentStatus() != PaymentStatus.PAID)
+                .map(Order::getId).toList());
+        BigDecimal due = live.stream().filter(o -> o.getPaymentStatus() != PaymentStatus.PAID)
+                .map(o -> o.amountDue().subtract(paid.getOrDefault(o.getId(), zero)).max(zero))
                 .reduce(zero, BigDecimal::add);
         return new VisitSummary(v.getId(), v.getTableNumber(), v.getHallId(), v.getGuests(), v.getWaiterId(),
                 Objects.equals(v.getWaiterId(), me), v.getStatus(), v.getOpenedAt(), v.getBillRequestedAt(),

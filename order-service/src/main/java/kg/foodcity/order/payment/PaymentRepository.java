@@ -27,6 +27,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("select max(p.id) from Payment p where p.orderId = :orderId")
     Long findLastIdByOrderId(Long orderId);
 
+    /** Уже оплачено по заказам (R4a): пары [orderId, сумма PAID-платежей за вычетом возвратов]. */
+    @Query("""
+            select p.orderId, sum(p.amount - p.refundedAmount) from Payment p
+            where p.orderId in :orderIds and p.status = kg.foodcity.order.payment.Payment.Status.PAID
+            group by p.orderId""")
+    List<Object[]> paidNetByOrderIds(Collection<Long> orderIds);
+
+    boolean existsByIdempotencyKey(String idempotencyKey);
+
     /** То же для списка кассы одним запросом: пары [orderId, max(id)]; у заказа без платежей пары нет. */
     @Query("select p.orderId, max(p.id) from Payment p where p.orderId in :orderIds group by p.orderId")
     List<Object[]> findLastIdsByOrderIds(Collection<Long> orderIds);
