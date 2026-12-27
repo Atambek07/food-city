@@ -176,6 +176,30 @@ Caddy (`Caddyfile`) сам получает сертификат Let's Encrypt �
 
 В этом режиме Caddy нет: `/core/internal/**` и `/order/internal/**` закрывает (404) nginx фронта, а Swagger и `/actuator/health` открыты так же, как на VPS. Держите туннель только на время показа.
 
+### Бэкапы и восстановление
+
+`ops/backup-db.sh` (запуск из корня репозитория на сервере) снимает обе БД (`pg_dump -Fc`) и фото блюд в
+`/var/backups/food-city/<дата>`, сразу проверяет каждый дамп (`pg_restore --list`) и удаляет копии старше 14 дней
+(`BACKUP_DIR`, `KEEP_DAYS` — переменные окружения). Пароли скрипту не нужны.
+
+Ежедневно в 05:30 (после смены рабочего дня в 05:00), например через cron пользователя на сервере:
+
+```
+30 5 * * * cd ~/food-city && ops/backup-db.sh >> ~/food-city-backup.log 2>&1
+```
+
+Восстановление БД из дампа (сервисы остановлены, пример для core):
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml stop core-service
+docker compose -f compose.yaml -f compose.prod.yaml exec -T core-db sh -c 'dropdb -U "$POSTGRES_USER" core_db && createdb -U "$POSTGRES_USER" core_db'
+docker compose -f compose.yaml -f compose.prod.yaml exec -T core-db sh -c 'pg_restore -U "$POSTGRES_USER" -d core_db --no-owner' < /var/backups/food-city/<дата>/core_db.dump
+docker compose -f compose.yaml -f compose.prod.yaml start core-service
+```
+
+Фото: `docker compose ... exec -T core-service tar -C /app/files -xf - < core-files.tar`.
+⚠ Копии лежат на том же сервере: хранение вне сервера — после решения владельца (ТЗ v1.0 §7).
+
 ## Тестовые аккаунты
 
 Будут после BG-05: по аккаунту каждой роли на стенде. Пароли в README не пишем — их выдаёт админ стенда.
