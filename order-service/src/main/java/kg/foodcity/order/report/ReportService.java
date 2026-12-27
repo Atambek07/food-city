@@ -22,9 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReportService {
 
-    public enum Report { REVENUE, AVERAGE_CHECK, TOP_DISHES, COOKING_TIME, HOURLY_LOAD }
+    public enum Report { REVENUE, AVERAGE_CHECK, TOP_DISHES, COOKING_TIME, HOURLY_LOAD, PAYMENTS }
 
     public enum GroupBy { DAY, VENUE, TYPE }
+
+    /** Отчёт по оплатам (R4: ТЗ §6.7 «по способам оплаты, по кассирам»). */
+    public enum PaymentsBy { METHOD, STAFF }
 
     private static final int MAX_DAYS = 366;
     private static final int TOP_LIMIT = 20;
@@ -63,6 +66,8 @@ public class ReportService {
             case TOP_DISHES -> topDishes(p);
             case COOKING_TIME -> cookingTime(p);
             case HOURLY_LOAD -> hourlyLoad(p);
+            case PAYMENTS -> payments(p, venueId, groupBy == null ? PaymentsBy.METHOD
+                    : parse(PaymentsBy.class, groupBy, "Группировка"));
         };
     }
 
@@ -79,6 +84,42 @@ public class ReportService {
                 rs.getString("orders"), money(rs.getBigDecimal("revenue"))));
         return new ReportTable(List.of(groupBy.name().toLowerCase(), "orders", "revenue").stream()
                 .map(c -> c.equals("day") ? "date" : c).toList(), rows);
+    }
+
+    /**
+     * Оплаты по способу или по сотруднику, отметившему оплату (кассир, официант; онлайн — {@code online}).
+     * Платёж относится к рабочему дню заказа, как остальные отчёты; депозиты брони не входят. Имя сотрудника —
+     * из его кассовой смены, иначе {@code №id}. Платёж не делится по точкам — только для всего фуд-холла.
+     */
+    private ReportTable payments(MapSqlParameterSource p, Long venueId, PaymentsBy by) {
+        if (venueId != null) {
+            throw new BadRequestException("Отчёт по оплатам — только для всего фуд-холла");
+        }
+        String key = by == PaymentsBy.METHOD ? "p.method" : """
+                coalesce((select s.cashier_name from cash_shift s
+                          where s.cashier_id::text = p.paid_by and s.cashier_name is not null
+                          order by s.opened_at desc limit 1),
+                         case when p.paid_by is null then 'online' else '№' || p.paid_by end)""";
+        List<List<String>> rows = new ArrayList<>();
+        long count = 0;
+        BigDecimal amount = BigDecimal.ZERO;
+        BigDecimal refunded = BigDecimal.ZERO;
+        for (Map<String, Object> r : jdbc.queryForList("select " + key + " k, count(*) payments, "
+                + "sum(p.amount) amount, sum(p.refunded_amount) refunded "
+                + "from payment p join orders o on o.id = p.order_id "
+                + "where p.status in ('PAID', 'REFUNDED') and o.business_date between :from and :to "
+                + "group by k order by sum(p.amount - p.refunded_amount) desc, k", p)) {
+            long n = ((Number) r.get("payments")).longValue();
+            BigDecimal a = (BigDecimal) r.get("amount");
+            BigDecimal ref = (BigDecimal) r.get("refunded");
+            rows.add(List.of((String) r.get("k"), String.valueOf(n), money(a), money(ref), money(a.subtract(ref))));
+            count += n;
+            amount = amount.add(a);
+            refunded = refunded.add(ref);
+        }
+        rows.add(List.of("total", String.valueOf(count), money(amount), money(refunded), money(amount.subtract(refunded))));
+        return new ReportTable(List.of(by == PaymentsBy.METHOD ? "method" : "staff", "payments", "amount", "refunded",
+                "net"), rows);
     }
 
     private ReportTable averageCheck(MapSqlParameterSource p) {

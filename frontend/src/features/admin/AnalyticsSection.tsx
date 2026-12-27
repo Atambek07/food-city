@@ -7,8 +7,10 @@ import { QueryState } from '../../components/QueryState'
 import { SelectField, TextField } from './Fields'
 
 /** Отчёты ТЗ §6.13: заполняемость брони считает core (там брони), остальные — order (там заказы). */
-export const REPORTS = ['revenue', 'average-check', 'top-dishes', 'cooking-time', 'hourly-load', 'booking-occupancy'] as const
+export const REPORTS = ['revenue', 'payments', 'average-check', 'top-dishes', 'cooking-time', 'hourly-load', 'booking-occupancy'] as const
 const GROUP_BY = ['day', 'venue', 'type'] as const
+/** Оплаты (R4): по способу или по сотруднику, отметившему оплату; только весь фуд-холл. */
+const PAYMENTS_BY = ['method', 'staff'] as const
 export type Report = (typeof REPORTS)[number]
 
 const serviceOf = (report: Report) => (report === 'booking-occupancy' ? 'core' : 'order')
@@ -29,8 +31,10 @@ export function AnalyticsSection({ basePath = '/api/admin/reports', reports = RE
   const [from, setFrom] = useState(today.slice(0, 8) + '01')
   const [to, setTo] = useState(today)
   const [groupBy, setGroupBy] = useState<(typeof GROUP_BY)[number]>('day')
+  const [paymentsBy, setPaymentsBy] = useState<(typeof PAYMENTS_BY)[number]>('method')
   const [csvError, setCsvError] = useState('')
-  const path = `${basePath}/${report}?from=${from}&to=${to}${report === 'revenue' ? `&groupBy=${groupBy}` : ''}`
+  const group = report === 'revenue' ? `&groupBy=${groupBy}` : report === 'payments' ? `&groupBy=${paymentsBy}` : ''
+  const path = `${basePath}/${report}?from=${from}&to=${to}${group}`
   const table = useQuery({
     queryKey: ['report', path],
     queryFn: () => api<OrderSchemas['ReportTable']>(serviceOf(report), path),
@@ -48,7 +52,8 @@ export function AnalyticsSection({ basePath = '/api/admin/reports', reports = RE
 
   // коды из отчёта → подписи: тип заказа и строка «итого»
   const cell = (column: string, value: string) =>
-    column === 'type' ? t(`orderType.${value}`) : value === 'total' ? t('admin.total') : value
+    column === 'type' ? t(`orderType.${value}`) : column === 'method' && value !== 'total' ? t(`payMethod.${value}`)
+      : value === 'online' ? t('admin.onlineStaff') : value === 'total' ? t('admin.total') : value
 
   return (
     <section aria-labelledby="admin-section">
@@ -62,6 +67,11 @@ export function AnalyticsSection({ basePath = '/api/admin/reports', reports = RE
         {report === 'revenue' && (
           <SelectField label={t('admin.groupBy')} value={groupBy} onChange={(g) => setGroupBy(g as typeof groupBy)}>
             {GROUP_BY.map((g) => <option key={g} value={g}>{t(`admin.groupBys.${g}`)}</option>)}
+          </SelectField>
+        )}
+        {report === 'payments' && (
+          <SelectField label={t('admin.groupBy')} value={paymentsBy} onChange={(g) => setPaymentsBy(g as typeof paymentsBy)}>
+            {PAYMENTS_BY.map((g) => <option key={g} value={g}>{t(`admin.groupBys.${g}`)}</option>)}
           </SelectField>
         )}
       </div>

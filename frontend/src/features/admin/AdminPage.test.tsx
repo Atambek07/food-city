@@ -120,6 +120,8 @@ describe('AdminPage', () => {
       [`GET /order/api/admin/reports/revenue?${period}&groupBy=day`]: { columns: ['date', 'orders', 'revenue'], rows: [['2025-01-10', '1', '1290.00']] },
       [`GET /order/api/admin/reports/revenue?${period}&groupBy=type`]: { columns: ['type', 'orders', 'revenue'], rows: [['PICKUP', '2', '1640.00']] },
       [`GET /core/api/admin/reports/booking-occupancy?${period}`]: { columns: ['floor', 'hall', 'reservations', 'guests', 'hours', 'noShows'], rows: [] },
+      [`GET /order/api/admin/reports/payments?${period}&groupBy=method`]: { columns: ['method', 'payments', 'amount', 'refunded', 'net'], rows: [['CASH', '2', '1940.00', '590.00', '1350.00'], ['total', '2', '1940.00', '590.00', '1350.00']] },
+      [`GET /order/api/admin/reports/payments?${period}&groupBy=staff`]: { columns: ['staff', 'payments', 'amount', 'refunded', 'net'], rows: [['online', '1', '350.00', '350.00', '0.00']] },
     })
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:csv'), revokeObjectURL: vi.fn() }))
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
@@ -134,6 +136,12 @@ describe('AdminPage', () => {
     await vi.waitFor(() => expect(click).toHaveBeenCalled())
     const csvCall = fetchMock.mock.calls.find(([, init]) => new Headers(init?.headers).get('Accept') === 'text/csv')
     expect(csvCall?.[0]).toBe(`/order/api/admin/reports/revenue?${period}&groupBy=type`)
+
+    await user.selectOptions(screen.getByLabelText('Отчёт'), 'payments')
+    expect(await screen.findByRole('cell', { name: 'Наличные' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Возвращено, сом' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Группировка'), 'staff')
+    expect(await screen.findByText('Онлайн (сам гость)')).toBeInTheDocument()
 
     await user.selectOptions(screen.getByLabelText('Отчёт'), 'booking-occupancy')
     expect(await screen.findByText('За этот период данных нет')).toBeInTheDocument()
