@@ -1618,6 +1618,16 @@ export interface components {
             /** Format: int64 */
             zoneId?: number | null;
             active: boolean;
+            seatType?: components["schemas"]["SeatType"] | null;
+            shape?: components["schemas"]["TableShape"] | null;
+            /** @description Положение на плане этажа, условные единицы 0–1000 (R0, ТЗ v1.0 §6.8); null — не размещён */
+            x?: number | null;
+            y?: number | null;
+            rotation: number;
+            width?: number | null;
+            height?: number | null;
+            /** @description DEMO-стол — реальной планировки ещё нет (V53 пометил все прежние столы) */
+            demo: boolean;
         };
         TableRequest: {
             hallId: components["schemas"]["Id"];
@@ -1629,7 +1639,23 @@ export interface components {
             zoneId?: number | null;
             /** @default true */
             active: boolean;
+            seatType?: components["schemas"]["SeatType"] | null;
+            shape?: components["schemas"]["TableShape"] | null;
+            x?: number | null;
+            y?: number | null;
+            rotation?: number | null;
+            width?: number | null;
+            height?: number | null;
+            /** @default false */
+            demo: boolean | null;
         };
+        /**
+         * @description Тип места (типы 2 этажа со слов владельца, research/floor2_tables.md)
+         * @enum {string}
+         */
+        SeatType: "SOFA_4" | "CHAIRS_4" | "CHAIRS_2" | "ROUND_SOFA_4" | "WALL_SOFA_2";
+        /** @enum {string} */
+        TableShape: "RECT" | "ROUND";
         Banner: {
             id: components["schemas"]["Id"];
             title: components["schemas"]["LocalizedText"];

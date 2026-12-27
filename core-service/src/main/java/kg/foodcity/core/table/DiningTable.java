@@ -2,10 +2,13 @@ package kg.foodcity.core.table;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 
 /**
  * Стол в зале (ТЗ §6.1): номер «1-07», вместимость, секретный {@code qrToken} для QR-кода на столе.
@@ -49,6 +52,36 @@ public class DiningTable {
     /** Стол в работе. Вместо удаления стола с бронями его выключают (active = false). */
     @Column(nullable = false)
     private boolean active = true;
+
+    /** Тип места (ТЗ v1.0 §6.8); null — не задан. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "seat_type", length = 20)
+    private SeatType seatType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private TableShape shape;
+
+    /** Положение на плане этажа в условных единицах 0–1000 (V53); null — стол ещё не размещён на плане. */
+    @Column(name = "pos_x", precision = 7, scale = 2)
+    private BigDecimal posX;
+
+    @Column(name = "pos_y", precision = 7, scale = 2)
+    private BigDecimal posY;
+
+    /** Поворот в градусах 0–359. */
+    @Column(nullable = false)
+    private int rotation;
+
+    @Column(precision = 6, scale = 2)
+    private BigDecimal width;
+
+    @Column(precision = 6, scale = 2)
+    private BigDecimal height;
+
+    /** Демонстрационный стол (DEMO): реальной планировки ещё нет, такие столы явно помечены в админке. */
+    @Column(name = "is_demo", nullable = false)
+    private boolean demo;
 
     public Long getId() {
         return id;
@@ -108,5 +141,69 @@ public class DiningTable {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public SeatType getSeatType() {
+        return seatType;
+    }
+
+    public void setSeatType(SeatType seatType) {
+        this.seatType = seatType;
+    }
+
+    public TableShape getShape() {
+        return shape;
+    }
+
+    public void setShape(TableShape shape) {
+        this.shape = shape;
+    }
+
+    public BigDecimal getPosX() {
+        return posX;
+    }
+
+    public void setPosX(BigDecimal posX) {
+        this.posX = posX;
+    }
+
+    public BigDecimal getPosY() {
+        return posY;
+    }
+
+    public void setPosY(BigDecimal posY) {
+        this.posY = posY;
+    }
+
+    public int getRotation() {
+        return rotation;
+    }
+
+    public void setRotation(int rotation) {
+        this.rotation = rotation;
+    }
+
+    public BigDecimal getWidth() {
+        return width;
+    }
+
+    public void setWidth(BigDecimal width) {
+        this.width = width;
+    }
+
+    public BigDecimal getHeight() {
+        return height;
+    }
+
+    public void setHeight(BigDecimal height) {
+        this.height = height;
+    }
+
+    public boolean isDemo() {
+        return demo;
+    }
+
+    public void setDemo(boolean demo) {
+        this.demo = demo;
     }
 }

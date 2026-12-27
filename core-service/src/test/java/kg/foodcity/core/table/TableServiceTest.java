@@ -248,6 +248,6 @@ class TableServiceTest {
     }
 
     private static TableRequest request(Long hallId, String number, Boolean active) {
-        return new TableRequest(hallId, number, 4, false, null, active);
+        return new TableRequest(hallId, number, 4, false, null, active, null, null, null, null, null, null, null, null);
     }
 }
