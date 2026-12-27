@@ -18,7 +18,11 @@ public enum SettingKey {
     BOOKING_DEPOSIT_REFUND_BEFORE("booking.deposit.refund_before"),
     BOOKING_DEPOSIT_PAY_TIMEOUT("booking.deposit.pay_timeout"),
     BOOKING_PENDING_CANCEL_BEFORE("booking.pending_cancel_before"),
-    BOOKING_REMINDER_BEFORE("booking.reminder_before");
+    BOOKING_REMINDER_BEFORE("booking.reminder_before"),
+    /** Напитки — к точке этажа (V55, владелец 27.12): slug меню напитков, этаж → slug точки, точка без стола. */
+    BAR_DRINKS_VENUE("bar.drinks_venue"),
+    BAR_VENUE_BY_FLOOR("bar.venue_by_floor"),
+    BAR_DEFAULT_VENUE("bar.default_venue");
 
     private final String key;
 

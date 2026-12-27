@@ -38,7 +38,10 @@ class SettingDefaultsTest {
         assertThat(settings.getDuration(BOOKING_DEPOSIT_PAY_TIMEOUT)).isEqualTo(Duration.ofMinutes(30));
         assertThat(settings.getDuration(BOOKING_PENDING_CANCEL_BEFORE)).isEqualTo(Duration.ofHours(1));
         assertThat(settings.getDuration(BOOKING_REMINDER_BEFORE)).isEqualTo(Duration.ofHours(1));
+        assertThat(settings.getString(BAR_DRINKS_VENUE)).isEqualTo("drinks");
+        assertThat(settings.getString(BAR_VENUE_BY_FLOOR)).isEqualTo("1:kese,2:kese,3:tez-tez");
+        assertThat(settings.getString(BAR_DEFAULT_VENUE)).isEqualTo("kese");
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
-        assertThat(SettingKey.values()).hasSize(13);
+        assertThat(SettingKey.values()).hasSize(16);
     }
 }

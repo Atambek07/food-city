@@ -122,6 +122,27 @@ class InternalQuoteApiTest {
     }
 
     @Test
+    void drinksGoToVenueOfFloorAndToKeseWithoutTable() throws Exception {
+        Hall third = new Hall();
+        third.setNameKg("3-кабат");
+        third.setNameRu("3 этаж");
+        third.setFloor((short) 3);
+        saveTable(hallRepository.save(third).getId(), "3-01", "q-3-01-token-abcdefghijklmnopqr", true);
+
+        // стол 3 этажа — напиток уходит в Tez Tez (бармен Tez Tez)
+        quote("""
+                {"at":"%s","tableQrToken":"q-3-01-token-abcdefghijklmnopqr","items":[{"dishId":%d,"qty":1}]}"""
+                .formatted(AT, tea))
+                .andExpect(jsonPath("$.items[0].venueId").value(tezTez))
+                .andExpect(jsonPath("$.venues", hasSize(1)))
+                .andExpect(jsonPath("$.venues[0].venueId").value(tezTez));
+        // без стола («с собой», доставка) — бар 1 этажа → KESE
+        quote("""
+                {"at":"%s","items":[{"dishId":%d,"qty":1}]}""".formatted(AT, tea))
+                .andExpect(jsonPath("$.items[0].venueId").value(kese));
+    }
+
+    @Test
     void c1SnapshotWithModifiersStationsVenuesAndTable() throws Exception {
         quote("""
                 {"at":"%s","tableQrToken":"%s","items":[
@@ -143,13 +164,15 @@ class InternalQuoteApiTest {
                 .andExpect(jsonPath("$.items[1].modifiers[0].groupName.ru").value("Размер"))
                 .andExpect(jsonPath("$.items[1].modifiers[0].optionName.ru").value("40 см"))
                 .andExpect(jsonPath("$.items[1].modifiers[0].priceDelta").value("200.00"))
-                // Напитки: цеха нет — бар выберет order по этажу стола
+                // Напитки: цеха нет — бар выберет order по этажу стола; точка — KESE, бар 1 этажа (владелец 27.12)
                 .andExpect(jsonPath("$.items[2].station").doesNotExist())
+                .andExpect(jsonPath("$.items[2].venueId").value(kese))
                 .andExpect(jsonPath("$.items[2].unitPrice").value("290.00"))
                 // варианты — в порядке меню, а не в порядке выбора гостя
                 .andExpect(jsonPath("$.items[2].modifiers[0].optionName.ru").value("Мёд"))
                 .andExpect(jsonPath("$.items[2].modifiers[1].optionName.ru").value("Лимон"))
-                .andExpect(jsonPath("$.venues", hasSize(3)))
+                // отдельной точки «Напитки» в заказе нет
+                .andExpect(jsonPath("$.venues", hasSize(2)))
                 .andExpect(jsonPath("$.venues[?(@.venueId == %d)].openAt".formatted(kese)).value(true))
                 .andExpect(jsonPath("$.table.tableId").isNumber())
                 .andExpect(jsonPath("$.table.number").value("1-07"))
