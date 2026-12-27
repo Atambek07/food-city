@@ -8,7 +8,7 @@ import { SelectField, TextField } from './Fields'
 
 /** Отчёты ТЗ §6.13: заполняемость брони считает core (там брони), остальные — order (там заказы). */
 export const REPORTS = ['revenue', 'payments', 'average-check', 'top-dishes', 'cooking-time', 'hourly-load', 'booking-occupancy'] as const
-const GROUP_BY = ['day', 'venue', 'type'] as const
+const GROUP_BY = ['day', 'venue', 'type', 'source'] as const
 /** Оплаты (R4): по способу или по сотруднику, отметившему оплату; только весь фуд-холл. */
 const PAYMENTS_BY = ['method', 'staff'] as const
 export type Report = (typeof REPORTS)[number]
@@ -52,7 +52,7 @@ export function AnalyticsSection({ basePath = '/api/admin/reports', reports = RE
 
   // коды из отчёта → подписи: тип заказа и строка «итого»
   const cell = (column: string, value: string) =>
-    column === 'type' ? t(`orderType.${value}`) : column === 'method' && value !== 'total' ? t(`payMethod.${value}`)
+    column === 'source' ? t(`orderSource.${value}`) : column === 'type' ? t(`orderType.${value}`) : column === 'method' && value !== 'total' ? t(`payMethod.${value}`)
       : value === 'online' ? t('admin.onlineStaff') : value === 'total' ? t('admin.total') : value
 
   return (

@@ -30,6 +30,29 @@ describe('CashierPage', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('регистрирует внешний заказ без контактов и показывает метку в списке', async () => {
+    const external = order(43, 'PAID', { source: 'YANDEX', externalRef: '001' })
+    const fetchMock = mockFetch({
+      'GET /order/api/cashier/orders': [external],
+      'GET /core/api/venues': [menu.venue],
+      'GET /core/api/venues/kese/menu': menu,
+      'POST /order/api/cashier/external-orders': external,
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<CashierPage />)
+    expect(await screen.findByText('Яндекс №001')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Внешний заказ' }))
+    await user.selectOptions(screen.getByLabelText('Источник'), 'YANDEX')
+    await user.type(screen.getByLabelText('Номер у агрегатора'), ' 001 ')
+    await user.click(await screen.findByRole('button', { name: /Лагман/ }))
+    await user.click(screen.getByRole('button', { name: /В корзину/ }))
+    await user.click(screen.getByRole('button', { name: 'Отправить на кухню' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('F-0143')
+    expect(bodyOf(fetchMock, 'POST /order/api/cashier/external-orders')).toEqual({
+      source: 'YANDEX', externalRef: '001', customerName: null, phone: null, items: [{ dishId: 101, qty: 1, optionIds: [] }],
+    })
+  })
+
   it('поиск, деталь, «Оплачено: наличные»', async () => {
     const fetchMock = mockFetch({
       'GET /order/api/cashier/orders': [order(41, 'UNPAID')],

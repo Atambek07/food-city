@@ -40,6 +40,10 @@ public class Order {
     @Enumerated(EnumType.STRING)
     private OrderType type;
 
+    @Enumerated(EnumType.STRING)
+    private OrderSource source = OrderSource.WEB;
+    private String externalRef;
+
     private String tableNumber;
     private Long hallId;
     private boolean serveToTable;
@@ -146,6 +150,19 @@ public class Order {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public OrderSource getSource() {
+        return source;
+    }
+
+    public String getExternalRef() {
+        return externalRef;
+    }
+
+    void setSource(OrderSource source, String externalRef) {
+        this.source = source;
+        this.externalRef = externalRef;
     }
 
     public OrderType getType() {

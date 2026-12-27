@@ -161,6 +161,7 @@ export function KitchenPage() {
                     <li key={ticket.id} className={`rounded-2xl border-2 bg-night-card p-4 ${overdue ? 'border-red-500' : ticket.status === 'NEW' ? 'border-cream' : 'border-transparent'}`}>
                       <div className="flex flex-wrap items-baseline gap-2">
                         <span className="text-2xl font-semibold tabular-nums">{ticket.orderNumber}</span>
+                        {ticket.externalRef && <span className="font-bold break-all">{t(`orderSource.${ticket.source}`)} №{ticket.externalRef}</span>}
                         {ticket.rush && <span className="rounded-full bg-red-600 px-2 text-sm font-bold text-white">{t('kitchen.rush')}</span>}
                         <span className="rounded-full bg-st-new px-2 text-sm font-semibold text-st-new-ink">{t(`orderType.${ticket.orderType}`)}</span>
                         {ticket.tableNumber && <span className="font-semibold">{t('staff.table', { n: ticket.tableNumber })}</span>}
@@ -220,7 +221,7 @@ export function KitchenPage() {
             <ul className="mt-3 grid gap-2 md:grid-cols-3">
               {(handed.data ?? []).slice().sort((a, b) => (b.handedAt ?? '').localeCompare(a.handedAt ?? '')).slice(0, 12).map((ticket) => (
                 <li key={ticket.id} className="flex items-center gap-2 rounded-xl bg-night-card p-3">
-                  <span className="flex-1 font-semibold tabular-nums">{ticket.orderNumber}{ticket.tableNumber && ` · ${t('staff.table', { n: ticket.tableNumber })}`}</span>
+                  <span className="flex-1 font-semibold tabular-nums">{ticket.orderNumber}{ticket.externalRef && ` · ${t(`orderSource.${ticket.source}`)} №${ticket.externalRef}`}{ticket.tableNumber && ` · ${t('staff.table', { n: ticket.tableNumber })}`}</span>
                   <button type="button" onClick={() => openRollback(ticket)} className="btn min-h-11 border border-cream/40">{t('kitchen.undoHanded')}</button>
                 </li>
               ))}

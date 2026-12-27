@@ -21,6 +21,17 @@ describe('KitchenPage', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('показывает канал и номер оплаченного заказа на билете', async () => {
+    mockFetch({
+      'GET /order/api/kitchen/orders': [ticket(42, 'NEW', {
+        orderType: 'PICKUP', paymentStatus: 'PAID', source: 'GLOVO', externalRef: 'A-01',
+      })],
+    })
+    renderWithProviders(<KitchenPage />)
+    expect(await screen.findByText('Glovo №A-01')).toBeInTheDocument()
+    expect(screen.queryByText('Не оплачено')).not.toBeInTheDocument()
+  })
+
   it('раскладывает подзаказы по колонкам и принимает с ETA', async () => {
     const fetchMock = mockFetch({
       'GET /order/api/kitchen/orders': [ticket(42, 'NEW'), ticket(43, 'COOKING', { etaMinutes: 10, acceptedAt: new Date().toISOString() }), ticket(44, 'READY')],

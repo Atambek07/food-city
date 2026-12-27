@@ -24,7 +24,7 @@ public class ReportService {
 
     public enum Report { REVENUE, AVERAGE_CHECK, TOP_DISHES, COOKING_TIME, HOURLY_LOAD, PAYMENTS }
 
-    public enum GroupBy { DAY, VENUE, TYPE }
+    public enum GroupBy { DAY, VENUE, TYPE, SOURCE }
 
     /** Отчёт по оплатам (R4: ТЗ §6.7 «по способам оплаты, по кассирам»). */
     public enum PaymentsBy { METHOD, STAFF }
@@ -76,6 +76,7 @@ public class ReportService {
             case DAY -> "o.business_date::text";
             case VENUE -> "v.venue_name_ru";
             case TYPE -> "o.type";
+            case SOURCE -> "o.source";
         };
         // по дням — хронологически, по точкам и типам — самые доходные сверху
         String order = groupBy == GroupBy.DAY ? "k" : "revenue desc, k";

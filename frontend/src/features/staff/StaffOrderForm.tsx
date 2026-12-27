@@ -6,6 +6,7 @@ import { problemText } from '../../api/problem'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { cartTotalCents, useStaffCart } from '../../stores/cart'
+import { ExternalOrderFields } from '../cashier/ExternalOrderFields'
 import { DishDialog } from '../menu/DishDialog'
 import { fromCents, toCents } from '../menu/money'
 import { PAY_METHODS } from './roles'
@@ -14,7 +15,7 @@ import { withRegister } from './cashRegister'
 interface Props {
   /** DINE_IN — официант у стола (POST /api/orders), PICKUP — касса (POST /api/cashier/orders). */
   type: 'DINE_IN' | 'PICKUP'
-  endpoint: '/api/orders' | '/api/cashier/orders'
+  endpoint: '/api/orders' | '/api/cashier/orders' | '/api/cashier/external-orders'
   /** Сразу отметить оплату после создания (официант): путь mark-paid по id заказа. */
   markPaidPath?: (orderId: number) => string
   onDone: (order: { id: number; number: string }) => void
@@ -44,6 +45,9 @@ export async function resolveTableToken(input: string): Promise<string> {
  */
 export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTable = '' }: Props) {
   const { t, i18n } = useTranslation()
+  const external = endpoint === '/api/cashier/external-orders'
+  const [source, setSource] = useState<OrderSchemas['ExternalOrderRequest']['source']>('GLOVO')
+  const [reference, setReference] = useState('')
   const l = useLocalized()
   const { lines, add, setQty, clear } = useStaffCart()
   const [slug, setSlug] = useState('')
@@ -74,6 +78,13 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
         lang: i18n.language === 'kg' ? 'kg' : 'ru',
         comment: form.comment.trim() || null,
         consent: true,
+      }
+      if (external) {
+        const request: OrderSchemas['ExternalOrderRequest'] = {
+          source, externalRef: reference.trim(), items: body.items,
+          customerName: body.customerName || null, phone: body.phone,
+        }
+        return api<OrderSchemas['Order']>('order', endpoint, { method: 'POST', body: JSON.stringify(request) })
       }
       // ключ на попытку и у кассы (ТЗ v1.0 §6.7): повтор после обрыва сети не создаёт второй заказ
       const headers = { 'Idempotency-Key': idempotencyKey }
@@ -153,15 +164,16 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
             <input value={form.table} onChange={(e) => set({ table: e.target.value })} required placeholder="1-07" className="field mt-1" />
           </label>
         )}
+        {external && <ExternalOrderFields source={source} onSource={setSource} reference={reference} onReference={setReference} />}
         <label className="font-medium">{t('staffOrder.customerName')}
-          <input value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} required maxLength={100} className="field mt-1" />
+          <input value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} required={!external} maxLength={100} className="field mt-1" />
         </label>
         <label className="font-medium">{t('staffOrder.phone')}
           <input type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value.replace(/[^\d+]/g, '') })} pattern="\+996(\d{9})?" className="field mt-1" />
         </label>
-        <label className="font-medium">{t('staffOrder.comment')}
+        {!external && <label className="font-medium">{t('staffOrder.comment')}
           <input value={form.comment} onChange={(e) => set({ comment: e.target.value })} maxLength={500} className="field mt-1" />
-        </label>
+        </label>}
         {markPaidPath && (
           <label className="font-medium">{t('staff.paid')}
             <select value={form.payNow} onChange={(e) => set({ payNow: e.target.value })} className="field mt-1">
@@ -170,10 +182,10 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
             </select>
           </label>
         )}
-        <label className="flex min-h-11 items-center gap-2">
+        {!external && <label className="flex min-h-11 items-center gap-2">
           <input type="checkbox" checked={form.consent} onChange={(e) => set({ consent: e.target.checked })} required className="h-5 w-5" />
           {t('staffOrder.consent')}
-        </label>
+        </label>}
         {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(submit.error, t)}</p>}
         <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
       </form>
