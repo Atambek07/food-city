@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import kg.foodcity.order.assignment.AssignmentRepository;
 import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
@@ -32,14 +33,16 @@ public class ShiftService {
     private final TableVisitRepository visits;
     private final AuditService audit;
     private final Clock clock;
+    private final AssignmentRepository assignments;
 
     public ShiftService(StaffShiftRepository shifts, ShiftBreakRepository breaks, TableVisitRepository visits,
-            AuditService audit, Clock clock) {
+            AuditService audit, Clock clock, AssignmentRepository assignments) {
         this.shifts = shifts;
         this.breaks = breaks;
         this.visits = visits;
         this.audit = audit;
         this.clock = clock;
+        this.assignments = assignments;
     }
 
     /** Смена в ответе: отработано = длительность минус перерывы (до текущего момента, если смена идёт). */
@@ -112,6 +115,7 @@ public class ShiftService {
         OffsetDateTime now = now();
         breaks.findByShiftIdAndEndedAtIsNull(shift.getId()).ifPresent(b -> b.end(now));
         shift.close(now);
+        assignments.close(shift.getId(), now);
         audit.record("SHIFT_END", "shift", shift.getId(), Map.of());
         return view(shift);
     }

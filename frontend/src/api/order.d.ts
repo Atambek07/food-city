@@ -683,6 +683,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Общий чат или личная переписка с начала рабочего дня */
+        get: operations["staffChatHistory"];
+        put?: never;
+        post: operations["sendStaffMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/chat/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["staffChatContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/colleagues": {
         parameters: {
             query?: never;
@@ -1717,6 +1750,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Открытые смены официантов и столы зала */
+        get: operations["adminAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/assignments/{shiftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Заменить назначения смены */
+        put: operations["replaceAssignments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/assignments/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои столы на смену */
+        get: operations["myAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/shifts": {
         parameters: {
             query?: never;
@@ -1738,8 +1822,34 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AssignedWaiter: {
+            /** Format: int64 */
+            shiftId: number;
+            /** Format: int64 */
+            userId: number;
+            userName?: string | null;
+            /** @enum {string} */
+            status: "ON_SHIFT" | "ON_BREAK";
+            tables: string[];
+        };
         /** @enum {string} */
         VisitStatus: "OPEN" | "SERVING" | "BILL_REQUESTED" | "PAID" | "CLEANING" | "CLOSED";
+        StaffMessage: {
+            id: components["schemas"]["Id"];
+            fromUserId: components["schemas"]["Id"];
+            fromName: string;
+            /** Format: int64 */
+            toUserId?: number | null;
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ChatContact: {
+            userId: components["schemas"]["Id"];
+            name: string;
+            /** @enum {string} */
+            role: "WAITER" | "CASHIER" | "COOK" | "VENUE_MANAGER";
+        };
         VisitSummary: {
             id: components["schemas"]["Id"];
             tableNumber: string;
@@ -1748,6 +1858,8 @@ export interface components {
             waiterId: components["schemas"]["Id"];
             /** @description я ответственный официант */
             mine: boolean;
+            /** @description Имя официанта на перерыве для его подмены */
+            coverFor?: string | null;
             status: components["schemas"]["VisitStatus"];
             /** Format: date-time */
             openedAt: string;
@@ -3575,6 +3687,88 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    staffChatHistory: {
+        parameters: {
+            query?: {
+                with?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMessage"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    sendStaffMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    toUserId?: number | null;
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMessage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    staffChatContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatContact"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     staffColleagues: {
         parameters: {
             query?: never;
@@ -5032,7 +5226,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    substituteUserId?: number | null;
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -5119,6 +5320,83 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    adminAssignments: {
+        parameters: {
+            query: {
+                hallId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignedWaiter"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    replaceAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shiftId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tables: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Назначения сохранены */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    myAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     adminShifts: {

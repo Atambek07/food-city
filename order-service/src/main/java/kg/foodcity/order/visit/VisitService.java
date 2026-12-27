@@ -480,7 +480,7 @@ public class VisitService {
         return OffsetDateTime.now(clock);
     }
 
-    private static String tableKey(Long hallId, String number) {
+    public static String tableKey(Long hallId, String number) {
         return "visit:" + hallId + ":" + number;
     }
 

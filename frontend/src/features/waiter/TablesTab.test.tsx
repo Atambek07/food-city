@@ -16,6 +16,20 @@ const detail = (status: string, amountDue: string) => ({
 })
 
 describe('Столы официанта (R1)', () => {
+  it('мои столы: открыть можно свободный, номер уже заполнен', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    mockFetch({
+      'GET /order/api/staff/shifts/me': { current: { id: 1, status: 'ON_SHIFT' } },
+      'GET /order/api/staff/assignments/me': ['1-07', '1-08'],
+      'GET /order/api/visits': [summary('OPEN', '0.00')],
+    })
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+    await screen.findByText('Мои столы на смену')
+    expect(screen.queryByRole('button', { name: 'Открыть 1-07' })).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Открыть 1-08' }))
+    expect(screen.getByLabelText('Номер стола')).toHaveValue('1-08')
+  })
+
   it('смена: начать, перерыв; ошибка сервера видна у кнопок', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const fetchMock = mockFetch({
@@ -32,6 +46,7 @@ describe('Столы официанта (R1)', () => {
   it('открыть стол по номеру → карточка стола → «Оплачено: карта» → «Гости ушли»', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const fetchMock = mockFetch({
+      'GET /order/api/staff/assignments/me': [],
       'GET /order/api/visits': [summary('SERVING', '350.00')],
       'GET /order/api/staff/shifts/me': { current: { id: 1, userId: 7, role: 'WAITER', status: 'ON_SHIFT', startedAt: new Date().toISOString(), workedMinutes: 5, breakMinutes: 0 }, history: [] },
       'GET /core/api/waiter/tables?number=1-08': { id: 8, hallId: 1, number: '1-08', capacity: 4, qrToken: 'qr-8', bookable: false, zoneId: null, active: true },
@@ -64,6 +79,7 @@ describe('Столы официанта (R1)', () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const held = { ...detail('SERVING', '350.00'), orders: [{ id: 42, number: 'F-0001', status: 'ACTIVE', paymentStatus: 'UNPAID', total: '350.00', venueOrders: [{ id: 9, status: 'HELD', course: 2 }] }] }
     const fetchMock = mockFetch({
+      'GET /order/api/staff/assignments/me': [],
       'GET /order/api/visits': [summary('SERVING', '350.00')],
       'GET /order/api/staff/shifts/me': { current: null, history: [] },
       'GET /order/api/visits/5': held,
@@ -79,6 +95,7 @@ describe('Столы официанта (R1)', () => {
   it('оплата частями: наличные с «получено» показывают сдачу и уходят с Idempotency-Key', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const fetchMock = mockFetch({
+      'GET /order/api/staff/assignments/me': [],
       'GET /order/api/visits': [summary('SERVING', '350.00')],
       'GET /order/api/staff/shifts/me': { current: null, history: [] },
       'GET /order/api/visits/5': detail('SERVING', '350.00'),
@@ -109,6 +126,7 @@ describe('Столы официанта (R1)', () => {
       ] }] }],
     }
     const fetchMock = mockFetch({
+      'GET /order/api/staff/assignments/me': [],
       'GET /order/api/visits': [summary('SERVING', '350.00'), other],
       'GET /order/api/staff/shifts/me': { current: null, history: [] },
       'GET /order/api/visits/5': withItems,
@@ -148,6 +166,7 @@ describe('Столы официанта (R1)', () => {
       ] }],
     }
     const fetchMock = mockFetch({
+      'GET /order/api/staff/assignments/me': [],
       'GET /order/api/visits': [summary('SERVING', '350.00')],
       'GET /order/api/staff/shifts/me': { current: null, history: [] },
       'GET /order/api/visits/5': withCooking,
@@ -166,6 +185,7 @@ describe('Столы официанта (R1)', () => {
   it('R5a: «Передать стол» — выбрать коллегу и отправить запрос на подтверждение', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const fetchMock = mockFetch({
+      'GET /order/api/staff/assignments/me': [],
       'GET /order/api/visits': [summary('SERVING', '350.00')],
       'GET /order/api/staff/shifts/me': { current: null, history: [] },
       'GET /order/api/visits/5': detail('SERVING', '350.00'),

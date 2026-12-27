@@ -23,6 +23,34 @@ describe('AdminPage', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('назначения: выбор зала, официанта, стола и всей зоны', async () => {
+    const fetchMock = mockFetch({
+      'GET /core/api/admin/halls': [...halls, { id: 4, name: { ru: '2 этаж' } }],
+      'GET /core/api/admin/zones': [{ id: 8, hallId: 4, name: { ru: 'Окна' } }],
+      'GET /core/api/admin/tables?hallId=3': [],
+      'GET /order/api/admin/assignments?hallId=3': [],
+      'GET /core/api/admin/tables?hallId=4': ['A', 'B', 'C'].map(number => ({
+        number, active: true, hallId: 4, zoneId: number === 'A' ? null : 8,
+      })),
+      'GET /order/api/admin/assignments?hallId=4': [
+        { shiftId: 11, userName: 'Алия', status: 'ON_SHIFT', tables: ['A'] },
+        { shiftId: 12, userName: 'Бакыт', status: 'ON_BREAK', tables: [] },
+      ],
+      'PUT /order/api/admin/assignments/12': undefined,
+    })
+    const user = userEvent.setup()
+    page('/admin/assignments')
+    await screen.findByText('В этом зале нет официантов на смене')
+    await user.selectOptions(screen.getByLabelText('Зал'), '4')
+    await user.click(await screen.findByRole('button', { name: /Бакыт · Перерыв/ }))
+    await user.click(screen.getByRole('checkbox', { name: /A.*Алия/ }))
+    await user.click(screen.getByRole('button', { name: /Выбрать зону · Окна/ }))
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await screen.findByText('Назначения сохранены')
+    expect(bodyOf(fetchMock, 'PUT /order/api/admin/assignments/12')).toEqual({ tables: ['A', 'B', 'C'] })
+  })
+
   it('сотрудники: «это вы» без удаления, новый официант с залом', async () => {
     const fetchMock = mockFetch({
       'GET /core/api/admin/users': users,
