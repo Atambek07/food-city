@@ -12,6 +12,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import kg.foodcity.core.audit.AuditService;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.common.error.BadRequestException;
@@ -66,6 +67,10 @@ class DishServiceTest {
 
     @Mock
     MenuCache menuCache;
+
+    // журнал действий проверяет DishApiTest на настоящей БД; здесь — только вызов
+    @Mock
+    AuditService audit;
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();

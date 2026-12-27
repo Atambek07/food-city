@@ -7,7 +7,9 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
@@ -40,8 +42,11 @@ public class PromoService {
     private final EntityManager entityManager;
     private final Clock clock;
 
+    private final AuditService audit;
+
     public PromoService(PromoRepository promos, OrderRepository orders, DbLock dbLock, EntityManager entityManager,
-            Clock clock) {
+            Clock clock, AuditService audit) {
+        this.audit = audit;
         this.promos = promos;
         this.orders = orders;
         this.dbLock = dbLock;
@@ -201,7 +206,9 @@ public class PromoService {
         }
         Promo promo = new Promo();
         fill(promo, code, request);
-        return PromoResponse.from(promos.saveAndFlush(promo));
+        PromoResponse saved = PromoResponse.from(promos.saveAndFlush(promo));
+        audit.record("PROMO_CREATE", "promo", saved.id(), Map.of("code", code));
+        return saved;
     }
 
     /** Строка под блокировкой: проверка «лимит не меньше использованных» не разойдётся с параллельным заказом. */
@@ -216,7 +223,9 @@ public class PromoService {
             throw new ConflictException("Лимит меньше уже использованных (" + promo.getUsedCount() + ")");
         }
         fill(promo, code, request);
-        return PromoResponse.from(promos.saveAndFlush(promo));
+        PromoResponse saved = PromoResponse.from(promos.saveAndFlush(promo));
+        audit.record("PROMO_UPDATE", "promo", id, Map.of("code", code));
+        return saved;
     }
 
     /** Применявшийся промокод не удаляется (на него ссылаются заказы) — его выключают ({@code active=false}). */
@@ -227,6 +236,7 @@ public class PromoService {
             throw new ConflictException("Промокод уже применялся: выключите его (active=false)");
         }
         promos.delete(promo);
+        audit.record("PROMO_DELETE", "promo", id, Map.of("code", promo.getCode()));
     }
 
     private static void fill(Promo promo, String code, PromoRequest r) {

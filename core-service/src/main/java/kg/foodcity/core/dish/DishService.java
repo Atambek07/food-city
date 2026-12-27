@@ -4,6 +4,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import kg.foodcity.core.audit.AuditService;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.ConflictException;
@@ -36,9 +37,12 @@ public class DishService {
     private final ModifierLoader modifierLoader;
     private final MenuCache menuCache;
 
+    private final AuditService audit;
+
     public DishService(DishRepository dishRepository, CategoryRepository categoryRepository,
             OwnershipGuard ownershipGuard, FileStorage fileStorage, ModifierLoader modifierLoader,
-            MenuCache menuCache) {
+            MenuCache menuCache, AuditService audit) {
+        this.audit = audit;
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
         this.ownershipGuard = ownershipGuard;
@@ -78,8 +82,10 @@ public class DishService {
         apply(request, dish);
         // меню гостя изменилось — кэш меню этой точки сбросится после коммита (BK-06)
         menuCache.evictAfterCommit(venueId);
+        Dish saved = dishRepository.save(dish);
+        audit.record("DISH_CREATE", "dish", saved.getId(), Map.of("name", saved.getNameRu(), "price", saved.getPrice().toPlainString()));
         // у нового блюда групп модификаторов ещё нет
-        return DishResponse.from(dishRepository.save(dish), List.of());
+        return DishResponse.from(saved, List.of());
     }
 
     @Transactional
@@ -92,7 +98,11 @@ public class DishService {
             throw new ConflictException("Блюдо уже изменил другой пользователь, обновите страницу");
         }
         requireOwnCategory(request.categoryId(), dish.getVenueId());
+        String oldPrice = dish.getPrice().toPlainString();
         apply(request, dish);
+        // цена — главное, что проверяет журнал (ТЗ v1.0 §14: несанкционированное изменение цены)
+        audit.record("DISH_UPDATE", "dish", id, Map.of("name", dish.getNameRu(), "oldPrice", oldPrice,
+                "price", dish.getPrice().toPlainString()));
         // UPDATE сейчас, а не при коммите: так в ответ попадёт уже новая version, и следующий PUT с ней пройдёт
         dishRepository.flush();
         menuCache.evictAfterCommit(dish.getVenueId());
@@ -106,6 +116,7 @@ public class DishService {
         // блюдо в комбо → 409: комбо появятся на этапе 2 (AT-14a), тогда здесь добавится проверка
         dishRepository.delete(dish);
         dishRepository.flush();
+        audit.record("DISH_DELETE", "dish", id, Map.of("name", dish.getNameRu()));
         // фото удаляем только после коммита: если удаление блюда откатится, блюдо останется с живым фото
         fileStorage.deleteAfterCommit(dish.getImageUrl());
         menuCache.evictAfterCommit(dish.getVenueId());
@@ -142,6 +153,7 @@ public class DishService {
     public DishResponse setAvailability(Long id, boolean available) {
         Dish dish = getOwnDish(id);
         dish.setAvailable(available);
+        audit.record("DISH_AVAILABILITY", "dish", id, Map.of("name", dish.getNameRu(), "available", available));
         // UPDATE сейчас: в ответ попадёт уже новая version
         dishRepository.flush();
         menuCache.evictAfterCommit(dish.getVenueId());
