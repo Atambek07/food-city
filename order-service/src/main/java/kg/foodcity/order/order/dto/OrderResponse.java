@@ -48,7 +48,7 @@ public record OrderResponse(
 
     public record VenueOrderResponse(Long id, Long venueId, LocalizedText venueName, VenueOrderStatus status,
             Integer etaMinutes, OffsetDateTime acceptedAt, OffsetDateTime readyAt, OffsetDateTime handedAt,
-            BigDecimal subtotal, String cancelReason, List<OrderItemResponse> items) {
+            BigDecimal subtotal, String cancelReason, List<OrderItemResponse> items, int course) {
 
         static VenueOrderResponse from(VenueOrder venueOrder, Lang lang) {
             return new VenueOrderResponse(venueOrder.getId(), venueOrder.getVenueId(),
@@ -56,7 +56,8 @@ public record OrderResponse(
                     venueOrder.getStatus(), venueOrder.getEtaMinutes(), venueOrder.getAcceptedAt(),
                     venueOrder.getReadyAt(), venueOrder.getHandedAt(), venueOrder.getSubtotal(),
                     venueOrder.getCancelReason(),
-                    venueOrder.getItems().stream().map(item -> OrderItemResponse.from(item, lang)).toList());
+                    venueOrder.getItems().stream().map(item -> OrderItemResponse.from(item, lang)).toList(),
+                    venueOrder.getCourse());
         }
     }
 

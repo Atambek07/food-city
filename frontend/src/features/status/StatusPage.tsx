@@ -18,10 +18,11 @@ type Order = OrderSchemas['PublicOrder']
 type VoStatus = OrderSchemas['VenueOrderStatus']
 
 /** Гость отменяет, пока ни одна кухня не приняла (order.yaml `cancelOrder`). */
-const CANCELLABLE: VoStatus[] = ['AWAITING_PAYMENT', 'SCHEDULED', 'NEW']
+const CANCELLABLE: VoStatus[] = ['AWAITING_PAYMENT', 'SCHEDULED', 'HELD', 'NEW']
 const CARD: Record<VoStatus, string> = {
   AWAITING_PAYMENT: 'bg-st-new text-st-new-ink',
   SCHEDULED: 'bg-st-new text-st-new-ink',
+  HELD: 'bg-st-new text-st-new-ink',
   NEW: 'bg-st-new text-st-new-ink',
   COOKING: 'bg-st-cooking text-st-cooking-ink',
   READY: 'bg-st-ready text-st-ready-ink',

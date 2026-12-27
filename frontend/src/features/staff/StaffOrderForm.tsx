@@ -49,6 +49,8 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
   const [dish, setDish] = useState<Schemas['Dish'] | null>(null)
   const [form, setForm] = useState({ customerName: '', phone: '+996', table: initialTable, comment: '', consent: false, payNow: '' })
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
+  // R3b: курс подачи по строке корзины (0 — сразу); только заказ за столом
+  const [courses, setCourses] = useState<Record<string, number>>({})
 
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
   const activeSlug = slug || venues.data?.[0]?.slug || ''
@@ -63,7 +65,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
       const body = {
         type,
         ...(type === 'DINE_IN' ? { tableQrToken: await resolveTableToken(form.table), serveToTable: true } : {}),
-        items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds })),
+        items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds, ...(type === 'DINE_IN' && courses[line.key] ? { course: courses[line.key] } : {}) })),
         customerName: form.customerName.trim(),
         // телефон необязателен: заказ за гостя без телефона (ТЗ С7)
         phone: form.phone.length > 4 ? form.phone : null,
@@ -82,6 +84,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
     },
     onSuccess: (order) => {
       clear()
+      setCourses({})
       setForm((f) => ({ ...f, customerName: '', phone: '+996', comment: '', consent: false, payNow: '' }))
       setIdempotencyKey(crypto.randomUUID())
       onDone(order)
@@ -132,6 +135,11 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
           {lines.map((line) => (
             <li key={line.key} className="flex items-center gap-2">
               <span className="flex-1">{l(line.name)}{line.optionNames.length > 0 && <span className="block text-sm text-muted">{line.optionNames.map((n) => l(n)).join(', ')}</span>}</span>
+              {type === 'DINE_IN' && (
+                <select aria-label={`${t('course.label')} · ${l(line.name)}`} value={courses[line.key] ?? 0} onChange={(e) => setCourses((c) => ({ ...c, [line.key]: Number(e.target.value) }))} className="field w-auto py-1">
+                  {[0, 1, 2, 3].map((n) => <option key={n} value={n}>{t(`course.c${n}`)}</option>)}
+                </select>
+              )}
               <button type="button" aria-label={`− ${l(line.name)}`} onClick={() => setQty(line.key, line.qty - 1)} className="btn btn-secondary w-11 px-0">−</button>
               <span className="w-6 text-center tabular-nums">{line.qty}</span>
               <button type="button" aria-label={`+ ${l(line.name)}`} onClick={() => setQty(line.key, line.qty + 1)} className="btn btn-secondary w-11 px-0">+</button>

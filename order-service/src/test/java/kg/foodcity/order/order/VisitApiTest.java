@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import static kg.foodcity.order.order.CoreFixtures.pizza;
 import static kg.foodcity.order.order.CoreFixtures.plov;
 import static kg.foodcity.order.order.CoreFixtures.response;
 import static kg.foodcity.order.order.CoreFixtures.table;
@@ -135,6 +136,40 @@ class VisitApiTest extends OrderApiTestBase {
         as(WAITER, post("/api/staff/shifts/end")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
         // смена закончена — стол не открыть
         as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void courseWaitsUntilWaiterFiresIt() throws Exception {
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), pizza(1)), table(1)));
+        String items = "[{\"dishId\":101,\"qty\":1,\"course\":2},{\"dishId\":201,\"qty\":1}]";
+        String body = CreateOrderApiTest.body("DINE_IN", "CASH", "+996555300100",
+                ",\"tableQrToken\":\"" + CoreFixtures.TABLE_TOKEN + "\"", items);
+        String created = as(WAITER, post("/api/orders").header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        // плов (курс 2) ждёт, пицца (курс 0) сразу на кухне
+        assertThat(jdbc.queryForList("SELECT status || ':' || course FROM venue_order ORDER BY id", String.class))
+                .containsExactly("HELD:2", "NEW:0");
+        long visitId = jdbc.queryForObject("SELECT visit_id FROM orders", Long.class);
+        String kese = TestJwt.access("31", "COOK", Map.of("venueId", 1L));
+        as(kese, get("/api/kitchen/orders")).andExpect(jsonPath("$", hasSize(0)));
+
+        as(WAITER, post("/api/visits/{id}/fire", visitId).contentType(MediaType.APPLICATION_JSON).content("{\"course\":1}"))
+                .andExpect(status().isConflict());
+        as(WAITER, post("/api/visits/{id}/fire", visitId).contentType(MediaType.APPLICATION_JSON).content("{\"course\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orders[0].venueOrders[0].status").value("NEW"))
+                .andExpect(jsonPath("$.orders[0].venueOrders[0].course").value(2));
+        as(kese, get("/api/kitchen/orders")).andExpect(jsonPath("$", hasSize(1)));
+        as(WAITER, post("/api/visits/{id}/fire", visitId).contentType(MediaType.APPLICATION_JSON).content("{\"course\":2}"))
+                .andExpect(status().isConflict());
+        assertThat(created).contains("\"course\":2");
+
+        // курсы — только у официанта за столом: кассир и «с собой» → 400
+        as(CASHIER, post("/api/cashier/orders").header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CreateOrderApiTest.body("PICKUP", "CASH", "+996555300101", "", items)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

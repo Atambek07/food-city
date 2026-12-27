@@ -160,7 +160,14 @@ export function KitchenPage() {
                       {ticket.status === 'COOKING' && ticket.etaReason && (
                         <p className="mt-1 text-sm opacity-80">{t('kitchen.delayedBecause', { reason: ticket.etaReason })}</p>
                       )}
-                      <TicketItems items={ticket.items} />
+                      {/* R3b: в работе каждую позицию можно отметить готовой отдельно */}
+                      <TicketItems
+                        items={ticket.items}
+                        readyLabel={t('kitchen.itemReady')}
+                        onReady={ticket.status === 'COOKING' && !action.isPending
+                          ? (itemId) => action.mutate({ path: `/api/kitchen/orders/${ticket.id}/ready?item=${itemId}` })
+                          : undefined}
+                      />
                       {ticket.comment && <p className="mt-2 rounded-lg bg-black/30 p-2 italic">«{ticket.comment}»</p>}
                       <div className="mt-3 flex gap-2">
                         {ticket.status === 'NEW' && <button type="button" onClick={() => openAccept(ticket)} className="btn btn-primary min-h-12 flex-1">{t('kitchen.accept')}</button>}

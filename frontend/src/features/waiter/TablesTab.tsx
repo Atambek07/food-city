@@ -114,6 +114,9 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
   })
   const v = detail.data?.visit
   const busy = act.isPending
+  // R3b: неподанные курсы стола (подзаказы HELD) — по кнопке на курс, по порядку
+  const heldCourses = [...new Set((detail.data?.orders ?? []).flatMap((o) => o.venueOrders ?? [])
+    .filter((x) => x.status === 'HELD').map((x) => x.course))].sort()
   return (
     <Dialog title={v ? t('staff.table', { n: v.tableNumber }) : t('visit.title')} onClose={onClose} error={act.error}>
       <QueryState isLoading={detail.isLoading} error={detail.error} onRetry={() => void detail.refetch()} />
@@ -147,6 +150,11 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
           )}
           {/* действия по статусу, крупные, внизу — под большой палец */}
           <div className="grid gap-2">
+            {heldCourses.map((course) => (
+              <button key={course} type="button" disabled={busy} onClick={() => act.mutate({ path: 'fire', body: { course } })} className="btn btn-primary min-h-12">
+                {t('course.fire', { n: course })}
+              </button>
+            ))}
             {(v.status === 'OPEN' || v.status === 'SERVING' || v.status === 'BILL_REQUESTED' || v.status === 'PAID') && (
               <button type="button" onClick={() => onAddOrder(v.tableNumber)} className="btn btn-secondary min-h-12">{t('visit.addOrder')}</button>
             )}

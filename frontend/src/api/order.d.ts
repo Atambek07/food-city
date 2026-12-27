@@ -1300,6 +1300,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/visits/{id}/fire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Подать курс: подзаказы стола этого курса HELD → NEW (R3b) */
+        post: operations["fireCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/visits/{id}/cleaned": {
         parameters: {
             query?: never;
@@ -1555,6 +1572,8 @@ export interface components {
         CartItem: {
             dishId?: components["schemas"]["Id"];
             comboId?: components["schemas"]["Id"];
+            /** @description R3b — курс подачи (0 или нет — сразу, 1–3 — по «Подать курс»); только заказ официанта за столом с оплатой на месте */
+            course?: number | null;
             comboItems?: {
                 dishId: components["schemas"]["Id"];
                 /** @default [] */
@@ -1584,7 +1603,7 @@ export interface components {
          * @description Статус подзаказа (ТЗ §10).
          * @enum {string}
          */
-        VenueOrderStatus: "AWAITING_PAYMENT" | "SCHEDULED" | "NEW" | "COOKING" | "READY" | "HANDED_OVER" | "CANCELLED";
+        VenueOrderStatus: "AWAITING_PAYMENT" | "SCHEDULED" | "HELD" | "NEW" | "COOKING" | "READY" | "HANDED_OVER" | "CANCELLED";
         /** @enum {string} */
         PaymentMethod: "CASH" | "ONLINE";
         /**
@@ -1772,6 +1791,8 @@ export interface components {
             subtotal: components["schemas"]["Money"];
             /** @description Причина отмены подзаказа заведением (только текст, без того, кто отменил). */
             cancelReason?: string | null;
+            /** @description R3b — курс подачи; HELD — курс ещё не подан */
+            course?: number;
             items: components["schemas"]["OrderItem"][];
         };
         /** @description Позиция — снимок на момент заказа (ADR 0005). */
@@ -2943,6 +2964,8 @@ export interface operations {
         parameters: {
             query?: {
                 station?: components["schemas"]["Station"];
+                /** @description R3b — готова одна позиция (id позиции) */
+                item?: number;
             };
             header?: never;
             path: {
@@ -4051,6 +4074,36 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    fireCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    course: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
         };
     };

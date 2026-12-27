@@ -1316,6 +1316,8 @@ export interface components {
         CartItem: {
             dishId?: components["schemas"]["Id"];
             comboId?: components["schemas"]["Id"];
+            /** @description R3b — курс подачи (0 или нет — сразу, 1–3 — по «Подать курс»); только заказ официанта за столом с оплатой на месте */
+            course?: number | null;
             comboItems?: {
                 dishId: components["schemas"]["Id"];
                 /** @default [] */

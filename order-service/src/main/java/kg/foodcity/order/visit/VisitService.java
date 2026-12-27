@@ -6,12 +6,14 @@ import jakarta.validation.constraints.NotBlank;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import kg.foodcity.order.audit.AuditService;
+import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.i18n.LocalizedText;
@@ -22,6 +24,7 @@ import kg.foodcity.order.order.OrderChangedEvent;
 import kg.foodcity.order.order.OrderNumberService;
 import kg.foodcity.order.order.OrderRepository;
 import kg.foodcity.order.order.OrderService;
+import kg.foodcity.order.order.OrderStatusService;
 import kg.foodcity.order.order.OrderStatus;
 import kg.foodcity.order.order.PaymentStatus;
 import kg.foodcity.order.order.VenueOrder;
@@ -59,9 +62,12 @@ public class VisitService {
     private final AuditService audit;
     private final Clock clock;
 
+    private final OrderStatusService statusService;
+
     public VisitService(TableVisitRepository visits, OrderRepository orders, PaymentRepository payments,
             PaymentService paymentService, OrderNumberService numbers, CoreClient core, ShiftService shifts,
-            OwnershipGuard guard, DbLock dbLock, AuditService audit, Clock clock) {
+            OwnershipGuard guard, DbLock dbLock, AuditService audit, Clock clock, OrderStatusService statusService) {
+        this.statusService = statusService;
         this.visits = visits;
         this.orders = orders;
         this.payments = payments;
@@ -166,6 +172,28 @@ public class VisitService {
             throw new ConflictException("Стол ещё не оплачен");
         }
         audit.record("VISIT_RELEASE", "visit", id, Map.of("table", visit.getTableNumber()));
+        return detail(visit, ShiftService.userId(user));
+    }
+
+    /**
+     * «Подать курс» (R3b, ТЗ v1.0 §6.4): все подзаказы стола этого курса из {@code HELD} уходят на кухню ({@code NEW}).
+     * Нечего подавать — 409. Блокировки: строка визита, затем заказы по возрастанию id (как в оплате стола).
+     */
+    @Transactional
+    public VisitDetail fireCourse(Long id, int course, Jwt user) {
+        if (course < 1 || course > 3) {
+            throw new BadRequestException("Курс — от 1 до 3");
+        }
+        TableVisit visit = lockOwnHall(id);
+        List<Long> held = liveOrders(visit).stream().sorted(Comparator.comparing(Order::getId))
+                .flatMap(o -> o.getVenueOrders().stream())
+                .filter(v -> v.getStatus() == VenueOrderStatus.HELD && v.getCourse() == course)
+                .map(VenueOrder::getId).toList();
+        if (held.isEmpty()) {
+            throw new ConflictException("Курс " + course + " уже подан или его нет");
+        }
+        held.forEach(venueOrderId -> statusService.release(venueOrderId, user.getSubject()));
+        audit.record("COURSE_FIRE", "visit", id, Map.of("course", course, "venueOrders", held.size()));
         return detail(visit, ShiftService.userId(user));
     }
 

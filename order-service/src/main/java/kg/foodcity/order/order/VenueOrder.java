@@ -50,6 +50,8 @@ public class VenueOrder {
     private OffsetDateTime handedAt;
     private BigDecimal subtotal;
     private String cancelReason;
+    /** Курс подачи (R3b, V22): 0 — сразу, 1–3 — ждёт «Подать курс» в статусе HELD. */
+    private int course;
 
     @Version
     private long version;
@@ -69,6 +71,14 @@ public class VenueOrder {
         this.status = status;
         this.prepMinutes = prepMinutes;
         this.subtotal = BigDecimal.ZERO.setScale(2);
+    }
+
+    public int getCourse() {
+        return course;
+    }
+
+    public void setCourse(int course) {
+        this.course = course;
     }
 
     /** Добавляет позицию и прибавляет её сумму к сумме подзаказа. */

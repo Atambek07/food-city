@@ -109,8 +109,13 @@ public class KitchenService {
      * Подзаказ уже {@code READY} — идемпотентный ответ без изменений.
      */
     public KitchenTicket ready(Long venueOrderId, Station station, String cook) {
+        return ready(venueOrderId, station, null, cook);
+    }
+
+    /** {@code item} (R3b) — готова одна позиция; подзаказ {@code READY}, когда готовы все. */
+    public KitchenTicket ready(Long venueOrderId, Station station, Long itemId, String cook) {
         Long orderId = checkOwnVenue(venueOrderId);
-        if (station == null) {
+        if (station == null && itemId == null) {
             VenueOrder venueOrder = statusService.markReady(venueOrderId, cook);
             venueOrder.getItems().forEach(item -> item.markReady(venueOrder.getReadyAt()));
             return ticket(venueOrder);
@@ -122,9 +127,10 @@ public class KitchenService {
                 .filter(v -> v.getId().equals(venueOrderId))
                 .findFirst()
                 .orElseThrow(() -> new NotFoundException("Подзаказ не найден"));
-        List<OrderItem> ofStation = venueOrder.getItems().stream().filter(i -> i.getStation() == station).toList();
+        List<OrderItem> ofStation = venueOrder.getItems().stream()
+                .filter(i -> itemId != null ? i.getId().equals(itemId) : i.getStation() == station).toList();
         if (ofStation.isEmpty()) {
-            throw new BadRequestException("В подзаказе нет позиций цеха " + station);
+            throw new BadRequestException(itemId != null ? "В подзаказе нет такой позиции" : "В подзаказе нет позиций цеха " + station);
         }
         // соседний цех уже закрыл подзаказ (все позиции готовы): повтор нажатия — не ошибка
         if (venueOrder.getStatus() == VenueOrderStatus.READY) {

@@ -247,6 +247,25 @@ class KitchenApiTest {
     }
 
     @Test
+    void singleItemReadyAndVenueOrderReadyWhenAllItemsDone() throws Exception {
+        QuotedItem salad = item(1, 102, 1, "Салат", "Салат", Station.COLD, "200.00", 5);
+        OrderResponse order = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0), salad);
+        long kese = order.venueOrders().get(0).id();
+        long plovItem = order.venueOrders().get(0).items().get(0).id();
+        long saladItem = order.venueOrders().get(0).items().get(1).id();
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/accept"), KESE), "{\"etaMinutes\":10}"));
+
+        mvc.perform(as(post("/api/kitchen/orders/" + kese + "/ready?item=" + plovItem), KESE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COOKING"))
+                .andExpect(jsonPath("$.items[0].readyAt").isNotEmpty())
+                .andExpect(jsonPath("$.items[1].readyAt").isEmpty());
+        mvc.perform(as(post("/api/kitchen/orders/" + kese + "/ready?item=999999"), KESE)).andExpect(status().isBadRequest());
+        mvc.perform(as(post("/api/kitchen/orders/" + kese + "/ready?item=" + saladItem), KESE))
+                .andExpect(jsonPath("$.status").value("READY"));
+    }
+
+    @Test
     void twoStationsFinishingAtOnceGiveExactlyOneReadyTransition() throws Exception {
         QuotedItem salad = item(1, 102, 1, "Салат", "Салат", Station.COLD, "200.00", 5);
         long kese = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0), salad).venueOrders().get(0).id();

@@ -67,11 +67,11 @@ public class KitchenController {
         return kitchenService.accept(id, request.etaMinutes(), cook.getSubject());
     }
 
-    @Operation(summary = "«Готово»: весь подзаказ или позиции одного цеха (station)")
+    @Operation(summary = "«Готово»: весь подзаказ, позиции одного цеха (station) или одна позиция (item, R3b)")
     @PostMapping("/{id}/ready")
     public KitchenTicket ready(@PathVariable Long id, @RequestParam(required = false) Station station,
-            @AuthenticationPrincipal Jwt cook) {
-        return kitchenService.ready(id, station, cook.getSubject());
+            @RequestParam(required = false) Long item, @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.ready(id, station, item, cook.getSubject());
     }
 
     @Operation(summary = "«Выдано»: READY → HANDED_OVER")
