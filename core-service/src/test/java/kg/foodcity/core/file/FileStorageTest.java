@@ -110,6 +110,16 @@ class FileStorageTest {
     }
 
     @Test
+    void deleteNeverRemovesTheFilesFolderItself() {
+        // папка пустая: без защиты Files.deleteIfExists удалил бы её саму, и фото больше некуда было бы сохранять
+        storage.delete("/files/");
+        storage.delete("/files/.");
+        storage.delete("/files/dishes/..");
+
+        assertThat(dir).isEmptyDirectory();
+    }
+
+    @Test
     void deleteAfterCommitWaitsForCommitAndKeepsFileOnRollback() {
         String committed = storage.saveImage("dishes", file("a.png", TestImages.png()));
         String rolledBack = storage.saveImage("dishes", file("b.png", TestImages.png()));
