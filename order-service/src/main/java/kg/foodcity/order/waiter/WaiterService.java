@@ -44,10 +44,12 @@ public class WaiterService {
     private final OrderNumberService numbers;
     private final OwnershipGuard ownershipGuard;
     private final Clock clock;
+    private final kg.foodcity.order.cashier.CashShiftService cashShifts;
 
     public WaiterService(VenueOrderRepository venueOrders, OrderRepository orders, OrderStatusService statusService,
             PaymentService paymentService, PaymentRepository payments, OrderNumberService numbers,
-            OwnershipGuard ownershipGuard, Clock clock) {
+            OwnershipGuard ownershipGuard, Clock clock, kg.foodcity.order.cashier.CashShiftService cashShifts) {
+        this.cashShifts = cashShifts;
         this.venueOrders = venueOrders;
         this.orders = orders;
         this.statusService = statusService;
@@ -103,10 +105,11 @@ public class WaiterService {
     }
 
     /** «Оплачено: наличные / карта / QR-терминал» — заказ своего зала. */
-    public StaffOrderResponse markPaid(Long orderId, Payment.Method method, String waiter) {
+    public StaffOrderResponse markPaid(Long orderId, Payment.Method method, Long cashShiftId, String waiter) {
         ownershipGuard.checkHall(orders.findHallIdById(orderId)
                 .orElseThrow(() -> new NotFoundException("Заказ не найден")));
-        return toResponse(paymentService.markPaidOnSite(orderId, method, waiter));
+        Long shift = method == Payment.Method.CASH ? cashShifts.forStaff(cashShiftId) : null;
+        return toResponse(paymentService.markPaidOnSite(orderId, method, waiter, shift));
     }
 
     private StaffOrderResponse toResponse(Order order) {

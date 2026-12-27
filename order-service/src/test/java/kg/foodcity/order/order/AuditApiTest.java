@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /** R0 (ТЗ v1.0 §6.9, §14): денежные действия сотрудников попадают в журнал, читает его только ADMIN. */
 class AuditApiTest extends OrderApiTestBase {
 
-    private static final String CASHIER = TestJwt.access("21", "CASHIER", Map.of());
+    private static final String CASHIER = TestJwt.access("50", "CASHIER", Map.of());
     private static final String ADMIN = TestJwt.access("1", "ADMIN", Map.of());
 
     @BeforeEach
@@ -54,7 +54,7 @@ class AuditApiTest extends OrderApiTestBase {
                 .andExpect(jsonPath("$[0].action").value("ORDER_CANCEL"))
                 .andExpect(jsonPath("$[0].details.reason").value("Гость ушёл"))
                 .andExpect(jsonPath("$[1].action").value("PAYMENT_ON_SITE"))
-                .andExpect(jsonPath("$[1].actorId").value("21"))
+                .andExpect(jsonPath("$[1].actorId").value("50"))
                 .andExpect(jsonPath("$[1].entityId").value(String.valueOf(paid)))
                 .andExpect(jsonPath("$[1].details.method").value("CARD"));
 

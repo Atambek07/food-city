@@ -19,6 +19,7 @@ public class CashShift {
     private Long id;
 
     private Long cashierId;
+    private String cashierName;
     private OffsetDateTime openedAt;
     private BigDecimal openingFloat;
     private OffsetDateTime closedAt;
@@ -31,7 +32,8 @@ public class CashShift {
     protected CashShift() {
     }
 
-    public CashShift(Long cashierId, BigDecimal openingFloat, OffsetDateTime openedAt) {
+    public CashShift(Long cashierId, String cashierName, BigDecimal openingFloat, OffsetDateTime openedAt) {
+        this.cashierName = cashierName;
         this.cashierId = cashierId;
         this.openingFloat = openingFloat;
         this.openedAt = openedAt;
@@ -49,6 +51,10 @@ public class CashShift {
 
     public Long getCashierId() {
         return cashierId;
+    }
+
+    public String getCashierName() {
+        return cashierName;
     }
 
     public OffsetDateTime getOpenedAt() {

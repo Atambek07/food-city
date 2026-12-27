@@ -9,6 +9,7 @@ import { cartTotalCents, useStaffCart } from '../../stores/cart'
 import { DishDialog } from '../menu/DishDialog'
 import { fromCents, toCents } from '../menu/money'
 import { PAY_METHODS } from './roles'
+import { withRegister } from './cashRegister'
 
 interface Props {
   /** DINE_IN — официант у стола (POST /api/orders), PICKUP — касса (POST /api/cashier/orders). */
@@ -78,7 +79,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
       const headers = { 'Idempotency-Key': idempotencyKey }
       const order = await api<OrderSchemas['PublicOrder']>('order', endpoint, { method: 'POST', headers, body: JSON.stringify(body) })
       if (form.payNow && markPaidPath) {
-        await api('order', markPaidPath(order.id), { method: 'POST', body: JSON.stringify({ method: form.payNow }) })
+        await api('order', markPaidPath(order.id), { method: 'POST', body: JSON.stringify(withRegister({ method: form.payNow })) })
       }
       return order
     },

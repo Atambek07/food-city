@@ -55,6 +55,9 @@ public class Payment {
     /** Ключ запроса оплаты стола (R4a, V23): повтор того же запроса не создаёт второй платёж заказа. */
     private String idempotencyKey;
 
+    /** Кассовая смена, в которую легли наличные (V25); у карты, QR и онлайн — null. */
+    private Long cashShiftId;
+
     private String providerRef;
     private OffsetDateTime createdAt;
     private OffsetDateTime paidAt;
@@ -83,8 +86,14 @@ public class Payment {
     }
 
     /** Деньги приняты на месте (у стола или на кассе): платёж сразу {@code PAID}. */
-    static Payment onSite(Long orderId, BigDecimal amount, Method method, String paidBy, OffsetDateTime now) {
+    static Payment onSite(Long orderId, BigDecimal amount, Method method, String paidBy, OffsetDateTime now,
+            Long cashShiftId) {
+        // наличные без смены не сошлись бы при сверке кассы
+        if (method == Method.CASH && cashShiftId == null) {
+            throw new IllegalStateException("Наличный платёж без кассовой смены");
+        }
         Payment payment = new Payment(orderId, null, Provider.CASH, amount, now);
+        payment.cashShiftId = method == Method.CASH ? cashShiftId : null;
         payment.method = method;
         payment.paidBy = paidBy;
         payment.paidAt = now;
@@ -93,8 +102,8 @@ public class Payment {
     }
 
     static Payment onSite(Long orderId, BigDecimal amount, Method method, String paidBy, OffsetDateTime now,
-            String idempotencyKey) {
-        Payment payment = onSite(orderId, amount, method, paidBy, now);
+            Long cashShiftId, String idempotencyKey) {
+        Payment payment = onSite(orderId, amount, method, paidBy, now, cashShiftId);
         payment.idempotencyKey = idempotencyKey;
         return payment;
     }

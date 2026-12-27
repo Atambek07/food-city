@@ -184,7 +184,7 @@ public class PaymentService implements PaymentTopicAccess {
      * ({@link #onPaid}). Всё под блокировкой заказа, как callback, поэтому гонка с онлайн-оплатой безопасна.
      */
     @Transactional
-    public Order markPaidOnSite(Long orderId, Payment.Method method, String staffId) {
+    public Order markPaidOnSite(Long orderId, Payment.Method method, String staffId, Long cashShiftId) {
         if (method == null || method == Payment.Method.ONLINE) {
             throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
         }
@@ -209,7 +209,7 @@ public class PaymentService implements PaymentTopicAccess {
         BigDecimal amount = order.amountDue().subtract(paidNet(existing));
         // платить нечего (всё отменено до оплаты или закрыто депозитом) — платежа нет, CHECK amount > 0
         if (amount.signum() > 0) {
-            change(payments.save(Payment.onSite(orderId, amount, method, staffId, now())), Payment.Status.PAID);
+            change(payments.save(Payment.onSite(orderId, amount, method, staffId, now(), cashShiftId)), Payment.Status.PAID);
             audit.record("PAYMENT_ON_SITE", "order", orderId, Map.of("method", method.name(), "amount", amount.toPlainString()));
         }
         statusService.markPaid(orderId, staffId);
@@ -223,7 +223,7 @@ public class PaymentService implements PaymentTopicAccess {
      */
     @Transactional
     public BigDecimal payOnSitePart(Long orderId, Payment.Method method, BigDecimal amount, String staffId,
-            String idempotencyKey) {
+            Long cashShiftId, String idempotencyKey) {
         if (method == null || method == Payment.Method.ONLINE) {
             throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
         }
@@ -243,7 +243,7 @@ public class PaymentService implements PaymentTopicAccess {
         }
         existing.stream().filter(p -> p.getStatus() == Payment.Status.PENDING)
                 .forEach(p -> change(p, Payment.Status.EXPIRED));
-        change(payments.save(Payment.onSite(orderId, take, method, staffId, now(), idempotencyKey)), Payment.Status.PAID);
+        change(payments.save(Payment.onSite(orderId, take, method, staffId, now(), cashShiftId, idempotencyKey)), Payment.Status.PAID);
         audit.record("PAYMENT_ON_SITE", "order", orderId, Map.of("method", method.name(), "amount", take.toPlainString()));
         if (paid.add(take).compareTo(order.amountDue()) >= 0) {
             statusService.markPaid(orderId, staffId);

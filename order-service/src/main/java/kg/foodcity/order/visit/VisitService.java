@@ -63,10 +63,13 @@ public class VisitService {
     private final Clock clock;
 
     private final OrderStatusService statusService;
+    private final kg.foodcity.order.cashier.CashShiftService cashShifts;
 
     public VisitService(TableVisitRepository visits, OrderRepository orders, PaymentRepository payments,
             PaymentService paymentService, OrderNumberService numbers, CoreClient core, ShiftService shifts,
-            OwnershipGuard guard, DbLock dbLock, AuditService audit, Clock clock, OrderStatusService statusService) {
+            OwnershipGuard guard, DbLock dbLock, AuditService audit, Clock clock, OrderStatusService statusService,
+            kg.foodcity.order.cashier.CashShiftService cashShifts) {
+        this.cashShifts = cashShifts;
         this.statusService = statusService;
         this.visits = visits;
         this.orders = orders;
@@ -86,7 +89,7 @@ public class VisitService {
             Integer guests) {
     }
 
-    public record PayRequest(Payment.Method method) {
+    public record PayRequest(Payment.Method method, Long cashShiftId) {
     }
 
     /** Стол в списке: сумма заказов, остаток к оплате, «мой» — я ответственный. */
@@ -146,7 +149,8 @@ public class VisitService {
     }
 
     /** Платёж стола: способ, сумма (null — весь остаток), сколько дал гость наличными (для сдачи). */
-    public record PaymentRequest(Payment.Method method, BigDecimal amount, BigDecimal received) {
+    /** {@code cashShiftId} — касса, куда официант отнёс наличные (нужна, если открыто несколько касс). */
+    public record PaymentRequest(Payment.Method method, BigDecimal amount, BigDecimal received, Long cashShiftId) {
     }
 
     /** Стол после платежа и сдача гостю (только наличные с указанным «получено»). */
@@ -186,6 +190,7 @@ public class VisitService {
             }
             change = request.received().subtract(amount).setScale(2, java.math.RoundingMode.HALF_UP);
         }
+        Long cashShiftId = request.method() == Payment.Method.CASH ? cashShifts.forStaff(request.cashShiftId()) : null;
         BigDecimal left = amount;
         for (Order order : liveOrders(visit).stream().filter(o -> o.getPaymentStatus() != PaymentStatus.PAID)
                 .sorted(Comparator.comparing(Order::getId)).toList()) {
@@ -193,7 +198,7 @@ public class VisitService {
                 break;
             }
             left = left.subtract(paymentService.payOnSitePart(order.getId(), request.method(), left, user.getSubject(),
-                    idempotencyKey));
+                    cashShiftId, idempotencyKey));
         }
         recalc(visit);
         audit.record("VISIT_PAYMENT", "visit", id, Map.of("method", request.method().name(),
@@ -211,15 +216,16 @@ public class VisitService {
 
     /** «Оплачено: весь стол» одним способом (остаток с учётом частичных оплат). */
     @Transactional
-    public VisitDetail pay(Long id, Payment.Method method, Jwt user) {
+    public VisitDetail pay(Long id, Payment.Method method, Long requestedShift, Jwt user) {
         TableVisit visit = lockOwnHall(id);
         List<Order> unpaid = liveOrders(visit).stream().filter(o -> o.getPaymentStatus() != PaymentStatus.PAID).toList();
         if (unpaid.isEmpty()) {
             throw new ConflictException("Нечего оплачивать: стол уже оплачен");
         }
         String staffId = user.getSubject();
+        Long cashShiftId = method == Payment.Method.CASH ? cashShifts.forStaff(requestedShift) : null;
         // заказы по id по порядку: блокировки строк заказов всегда в одном порядке
-        unpaid.stream().map(Order::getId).sorted().forEach(orderId -> paymentService.markPaidOnSite(orderId, method, staffId));
+        unpaid.stream().map(Order::getId).sorted().forEach(orderId -> paymentService.markPaidOnSite(orderId, method, staffId, cashShiftId));
         recalc(visit);
         return detail(visit, ShiftService.userId(user));
     }

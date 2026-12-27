@@ -7,6 +7,7 @@ import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { minutesSince, PAY_METHODS } from '../staff/roles'
+import { withRegister } from '../staff/cashRegister'
 import { resolveTableToken } from '../staff/StaffOrderForm'
 
 type Visit = OrderSchemas['VisitSummary']
@@ -166,7 +167,7 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
                 {/* денежное действие подписано явно: кнопка способа = «гость заплатил всю сумму» */}
                 <p className="col-span-3 text-sm font-semibold">{t('visit.payAll')} · <span className="tabular-nums">{money(v.amountDue)}</span></p>
                 {PAY_METHODS.map((method) => (
-                  <button key={method} type="button" disabled={busy} onClick={() => act.mutate({ path: 'pay', body: { method } })} className="btn btn-primary min-h-12">
+                  <button key={method} type="button" disabled={busy} onClick={() => act.mutate({ path: 'pay', body: withRegister({ method }) })} className="btn btn-primary min-h-12">
                     {t(`payMethod.${method}`)}
                   </button>
                 ))}
@@ -210,7 +211,7 @@ function PartPayment({ visitId, due, onPaid }: { visitId: number; due: string; o
     mutationFn: () => api<PaymentResult>('order', `/api/visits/${visitId}/payments`, {
       method: 'POST',
       headers: { 'Idempotency-Key': key },
-      body: JSON.stringify({ method, amount: amount || null, received: method === 'CASH' && received ? received : null }),
+      body: JSON.stringify(withRegister({ method, amount: amount || null, received: method === 'CASH' && received ? received : null })),
     }),
     onSuccess: (result) => {
       setKey(crypto.randomUUID())

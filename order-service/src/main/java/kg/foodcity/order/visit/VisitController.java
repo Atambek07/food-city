@@ -56,7 +56,8 @@ public class VisitController {
     @PostMapping("/api/visits/{id}/pay")
     public VisitService.VisitDetail pay(@PathVariable Long id, @RequestBody(required = false) VisitService.PayRequest request,
             @AuthenticationPrincipal Jwt user) {
-        return visits.pay(id, request == null || request.method() == null ? Payment.Method.CASH : request.method(), user);
+        return visits.pay(id, request == null || request.method() == null ? Payment.Method.CASH : request.method(),
+                request == null ? null : request.cashShiftId(), user);
     }
 
     @Operation(summary = "Платёж стола: часть или весь остаток, любой способ, сдача с наличных (R4a, Idempotency-Key)")

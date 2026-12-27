@@ -130,10 +130,8 @@ public class CashierService {
     /** «Оплачено» на кассе: наличные по умолчанию, или карта / QR-терминал. */
     @Transactional
     public StaffOrderResponse markPaid(Long orderId, Payment.Method method, String cashier) {
-        if (method == Payment.Method.CASH) {
-            cashShifts.requireOpen(cashier);
-        }
-        return toResponse(paymentService.markPaidOnSite(orderId, method, cashier));
+        Long cashShiftId = method == Payment.Method.CASH ? cashShifts.requireOpen(cashier) : null;
+        return toResponse(paymentService.markPaidOnSite(orderId, method, cashier, cashShiftId));
     }
 
     /**
