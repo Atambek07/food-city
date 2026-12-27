@@ -53,6 +53,6 @@ public class WaiterController {
     @PostMapping("/api/waiter/orders/{id}/mark-paid")
     public StaffOrderResponse markPaid(@PathVariable Long id, @Valid @RequestBody MarkPaidRequest request,
             @AuthenticationPrincipal Jwt waiter) {
-        return waiterService.markPaid(id, request.method(), waiter.getSubject());
+        return waiterService.markPaid(id, request.method(), request.cashShiftId(), waiter.getSubject());
     }
 }

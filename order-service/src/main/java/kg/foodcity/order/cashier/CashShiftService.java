@@ -21,7 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Кассовая смена (ТЗ v1.0 §6.7, §9, R4b): открытие с остатком, внесения/изъятия с причиной, закрытие с
  * пересчитанной суммой и расхождением. Наличные кассир принимает только в открытой смене.
- * Ожидается в кассе = остаток + наличные платежи кассира за смену + внесения − изъятия.
+ * Ожидается в кассе = остаток + наличные, легшие в смену (кассира и официантов, V25) + внесения − изъятия.
+ * Официант наличные у себя не держит: несёт деньги в кассу и берёт там сдачу (владелец 27.12), поэтому его
+ * наличный платёж привязан к открытой кассе — единственной или выбранной.
  * shortcut: возврат наличных уменьшает выручку смены, в которой был платёж, а не смены возврата — точнее станет,
  * когда у возврата появится своё время и кассир (сейчас платёж хранит только сумму возврата).
  */
@@ -50,13 +52,23 @@ public class CashShiftService {
     }
 
     /** Отчёт смены: у открытой {@code counted} и {@code discrepancy} — null; расхождение = факт − расчёт. */
-    public record ShiftReport(Long id, Long cashierId, OffsetDateTime openedAt, OffsetDateTime closedAt,
+    public record ShiftReport(Long id, Long cashierId, String cashierName, OffsetDateTime openedAt, OffsetDateTime closedAt,
             BigDecimal openingFloat, BigDecimal cashSales, BigDecimal cardSales, BigDecimal qrSales, BigDecimal cashIn,
             BigDecimal cashOut, BigDecimal expected, BigDecimal counted, BigDecimal discrepancy,
             List<MovementView> movements) {
     }
 
     public record Current(ShiftReport current, List<ShiftReport> recent) {
+    }
+
+    /** Открытая касса для выбора официантом. */
+    public record OpenRegister(Long id, Long cashierId, String cashierName) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpenRegister> openRegisters() {
+        return shifts.findByClosedAtIsNullOrderById().stream()
+                .map(s -> new OpenRegister(s.getId(), s.getCashierId(), s.getCashierName())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -74,7 +86,9 @@ public class CashShiftService {
         if (shifts.findOpen(cashierId).isPresent()) {
             throw new ConflictException("Кассовая смена уже открыта");
         }
-        CashShift shift = new CashShift(cashierId, amount, now());
+        String name = user.getClaimAsString("name");
+        CashShift shift = new CashShift(cashierId, name == null ? null : name.substring(0, Math.min(name.length(), 100)),
+                amount, now());
         try {
             shifts.saveAndFlush(shift);
         } catch (DataIntegrityViolationException e) {
@@ -118,16 +132,36 @@ public class CashShiftService {
         return report;
     }
 
-    /** Приём наличных кассиром — только в открытой смене (ТЗ §6.7); иначе 409. */
+    /** Приём наличных кассиром — только в открытой смене (ТЗ §6.7); иначе 409. Возвращает id смены. */
     @Transactional(readOnly = true)
-    public void requireOpen(String cashierId) {
+    public Long requireOpen(String cashierId) {
         Long id;
         try {
             id = Long.valueOf(cashierId);
         } catch (NumberFormatException e) {
             throw new ConflictException("Откройте кассовую смену");
         }
-        shifts.findOpenForShare(id).orElseThrow(() -> new ConflictException("Откройте кассовую смену"));
+        return shifts.findOpenForShare(id).orElseThrow(() -> new ConflictException("Откройте кассовую смену")).getId();
+    }
+
+    /**
+     * Касса для наличных официанта: выбранная (должна быть открыта) или единственная открытая. Касс нет — 409,
+     * открыто несколько и не выбрано — 400.
+     */
+    @Transactional(readOnly = true)
+    public Long forStaff(Long requested) {
+        if (requested != null) {
+            return shifts.findOpenByIdForShare(requested)
+                    .orElseThrow(() -> new ConflictException("Эта касса закрыта: выберите другую")).getId();
+        }
+        List<CashShift> open = shifts.findAllOpenForShare();
+        if (open.isEmpty()) {
+            throw new ConflictException("Касса закрыта: наличные не принимаются");
+        }
+        if (open.size() > 1) {
+            throw new BadRequestException("Открыто несколько касс: выберите, куда отнесли деньги");
+        }
+        return open.getFirst().getId();
     }
 
     private CashShift openForUpdate(Jwt user) {
@@ -141,7 +175,7 @@ public class CashShiftService {
 
     private ShiftReport report(CashShift shift, OffsetDateTime until) {
         Map<Payment.Method, BigDecimal> sales = new EnumMap<>(Payment.Method.class);
-        // граница «до» включительно: платёж в ту же микросекунду, что и закрытие, остаётся в смене
+        // карта и QR — платежи самого кассира за время смены; граница «до» включительно
         for (Object[] row : payments.salesByMethod(shift.getCashierId().toString(), shift.getOpenedAt(),
                 until.plusNanos(1000))) {
             if (row[0] != null) {
@@ -151,11 +185,11 @@ public class CashShiftService {
         List<CashMovement> own = movements.findByShiftIdOrderById(shift.getId());
         BigDecimal in = sum(own, CashMovement.Type.IN);
         BigDecimal out = sum(own, CashMovement.Type.OUT);
-        BigDecimal cash = scale(sales.getOrDefault(Payment.Method.CASH, BigDecimal.ZERO));
+        BigDecimal cash = scale(payments.cashByShift(shift.getId()));
         BigDecimal expected = shift.getExpected() != null ? shift.getExpected()
                 : scale(shift.getOpeningFloat().add(cash).add(in).subtract(out));
         BigDecimal discrepancy = shift.getCounted() == null ? null : scale(shift.getCounted().subtract(expected));
-        return new ShiftReport(shift.getId(), shift.getCashierId(), shift.getOpenedAt(), shift.getClosedAt(),
+        return new ShiftReport(shift.getId(), shift.getCashierId(), shift.getCashierName(), shift.getOpenedAt(), shift.getClosedAt(),
                 scale(shift.getOpeningFloat()), cash, scale(sales.getOrDefault(Payment.Method.CARD, BigDecimal.ZERO)),
                 scale(sales.getOrDefault(Payment.Method.QR, BigDecimal.ZERO)), in, out, expected,
                 shift.getCounted() == null ? null : scale(shift.getCounted()), discrepancy,

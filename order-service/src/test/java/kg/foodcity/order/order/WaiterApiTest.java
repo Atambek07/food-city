@@ -96,6 +96,31 @@ class WaiterApiTest extends OrderApiTestBase {
                 .andExpect(status().isForbidden());
     }
 
+    /** R4b-2: официант несёт наличные в кассу — платёж ложится в открытую кассовую смену (единственную или выбранную). */
+    @Test
+    void waiterCashGoesToOpenRegister() throws Exception {
+        OrderResponse first = create(1, PaymentMethod.CASH);
+        waiter(markPaid(first.id(), "CASH"), 1).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT cash_shift_id FROM payment WHERE order_id = ?", Long.class, first.id()))
+                .isEqualTo(1L);
+
+        jdbc.update("INSERT INTO cash_shift (cashier_id, cashier_name, opened_at, opening_float) VALUES (51, 'Касса 2', now(), 0)");
+        waiter(get("/api/staff/cash-registers"), 1).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].id").value(2)).andExpect(jsonPath("$[1].cashierName").value("Касса 2"));
+        OrderResponse second = create(1, PaymentMethod.CASH);
+        waiter(markPaid(second.id(), "CASH"), 1).andExpect(status().isBadRequest());
+        waiter(post("/api/waiter/orders/{id}/mark-paid", second.id()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"CASH\",\"cashShiftId\":2}"), 1).andExpect(status().isOk());
+        mvc.perform(get("/api/cashier/shift").header("Authorization", "Bearer " + TestJwt.access("51", "CASHIER", Map.of())))
+                .andExpect(jsonPath("$.current.cashSales").value(940.00))
+                .andExpect(jsonPath("$.current.expected").value(940.00));
+
+        jdbc.update("UPDATE cash_shift SET closed_at = now(), expected = 0, counted = 0");
+        OrderResponse third = create(1, PaymentMethod.CASH);
+        waiter(markPaid(third.id(), "CASH"), 1).andExpect(status().isConflict());
+        waiter(markPaid(third.id(), "CARD"), 1).andExpect(status().isOk());
+    }
+
     @Test
     void waiterWithoutHallAndUnknownIdsAreRejected() throws Exception {
         String noHall = TestJwt.access("7", "WAITER", Map.of());
@@ -198,7 +223,7 @@ class WaiterApiTest extends OrderApiTestBase {
         long orderId = create(1, PaymentMethod.CASH).id();
         List<Callable<Object>> tasks = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            tasks.add(() -> call(() -> paymentService.markPaidOnSite(orderId, Payment.Method.CASH, "7")));
+            tasks.add(() -> call(() -> paymentService.markPaidOnSite(orderId, Payment.Method.CASH, "7", 1L)));
         }
 
         assertThat(runTogether(tasks)).containsOnly("ok");
@@ -226,7 +251,7 @@ class WaiterApiTest extends OrderApiTestBase {
         for (long[] o : orders) {
             byte[] callback = callback(o[1]);
             tasks.add(() -> call(() -> paymentService.handleCallback(callback, Hmac.sha256Hex(BANK_SECRET, callback))));
-            tasks.add(() -> call(() -> paymentService.markPaidOnSite(o[0], Payment.Method.CASH, "7")));
+            tasks.add(() -> call(() -> paymentService.markPaidOnSite(o[0], Payment.Method.CASH, "7", 1L)));
         }
 
         List<Object> results = runTogether(tasks);

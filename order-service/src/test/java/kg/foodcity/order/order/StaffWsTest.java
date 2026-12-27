@@ -110,7 +110,7 @@ class StaffWsTest extends OrderApiTestBase {
         assertThat(full.path("customerName").asText()).as("касса видит гостя").isEqualTo("Айбек");
         assertThat(full.path("phone").asText()).startsWith("+996555800");
 
-        paymentService.markPaidOnSite(order.id(), Payment.Method.CASH, "7");
+        paymentService.markPaidOnSite(order.id(), Payment.Method.CASH, "7", 1L);
 
         List<JsonNode> paid = List.of(next(hall1), next(hall1));
         assertThat(paid).allSatisfy(t -> assertThat(t.path("paymentStatus").asText()).isEqualTo("PAID"));

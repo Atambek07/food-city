@@ -15,6 +15,7 @@ import { minutesSince, PAY_METHODS, upsertById } from '../staff/roles'
 import { beep, useSound } from '../staff/sound'
 import { SoundUnlock } from '../staff/SoundUnlock'
 import { ShiftBar } from '../staff/ShiftBar'
+import { CashRegisterPicker, withRegister } from '../staff/cashRegister'
 import { TablesTab } from './TablesTab'
 
 type Ticket = OrderSchemas['KitchenTicket']
@@ -64,6 +65,7 @@ export function WaiterPage() {
     >
       <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
       <ShiftBar />
+      <CashRegisterPicker />
       {!hallId && <p role="alert" className="p-4">{t('waiter.noHall')}</p>}
       {/* переключатели разделов (aria-pressed), а не ARIA tabs: так честнее без tabpanel и стрелок */}
       <nav aria-label={t('waiter.title')} className="flex gap-1 overflow-x-auto bg-white px-2">
@@ -137,7 +139,7 @@ function TableBill() {
     enabled: !!table,
   })
   const pay = useMutation({
-    mutationFn: ({ id, method }: { id: number; method: string }) => api('order', `/api/waiter/orders/${id}/mark-paid`, { method: 'POST', body: JSON.stringify({ method }) }),
+    mutationFn: ({ id, method }: { id: number; method: string }) => api('order', `/api/waiter/orders/${id}/mark-paid`, { method: 'POST', body: JSON.stringify(withRegister({ method })) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['waiter', 'bill'] }),
   })
   return (

@@ -23,4 +23,15 @@ public interface CashShiftRepository extends JpaRepository<CashShift, Long> {
     Optional<CashShift> findOpenForShare(Long cashierId);
 
     List<CashShift> findTop10ByCashierIdOrderByOpenedAtDesc(Long cashierId);
+
+    /** Наличные официанта — в выбранную кассу, FOR SHARE: её закрытие ждёт коммита платежа. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select s from CashShift s where s.id = :id and s.closedAt is null")
+    Optional<CashShift> findOpenByIdForShare(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select s from CashShift s where s.closedAt is null order by s.id")
+    List<CashShift> findAllOpenForShare();
+
+    List<CashShift> findByClosedAtIsNullOrderById();
 }

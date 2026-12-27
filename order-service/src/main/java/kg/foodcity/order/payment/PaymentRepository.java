@@ -44,6 +44,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             group by p.method""")
     List<Object[]> salesByMethod(String paidBy, OffsetDateTime from, OffsetDateTime to);
 
+    /** Наличные, легшие в кассовую смену (V25), за вычетом возвратов. */
+    @Query("""
+            select coalesce(sum(p.amount - p.refundedAmount), 0) from Payment p
+            where p.cashShiftId = :shiftId and p.status = kg.foodcity.order.payment.Payment.Status.PAID""")
+    java.math.BigDecimal cashByShift(Long shiftId);
+
     /** То же для списка кассы одним запросом: пары [orderId, max(id)]; у заказа без платежей пары нет. */
     @Query("select p.orderId, max(p.id) from Payment p where p.orderId in :orderIds group by p.orderId")
     List<Object[]> findLastIdsByOrderIds(Collection<Long> orderIds);

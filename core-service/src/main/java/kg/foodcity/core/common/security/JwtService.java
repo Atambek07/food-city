@@ -8,6 +8,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import kg.foodcity.core.auth.AppUser;
+import kg.foodcity.core.auth.Role;
 import kg.foodcity.core.common.error.UnauthorizedException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -61,6 +62,10 @@ public class JwtService {
         }
         if (user.getHallId() != null) {
             claims.claim("hallId", user.getHallId());
+        }
+        // имя сотрудника для экранов order-service (касса видит, чью выручку принимает)
+        if (user.getName() != null && user.getRole() != Role.CUSTOMER) {
+            claims.claim("name", user.getName());
         }
         return encode(claims);
     }

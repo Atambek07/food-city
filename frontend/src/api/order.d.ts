@@ -677,6 +677,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/cash-registers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Открытые кассы: куда официант относит наличные гостя (R4b-2)
+         * @description Официант наличные у себя не держит: отдаёт деньги кассиру и несёт гостю сдачу. Наличный платёж официанта
+         *     ложится в выбранную кассу (`cashShiftId`) или в единственную открытую; касс нет — 409, несколько и не выбрано — 400.
+         */
+        get: operations["openCashRegisters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cashier/shift": {
         parameters: {
             query?: never;
@@ -1555,12 +1576,21 @@ export interface components {
             total: components["schemas"]["Money"];
             amountDue: components["schemas"]["Money"];
         };
+        /** @description Открытая касса (кассовая смена) для выбора официантом (R4b-2) */
+        OpenRegister: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            cashierId: number;
+            cashierName: string | null;
+        };
         /** @description Отчёт кассовой смены (R4b); у открытой counted, discrepancy, closedAt — null */
         CashShiftReport: {
             /** Format: int64 */
             id: number;
             /** Format: int64 */
             cashierId: number;
+            cashierName: string | null;
             /** Format: date-time */
             openedAt: string;
             /** Format: date-time */
@@ -1601,6 +1631,8 @@ export interface components {
         PayVisitRequest: {
             /** @enum {string} */
             method?: "CASH" | "CARD" | "QR";
+            /** Format: int64 */
+            cashShiftId?: number | null;
         };
         ShiftView: {
             id: components["schemas"]["Id"];
@@ -2086,6 +2118,11 @@ export interface components {
              * @enum {string}
              */
             method: "CASH" | "CARD" | "QR";
+            /**
+             * Format: int64
+             * @description Касса (кассовая смена), куда официант отнёс наличные; нужна, если открыто несколько. Касс нет — 409.
+             */
+            cashShiftId?: number | null;
         };
         Bill: {
             tableNumber: string;
@@ -3244,6 +3281,26 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    openCashRegisters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Открытые кассы */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenRegister"][];
+                };
+            };
+        };
+    };
     cashShiftMine: {
         parameters: {
             query?: never;
@@ -4359,6 +4416,8 @@ export interface operations {
                     method: "CASH" | "CARD" | "QR";
                     amount?: number | null;
                     received?: number | null;
+                    /** Format: int64 */
+                    cashShiftId?: number | null;
                 };
             };
         };
