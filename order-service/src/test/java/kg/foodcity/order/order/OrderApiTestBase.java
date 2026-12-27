@@ -45,7 +45,9 @@ abstract class OrderApiTestBase {
     // БД общая для всех тестов: каждый начинает с пустых заказов и счётчика номеров
     @BeforeEach
     void cleanOrders() {
-        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription, saved_address RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription, saved_address, table_visit, shift_break, staff_shift RESTART IDENTITY CASCADE");
+        // R1: официант оформляет заказ за столом только на смене — у тестовых официантов (7, 60) смена идёт
+        jdbc.update("INSERT INTO staff_shift (user_id, role, hall_id, status, started_at) VALUES (7, 'WAITER', 1, 'ON_SHIFT', now()), (60, 'WAITER', 1, 'ON_SHIFT', now())");
         // сценарии v0.4 с заказом гостя за столом по QR; выключенный флаг (по умолчанию) проверяет GuestQrOrderingApiTest
         jdbc.update("UPDATE setting SET value = 'true' WHERE key = 'guest.qr_ordering.enabled'");
     }

@@ -1,0 +1,178 @@
+package kg.foodcity.order.order;
+
+import static kg.foodcity.order.order.CoreFixtures.plov;
+import static kg.foodcity.order.order.CoreFixtures.response;
+import static kg.foodcity.order.order.CoreFixtures.table;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import kg.foodcity.order.TestJwt;
+import kg.foodcity.order.order.client.CoreClient;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * R1 (ТЗ v1.0 §6.3, §9.6): обслуживание стола. Официант 7 зала 1 на смене (OrderApiTestBase), стол 1-07 зала 1.
+ */
+class VisitApiTest extends OrderApiTestBase {
+
+    private static final String WAITER = TestJwt.access("7", "WAITER", Map.of("hallId", 1L));
+    private static final String OFF_SHIFT = TestJwt.access("77", "WAITER", Map.of("hallId", 1L));
+    private static final String OTHER_HALL = TestJwt.access("60", "WAITER", Map.of("hallId", 2L));
+    private static final String CASHIER = TestJwt.access("21", "CASHIER", Map.of());
+    private static final String OPEN = "{\"tableQrToken\":\"qr-1-07\",\"guests\":3}";
+
+    @BeforeEach
+    void table107() {
+        when(coreClient.table(any())).thenReturn(new CoreClient.TablePublic(7L, "1-07", 4, new CoreClient.HallRef(1L)));
+        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0)), table(1)));
+    }
+
+    @Test
+    void fullServiceCycleFromOpenToFreeTable() throws Exception {
+        long id = idOf(as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.visit.status").value("OPEN"))
+                .andExpect(jsonPath("$.visit.guests").value(3))
+                .andExpect(jsonPath("$.visit.mine").value(true)), "$.visit.id");
+
+        // стол занят: второе открытие — 409
+        as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)).andExpect(status().isConflict());
+
+        waiterOrder().andExpect(status().isCreated());
+        as(WAITER, get("/api/visits/{id}", id))
+                .andExpect(jsonPath("$.visit.status").value("SERVING"))
+                .andExpect(jsonPath("$.visit.ordersCount").value(1))
+                .andExpect(jsonPath("$.visit.amountDue").value("350.00"))
+                .andExpect(jsonPath("$.byVenue[0].amount").value("350.00"));
+
+        as(WAITER, post("/api/visits/{id}/request-bill", id)).andExpect(jsonPath("$.visit.status").value("BILL_REQUESTED"));
+        // дозаказ после запроса счёта: счёт снова открыт
+        waiterOrder().andExpect(status().isCreated());
+        as(WAITER, get("/api/visits")).andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].status").value("SERVING"))
+                .andExpect(jsonPath("$[0].amountDue").value("700.00"));
+
+        // не оплачено — освободить нельзя
+        as(WAITER, post("/api/visits/{id}/release", id)).andExpect(status().isConflict());
+
+        as(WAITER, post("/api/visits/{id}/pay", id).contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CARD\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.visit.status").value("PAID"))
+                .andExpect(jsonPath("$.visit.amountDue").value("0.00"))
+                .andExpect(jsonPath("$.orders[*].paymentStatus", hasSize(2)));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment WHERE status = 'PAID' AND method = 'CARD'",
+                Integer.class)).isEqualTo(2);
+        as(WAITER, post("/api/visits/{id}/pay", id)).andExpect(status().isConflict());
+
+        as(WAITER, post("/api/visits/{id}/release", id)).andExpect(jsonPath("$.visit.status").value("CLEANING"));
+        // убирают — новый заказ на этот стол не принимается
+        waiterOrder().andExpect(status().isConflict());
+        as(WAITER, post("/api/visits/{id}/cleaned", id)).andExpect(jsonPath("$.visit.status").value("CLOSED"));
+
+        as(WAITER, get("/api/visits")).andExpect(jsonPath("$", hasSize(0)));
+        as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)).andExpect(status().isCreated());
+    }
+
+    @Test
+    void waiterOrderOnFreeTableOpensVisitAndCashierOrderDoesNot() throws Exception {
+        waiterOrder().andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM table_visit WHERE status = 'SERVING' AND waiter_id = 7",
+                Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE visit_id IS NOT NULL", Integer.class)).isEqualTo(1);
+
+        jdbc.update("UPDATE table_visit SET status = 'CLOSED', closed_at = now()");
+        as(CASHIER, post("/api/cashier/orders").header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CreateOrderApiTest.dineIn("CASH", "+996555300001"))).andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE visit_id IS NULL", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void onlyWaiterOnShiftOfSameHallWorksWithTable() throws Exception {
+        as(OFF_SHIFT, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Сначала начните смену"));
+        // официант без смены не открывает стол и заказом
+        mvc.perform(post("/api/orders").header("Authorization", "Bearer " + OFF_SHIFT)
+                        .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                        .content(CreateOrderApiTest.dineIn("CASH", "+996555300002")))
+                .andExpect(status().isConflict());
+
+        long id = idOf(as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)), "$.visit.id");
+        as(OTHER_HALL, get("/api/visits/{id}", id)).andExpect(status().isForbidden());
+        as(CASHIER, get("/api/visits")).andExpect(status().isForbidden());
+        as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content("{\"tableQrToken\":\"\",\"guests\":0}"))
+                .andExpect(status().isBadRequest());
+
+        // стол без заказов: «гости ушли» сразу освобождает
+        as(WAITER, post("/api/visits/{id}/release", id)).andExpect(jsonPath("$.visit.status").value("CLOSED"));
+    }
+
+    @Test
+    void shiftCannotEndWithOpenTable() throws Exception {
+        long id = idOf(as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)), "$.visit.id");
+        as(WAITER, post("/api/staff/shifts/end")).andExpect(status().isConflict());
+        as(WAITER, post("/api/visits/{id}/release", id)).andExpect(status().isOk());
+        as(WAITER, post("/api/staff/shifts/end")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        // смена закончена — стол не открыть
+        as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void twoWaitersOpeningSameTableAtOnceGetOneVisit() throws Exception {
+        jdbc.update("INSERT INTO staff_shift (user_id, role, hall_id, status, started_at) VALUES (8, 'WAITER', 1, 'ON_SHIFT', now())");
+        String second = TestJwt.access("8", "WAITER", Map.of("hallId", 1L));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (String token : List.of(WAITER, second)) {
+                Callable<Integer> open = () -> as(token, post("/api/visits").contentType(MediaType.APPLICATION_JSON)
+                        .content(OPEN)).andReturn().getResponse().getStatus();
+                results.add(pool.submit(open));
+            }
+            List<Integer> codes = new ArrayList<>();
+            for (Future<Integer> f : results) {
+                codes.add(f.get());
+            }
+            assertThat(codes).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM table_visit", Integer.class)).isEqualTo(1);
+    }
+
+    private int phone = 300010;
+
+    // у каждого заказа свой телефон: лимит «неоплаченных на телефон» проверяет OrderConcurrencyTest, не этот тест
+    private ResultActions waiterOrder() throws Exception {
+        return as(WAITER, post("/api/orders").header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content(CreateOrderApiTest.dineIn("CASH", "+996555" + phone++)));
+    }
+
+    private ResultActions as(String token, MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header("Authorization", "Bearer " + token));
+    }
+
+    private static long idOf(ResultActions result, String path) throws Exception {
+        return ((Number) JsonPath.read(result.andReturn().getResponse().getContentAsString(), path)).longValue();
+    }
+}

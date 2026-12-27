@@ -1,0 +1,73 @@
+package kg.foodcity.order.visit;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.List;
+import kg.foodcity.order.payment.Payment;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Обслуживание столов своего зала (ТЗ v1.0 §6.3): официант (правило /api/visits/** в SecurityConfig). */
+@Tag(name = "visits", description = "Обслуживание стола: открыть, счёт, оплата, освободить")
+@RestController
+public class VisitController {
+
+    private final VisitService visits;
+
+    public VisitController(VisitService visits) {
+        this.visits = visits;
+    }
+
+    @Operation(summary = "Незакрытые столы моего зала")
+    @GetMapping("/api/visits")
+    public List<VisitService.VisitSummary> list(@AuthenticationPrincipal Jwt user) {
+        return visits.listMyHall(user);
+    }
+
+    @Operation(summary = "Открыть стол (только на смене; стол занят → 409)")
+    @PostMapping("/api/visits")
+    @ResponseStatus(HttpStatus.CREATED)
+    public VisitService.VisitDetail open(@Valid @RequestBody VisitService.OpenRequest request,
+            @AuthenticationPrincipal Jwt user) {
+        return visits.open(request, user);
+    }
+
+    @Operation(summary = "Стол: заказы, счёт по точкам, остаток")
+    @GetMapping("/api/visits/{id}")
+    public VisitService.VisitDetail get(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {
+        return visits.get(id, user);
+    }
+
+    @Operation(summary = "Гость просит счёт")
+    @PostMapping("/api/visits/{id}/request-bill")
+    public VisitService.VisitDetail requestBill(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {
+        return visits.requestBill(id, user);
+    }
+
+    @Operation(summary = "Оплачено: весь стол одним способом (CASH, CARD, QR)")
+    @PostMapping("/api/visits/{id}/pay")
+    public VisitService.VisitDetail pay(@PathVariable Long id, @RequestBody(required = false) VisitService.PayRequest request,
+            @AuthenticationPrincipal Jwt user) {
+        return visits.pay(id, request == null || request.method() == null ? Payment.Method.CASH : request.method(), user);
+    }
+
+    @Operation(summary = "Гости ушли: оплаченный стол → уборка, стол без заказов → свободен")
+    @PostMapping("/api/visits/{id}/release")
+    public VisitService.VisitDetail release(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {
+        return visits.release(id, user);
+    }
+
+    @Operation(summary = "Стол убран → свободен")
+    @PostMapping("/api/visits/{id}/cleaned")
+    public VisitService.VisitDetail cleaned(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {
+        return visits.cleaned(id, user);
+    }
+}

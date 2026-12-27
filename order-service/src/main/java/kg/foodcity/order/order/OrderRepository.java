@@ -76,4 +76,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
               and o.status <> kg.foodcity.order.order.OrderStatus.CANCELLED
             order by o.createdAt, o.id""")
     List<Order> findUnpaidByTable(String tableNumber, LocalDate businessDate);
+
+    @Query("select o from Order o where o.visitId in :visitIds order by o.createdAt")
+    List<Order> findByVisitIds(Collection<Long> visitIds);
 }

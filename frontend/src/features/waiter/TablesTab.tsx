@@ -1,0 +1,171 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { api, type OrderSchemas } from '../../api/client'
+import { Dialog } from '../../components/Dialog'
+import { QueryState } from '../../components/QueryState'
+import { useLocalized } from '../../components/useLocalized'
+import { useMoney } from '../../components/useMoney'
+import { minutesSince, PAY_METHODS } from '../staff/roles'
+import { resolveTableToken } from '../staff/StaffOrderForm'
+
+type Visit = OrderSchemas['VisitSummary']
+type VisitDetail = OrderSchemas['VisitDetail']
+type Status = Visit['status']
+
+// статус текстом и цветом: цвет никогда не единственный признак
+const STATUS_STYLE: Record<Status, string> = {
+  OPEN: 'bg-st-new text-st-new-ink',
+  SERVING: 'bg-st-cooking text-st-cooking-ink',
+  BILL_REQUESTED: 'bg-st-cancel text-st-cancel-ink',
+  PAID: 'bg-st-ready text-st-ready-ink',
+  CLEANING: 'bg-st-new text-st-new-ink',
+  CLOSED: 'bg-st-new text-st-new-ink',
+}
+
+/**
+ * Столы зала (ТЗ v1.0 §6.3, сценарий С1): незакрытые столы, «Открыть стол», карточка стола со счётом и действиями
+ * по статусу. Заказ на стол оформляется во вкладке «Заказ за гостя» — он сам попадёт в визит стола.
+ */
+export function TablesTab({ onAddOrder }: { onAddOrder: () => void }) {
+  const { t } = useTranslation()
+  const money = useMoney()
+  const visits = useQuery({ queryKey: ['visits'], queryFn: () => api<Visit[]>('order', '/api/visits'), refetchInterval: 30_000 })
+  const [opening, setOpening] = useState(false)
+  const [selected, setSelected] = useState<number | null>(null)
+  const list = visits.data ?? []
+  return (
+    <>
+      <button type="button" onClick={() => setOpening(true)} className="btn btn-primary mb-4 min-h-13 w-full text-lg">{t('visit.open')}</button>
+      <QueryState isLoading={visits.isLoading} error={visits.error} onRetry={() => void visits.refetch()} />
+      {visits.data && list.length === 0 && <p className="text-muted">{t('visit.empty')}</p>}
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {list.map((v) => (
+          <li key={v.id}>
+            <button type="button" onClick={() => setSelected(v.id)} className="press w-full rounded-2xl bg-white p-4 text-left">
+              <div className="flex items-center gap-2">
+                <span className="ticket text-xl font-semibold tabular-nums">{v.tableNumber}</span>
+                <span className={`rounded-full px-2 py-0.5 text-sm font-semibold ${STATUS_STYLE[v.status]}`}>{t(`visit.status.${v.status}`)}</span>
+                {!v.mine && <span className="text-sm text-muted">{t('visit.colleague')}</span>}
+              </div>
+              <p className="mt-2 flex justify-between text-sm text-muted">
+                <span>{v.guests ? t('visit.guests', { n: v.guests }) : t('visit.guestsUnknown')} · {t('staff.minutes', { n: minutesSince(v.openedAt) })}</span>
+                <span className="font-semibold text-ink tabular-nums">{v.ordersCount > 0 ? money(v.amountDue) : '—'}</span>
+              </p>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {opening && <OpenVisitDialog onClose={() => setOpening(false)} onOpened={(id) => { setOpening(false); setSelected(id) }} />}
+      {selected != null && <VisitDialog id={selected} onClose={() => setSelected(null)} onAddOrder={() => { setSelected(null); onAddOrder() }} />}
+    </>
+  )
+}
+
+function OpenVisitDialog({ onClose, onOpened }: { onClose: () => void; onOpened: (id: number) => void }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [table, setTable] = useState('')
+  const [guests, setGuests] = useState('')
+  const open = useMutation({
+    mutationFn: async () => {
+      const tableQrToken = await resolveTableToken(table)
+      return api<VisitDetail>('order', '/api/visits', { method: 'POST', body: JSON.stringify({ tableQrToken, guests: guests ? Number(guests) : null }) })
+    },
+    onSuccess: (detail) => {
+      void queryClient.invalidateQueries({ queryKey: ['visits'] })
+      onOpened(detail.visit.id)
+    },
+  })
+  return (
+    <Dialog title={t('visit.open')} onClose={onClose} error={open.error}>
+      <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); open.mutate() }}>
+        <label className="font-medium">{t('waiter.tableNumber')}
+          <input value={table} onChange={(e) => setTable(e.target.value)} required placeholder="1-07" autoComplete="off" className="field mt-1" />
+        </label>
+        <label className="font-medium">{t('visit.guestsLabel')}
+          <input value={guests} onChange={(e) => setGuests(e.target.value)} type="number" inputMode="numeric" min={1} max={100} className="field mt-1" />
+        </label>
+        <button type="submit" disabled={open.isPending} className="btn btn-primary min-h-13">{t('visit.openSubmit')}</button>
+      </form>
+    </Dialog>
+  )
+}
+
+function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => void; onAddOrder: () => void }) {
+  const { t } = useTranslation()
+  const l = useLocalized()
+  const money = useMoney()
+  const queryClient = useQueryClient()
+  const detail = useQuery({ queryKey: ['visits', id], queryFn: () => api<VisitDetail>('order', `/api/visits/${id}`) })
+  const act = useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) =>
+      api<VisitDetail>('order', `/api/visits/${id}/${path}`, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['visits', id], next)
+      void queryClient.invalidateQueries({ queryKey: ['visits'], exact: true })
+      if (next.visit.status === 'CLOSED') onClose()
+    },
+  })
+  const v = detail.data?.visit
+  const busy = act.isPending
+  return (
+    <Dialog title={v ? t('staff.table', { n: v.tableNumber }) : t('visit.title')} onClose={onClose} error={act.error}>
+      <QueryState isLoading={detail.isLoading} error={detail.error} onRetry={() => void detail.refetch()} />
+      {detail.data && v && (
+        <div className="grid gap-4">
+          <p className="flex items-center gap-2">
+            <span className={`rounded-full px-2 py-0.5 text-sm font-semibold ${STATUS_STYLE[v.status]}`}>{t(`visit.status.${v.status}`)}</span>
+            <span className="text-sm text-muted">{v.guests ? t('visit.guests', { n: v.guests }) : t('visit.guestsUnknown')}</span>
+          </p>
+          {detail.data.orders.length === 0 ? (
+            <p className="text-muted">{t('visit.noOrders')}</p>
+          ) : (
+            <>
+              <ul>
+                {detail.data.byVenue.map((x) => (
+                  <li key={x.venueId} className="flex justify-between py-1"><span>{l(x.venueName)}</span><span className="tabular-nums">{money(x.amount)}</span></li>
+                ))}
+              </ul>
+              <ul className="grid gap-1 text-sm text-muted">
+                {detail.data.orders.map((o) => (
+                  <li key={o.id} className="flex justify-between">
+                    <span>{o.number} · {t(`orderStatus.${o.status}`, { defaultValue: o.status })}</span>
+                    <span className="tabular-nums">{money(o.total)} · {o.paymentStatus === 'PAID' ? t('staff.paid') : t('staff.unpaid')}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="flex justify-between border-t border-ink/10 pt-2 text-lg font-semibold">
+                <span>{t('visit.due')}</span><span className="tabular-nums">{money(v.amountDue)}</span>
+              </p>
+            </>
+          )}
+          {/* действия по статусу, крупные, внизу — под большой палец */}
+          <div className="grid gap-2">
+            {(v.status === 'OPEN' || v.status === 'SERVING' || v.status === 'BILL_REQUESTED' || v.status === 'PAID') && (
+              <button type="button" onClick={onAddOrder} className="btn btn-secondary min-h-12">{t('visit.addOrder')}</button>
+            )}
+            {v.status === 'SERVING' && (
+              <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'request-bill' })} className="btn btn-secondary min-h-12">{t('visit.requestBill')}</button>
+            )}
+            {(v.status === 'SERVING' || v.status === 'BILL_REQUESTED') && Number(v.amountDue) > 0 && (
+              <div role="group" aria-label={t('visit.payAll')} className="grid grid-cols-3 gap-2">
+                {PAY_METHODS.map((method) => (
+                  <button key={method} type="button" disabled={busy} onClick={() => act.mutate({ path: 'pay', body: { method } })} className="btn btn-primary min-h-12">
+                    {t(`payMethod.${method}`)}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(v.status === 'PAID' || (v.status === 'OPEN' && detail.data.orders.length === 0)) && (
+              <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'release' })} className="btn btn-ok min-h-12">{t('visit.release')}</button>
+            )}
+            {v.status === 'CLEANING' && (
+              <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'cleaned' })} className="btn btn-ok min-h-12">{t('visit.cleaned')}</button>
+            )}
+          </div>
+        </div>
+      )}
+    </Dialog>
+  )
+}

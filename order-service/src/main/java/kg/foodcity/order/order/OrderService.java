@@ -33,6 +33,7 @@ import kg.foodcity.order.payment.PaymentService;
 import kg.foodcity.order.promo.PromoService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
+import kg.foodcity.order.visit.VisitService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -78,12 +79,15 @@ public class OrderService {
     private final LoyaltyService loyalty;
     private final SavedAddressService savedAddresses;
 
+    private final VisitService visitService;
+
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
             ApplicationEventPublisher events,
             PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService, LoyaltyService loyalty,
-            SavedAddressService savedAddresses) {
+            SavedAddressService savedAddresses, VisitService visitService) {
+        this.visitService = visitService;
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -289,6 +293,10 @@ public class OrderService {
                 savedAddresses.remember(order.getCustomerId(), a, now);
             }
         }
+        if (preorder == null && request.type() == OrderType.DINE_IN) {
+            // R1 (ТЗ v1.0 §6.3): заказ зала — в визит стола; официант без визита открывает стол этим заказом
+            visitService.attach(order, caller);
+        }
         orderRepository.saveAndFlush(order);
 
         String by = caller != null ? caller.getSubject() : preorder != null ? OrderStatusService.SYSTEM : GUEST;
@@ -410,7 +418,7 @@ public class OrderService {
     }
 
     /** Секрет ссылки {@code /o/{token}}: 24 случайных байта в base64url → 32 символа (common.yaml {@code Token}). */
-    static String newPublicToken() {
+    public static String newPublicToken() {
         byte[] bytes = new byte[24];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

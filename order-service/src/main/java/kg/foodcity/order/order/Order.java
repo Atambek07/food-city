@@ -45,6 +45,8 @@ public class Order {
     private boolean serveToTable;
     private OffsetDateTime scheduledAt;
     private Long reservationId;
+    /** Обслуживание стола (R1, V19): заказы зала по одному столу; null — не зал или старый заказ. */
+    private Long visitId;
 
     @Enumerated(EnumType.STRING)
     private OrderStatus status;
@@ -337,5 +339,13 @@ public class Order {
 
     public Delivery getDelivery() {
         return delivery;
+    }
+
+    public Long getVisitId() {
+        return visitId;
+    }
+
+    public void setVisitId(Long visitId) {
+        this.visitId = visitId;
     }
 }
