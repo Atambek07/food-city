@@ -1,5 +1,7 @@
 package kg.foodcity.order.order;
 
+import java.util.UUID;
+
 import static kg.foodcity.order.order.CoreFixtures.pizza;
 import static kg.foodcity.order.order.CoreFixtures.plov;
 import static kg.foodcity.order.order.CoreFixtures.response;
@@ -57,7 +59,7 @@ class CashierApiTest extends OrderApiTestBase {
         // лимит неоплаченных на телефон ⚠ cashier.unpaid_per_phone — тот же, что у гостя (AT-04a)
         cashier(createOrder("PICKUP", "CASH", "+996555700001")).andExpect(status().isConflict());
         cashier(createOrder("PICKUP", "ONLINE", "+996555700002")).andExpect(status().isBadRequest());
-        cashier(post("/api/cashier/orders").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        cashier(post("/api/cashier/orders").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -222,7 +224,7 @@ class CashierApiTest extends OrderApiTestBase {
     }
 
     private static MockHttpServletRequestBuilder createOrder(String type, String payment, String phone) {
-        return post("/api/cashier/orders").contentType(MediaType.APPLICATION_JSON)
+        return post("/api/cashier/orders").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .content(CreateOrderApiTest.body(type, payment, phone, ""));
     }
 

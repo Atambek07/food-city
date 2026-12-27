@@ -6,13 +6,15 @@ import { api, ApiError, type Schemas } from '../../api/client'
 import { problemText } from '../../api/problem'
 import { useLocalized } from '../../components/useLocalized'
 import { useTable } from '../../stores/table'
+import { usePublicConfig } from '../../api/config'
 
-/** Вход по QR стола `/t/{token}` (ТЗ С1, дизайн V2-QR): стол запоминается, дальше заказ «За столом». */
+/** Вход по QR стола `/t/{token}` (ТЗ С1, дизайн V2-QR): стол запоминается; заказ «За столом» — только при включённом QR-заказе (ТЗ v1.0 §3). */
 export function TablePage() {
   const { t } = useTranslation()
   const l = useLocalized()
   const { tableToken = '' } = useParams()
   const { setTable, clearTable } = useTable()
+  const { guestQrOrdering } = usePublicConfig()
   const table = useQuery({
     queryKey: ['table', tableToken],
     queryFn: () => api<Schemas['TablePublic']>('core', `/api/tables/${encodeURIComponent(tableToken)}`, { auth: false }),
@@ -35,7 +37,7 @@ export function TablePage() {
           <section className="rounded-2xl bg-white p-6 text-center shadow-sm">
             <p className="font-semibold text-muted">{t('table.youAt')}</p>
             <h1 className="text-6xl font-semibold tracking-tight tabular-nums text-brand">{table.data.number}</h1>
-            <p className="mt-2">{t('table.hint', { hall: l(table.data.hall.name) })}</p>
+            <p className="mt-2">{t(guestQrOrdering ? 'table.hint' : 'table.hintWaiter', { hall: l(table.data.hall.name) })}</p>
           </section>
           <Link to="/" className="btn btn-primary min-h-14 text-lg">{t('table.openMenu')}</Link>
         </>

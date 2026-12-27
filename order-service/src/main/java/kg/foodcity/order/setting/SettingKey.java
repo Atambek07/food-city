@@ -17,7 +17,9 @@ public enum SettingKey {
     ORDER_NUMBER_DIGITS("order.number.digits"),
     LOYALTY_EARN_RATE("loyalty.earn_rate"),
     LOYALTY_MAX_SPEND_SHARE("loyalty.max_spend_share"),
-    TELEGRAM_SUBSCRIPTION_RETENTION("telegram.subscription.retention");
+    TELEGRAM_SUBSCRIPTION_RETENTION("telegram.subscription.retention"),
+    /** Гость сам оформляет заказ за столом по QR (ТЗ v1.0 §3): по умолчанию выключено, заказ в зале принимает официант. */
+    GUEST_QR_ORDERING_ENABLED("guest.qr_ordering.enabled");
 
     private final String key;
 
