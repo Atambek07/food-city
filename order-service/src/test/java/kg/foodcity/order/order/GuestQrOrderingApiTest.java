@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
 /**
  * R0 (ТЗ v1.0 §3, §6.7, §6.11): официант — основной путь в зале. Флаг {@code guest.qr_ordering.enabled} по умолчанию
  * выключен (V17): гость сам не оформляет заказ за столом, сотрудник — оформляет; кассовый заказ идемпотентен;
- * порог бесплатной доставки 1500 сом.
+ * порог бесплатной доставки 1000 сом (V21, владелец 27.12).
  */
 class GuestQrOrderingApiTest extends OrderApiTestBase {
 
@@ -38,9 +38,9 @@ class GuestQrOrderingApiTest extends OrderApiTestBase {
     }
 
     @Test
-    void migrationTurnsGuestQrOrderingOffAndSetsFreeDeliveryFrom1500() {
+    void migrationTurnsGuestQrOrderingOffAndSetsFreeDeliveryFrom1000() {
         assertThat(jdbc.queryForObject("SELECT value FROM setting WHERE key = 'delivery.free_from'", String.class))
-                .isEqualTo("1500.00");
+                .isEqualTo("1000.00");
     }
 
     @Test

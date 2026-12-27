@@ -28,7 +28,7 @@ class SettingDefaultsTest {
         assertThat(settings.getTime(WORKDAY_START)).isEqualTo(LocalTime.of(5, 0));
         assertThat(settings.getBoolean(DELIVERY_ENABLED)).isTrue();
         assertThat(settings.getMoney(DELIVERY_FEE)).isEqualTo(new BigDecimal("150.00"));
-        assertThat(settings.getMoney(DELIVERY_FREE_FROM)).isEqualTo(new BigDecimal("1500.00")); // V17, master prompt
+        assertThat(settings.getMoney(DELIVERY_FREE_FROM)).isEqualTo(new BigDecimal("1000.00")); // V21, владелец 27.12
         assertThat(settings.getMoney(DELIVERY_MIN_TOTAL)).isEqualTo(new BigDecimal("500.00"));
         assertThat(settings.getDuration(PAYMENT_ONLINE_TIMEOUT)).isEqualTo(Duration.ofMinutes(15));
         assertThat(settings.getInt(CASHIER_UNPAID_PER_PHONE)).isEqualTo(1);
