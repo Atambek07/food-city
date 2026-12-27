@@ -17,6 +17,8 @@ interface Props {
   /** Сразу отметить оплату после создания (официант): путь mark-paid по id заказа. */
   markPaidPath?: (orderId: number) => string
   onDone: (order: { id: number; number: string }) => void
+  /** Номер стола заранее (из карточки стола официанта, R1) — не вводить второй раз. */
+  initialTable?: string
 }
 
 /** Код стола из ссылки QR `…/t/{token}` или сам код. */
@@ -39,13 +41,13 @@ export async function resolveTableToken(input: string): Promise<string> {
  * Заказ за гостя (ТЗ §3 «Кассовый заказ», дизайн V2-WaiterOrder): меню точек вкладками, тот же лист блюда,
  * что у гостя (DishDialog + корзина), имя и телефон гостя. Оплата — наличными на месте (`CASH`).
  */
-export function StaffOrderForm({ type, endpoint, markPaidPath, onDone }: Props) {
+export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTable = '' }: Props) {
   const { t, i18n } = useTranslation()
   const l = useLocalized()
   const { lines, add, setQty, clear } = useStaffCart()
   const [slug, setSlug] = useState('')
   const [dish, setDish] = useState<Schemas['Dish'] | null>(null)
-  const [form, setForm] = useState({ customerName: '', phone: '+996', table: '', comment: '', consent: false, payNow: '' })
+  const [form, setForm] = useState({ customerName: '', phone: '+996', table: initialTable, comment: '', consent: false, payNow: '' })
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
 
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })

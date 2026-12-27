@@ -37,6 +37,7 @@ export function WaiterPage() {
   const [tab, setTab] = useState<Tab>('tables')
   const [sound, setSound, soundLocked, unlockSound] = useSound('fc-waiter-sound')
   const [notice, setNotice] = useState('')
+  const [orderTable, setOrderTable] = useState('')
 
   const ready = useQuery({ queryKey: ['waiter', 'ready'], queryFn: () => api<Ticket[]>('order', '/api/waiter/ready'), refetchInterval: 60_000 })
   useStomp<Ticket>(hallId ? `/topic/waiter/${hallId}` : null, (ticket) => {
@@ -70,11 +71,13 @@ export function WaiterPage() {
       </nav>
       <main className="p-4">
         {notice && <p role="status" className="mb-3 rounded-xl bg-st-ready p-3 text-st-ready-ink">{notice}</p>}
-        {tab === 'tables' && <TablesTab onAddOrder={() => setTab('order')} />}
+        {tab === 'tables' && <TablesTab onAddOrder={(table) => { setOrderTable(table); setTab('order') }} />}
         {tab === 'ready' && <ReadyList tickets={ready.data} query={ready} />}
         {tab === 'table' && <TableBill />}
         {tab === 'order' && (
           <StaffOrderForm
+            key={orderTable}
+            initialTable={orderTable}
             type="DINE_IN"
             endpoint="/api/orders"
             markPaidPath={(id) => `/api/waiter/orders/${id}/mark-paid`}
