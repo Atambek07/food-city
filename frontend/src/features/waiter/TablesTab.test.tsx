@@ -76,6 +76,28 @@ describe('Столы официанта (R1)', () => {
     expect(bodyOf(fetchMock, 'POST /order/api/visits/5/fire')).toEqual({ course: 2 })
   })
 
+  it('оплата частями: наличные с «получено» показывают сдачу и уходят с Idempotency-Key', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const fetchMock = mockFetch({
+      'GET /order/api/visits': [summary('SERVING', '350.00')],
+      'GET /order/api/staff/shifts/me': { current: null, history: [] },
+      'GET /order/api/visits/5': detail('SERVING', '350.00'),
+      'POST /order/api/visits/5/payments': { detail: detail('SERVING', '150.00'), accepted: 200, change: 300 },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: /1-07/ }))
+    await user.click(await screen.findByRole('button', { name: 'Оплата частями' }))
+    await user.type(screen.getByLabelText('Сумма (пусто — весь остаток)'), '200')
+    await user.type(screen.getByLabelText('Получено наличными'), '500')
+    expect(screen.getByText(/Сдача: 300/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Принять 200/ }))
+    expect(bodyOf(fetchMock, 'POST /order/api/visits/5/payments')).toEqual({ method: 'CASH', amount: '200', received: '500' })
+    const call = fetchMock.mock.calls.find(([url]) => url === '/order/api/visits/5/payments')
+    expect(new Headers(call?.[1]?.headers).get('Idempotency-Key')).toBeTruthy()
+    expect(await screen.findByText(/Дайте сдачу: 300/)).toBeInTheDocument()
+  })
+
   it('вне смены «Открыть стол» неактивна и есть подсказка', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     mockFetch({ 'GET /order/api/visits': [], 'GET /order/api/staff/shifts/me': { current: null, history: [] } })

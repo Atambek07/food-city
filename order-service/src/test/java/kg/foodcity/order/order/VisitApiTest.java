@@ -139,6 +139,51 @@ class VisitApiTest extends OrderApiTestBase {
     }
 
     @Test
+    void partialAndCombinedPaymentWithChangeAndRefundOfSeveralPayments() throws Exception {
+        waiterOrder().andExpect(status().isCreated());
+        waiterOrder().andExpect(status().isCreated());
+        long visitId = jdbc.queryForObject("SELECT id FROM table_visit", Long.class);
+
+        // часть картой: 300 из 700
+        pay(visitId, "k1", "{\"method\":\"CARD\",\"amount\":300}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accepted").value(300.0))
+                .andExpect(jsonPath("$.detail.visit.amountDue").value("400.00"))
+                .andExpect(jsonPath("$.detail.visit.status").value("SERVING"));
+        // повтор того же запроса ничего не списывает
+        pay(visitId, "k1", "{\"method\":\"CARD\",\"amount\":300}")
+                .andExpect(jsonPath("$.accepted").value(0.0))
+                .andExpect(jsonPath("$.detail.visit.amountDue").value("400.00"));
+        // больше остатка, без ключа, «получено» меньше суммы — 400
+        pay(visitId, "k2", "{\"method\":\"CASH\",\"amount\":401}").andExpect(status().isBadRequest());
+        as(WAITER, post("/api/visits/{id}/payments", visitId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"CASH\"}")).andExpect(status().isBadRequest());
+        pay(visitId, "k3", "{\"method\":\"CASH\",\"amount\":400,\"received\":300}").andExpect(status().isBadRequest());
+
+        // остаток наличными с 500 → сдача 100, стол оплачен
+        pay(visitId, "k4", "{\"method\":\"CASH\",\"received\":500}")
+                .andExpect(jsonPath("$.accepted").value(400.0))
+                .andExpect(jsonPath("$.change").value(100.0))
+                .andExpect(jsonPath("$.detail.visit.status").value("PAID"))
+                .andExpect(jsonPath("$.detail.visit.amountDue").value("0.00"));
+        assertThat(jdbc.queryForList("SELECT method || ':' || amount FROM payment ORDER BY id", String.class))
+                .containsExactly("CARD:300.00", "CASH:50.00", "CASH:350.00");
+
+        // отмена первого заказа (два платежа) возвращает оба, второй заказ не трогает
+        long firstVenueOrder = jdbc.queryForObject("SELECT min(id) FROM venue_order", Long.class);
+        String cook = TestJwt.access("31", "COOK", Map.of("venueId", 1L));
+        as(cook, post("/api/kitchen/orders/{id}/cancel", firstVenueOrder).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"ошибка\"}")).andExpect(status().isOk());
+        assertThat(jdbc.queryForList("SELECT refunded_amount FROM payment ORDER BY id", String.class))
+                .containsExactly("300.00", "50.00", "0.00");
+    }
+
+    private ResultActions pay(long visitId, String key, String body) throws Exception {
+        return as(WAITER, post("/api/visits/{id}/payments", visitId).header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
     void courseWaitsUntilWaiterFiresIt() throws Exception {
         when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), pizza(1)), table(1)));
         String items = "[{\"dishId\":101,\"qty\":1,\"course\":2},{\"dishId\":201,\"qty\":1}]";

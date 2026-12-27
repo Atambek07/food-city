@@ -59,6 +59,14 @@ public class VisitController {
         return visits.pay(id, request == null || request.method() == null ? Payment.Method.CASH : request.method(), user);
     }
 
+    @Operation(summary = "Платёж стола: часть или весь остаток, любой способ, сдача с наличных (R4a, Idempotency-Key)")
+    @PostMapping("/api/visits/{id}/payments")
+    public VisitService.PaymentResult addPayment(@PathVariable Long id, @RequestBody VisitService.PaymentRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @AuthenticationPrincipal Jwt user) {
+        return visits.addPayment(id, request, key, user);
+    }
+
     @Operation(summary = "Гости ушли: оплаченный стол → уборка, стол без заказов → свободен")
     @PostMapping("/api/visits/{id}/release")
     public VisitService.VisitDetail release(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {

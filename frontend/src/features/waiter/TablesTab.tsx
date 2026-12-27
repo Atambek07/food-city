@@ -172,6 +172,12 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
                 ))}
               </div>
             )}
+            {(v.status === 'SERVING' || v.status === 'BILL_REQUESTED') && Number(v.amountDue) > 0 && (
+              <PartPayment visitId={id} due={v.amountDue} onPaid={(next) => {
+                queryClient.setQueryData(['visits', id], next)
+                void queryClient.invalidateQueries({ queryKey: ['visits'], exact: true })
+              }} />
+            )}
             {(v.status === 'PAID' || (v.status === 'OPEN' && detail.data.orders.length === 0)) && (
               <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'release' })} className="btn btn-ok min-h-12">{t('visit.release')}</button>
             )}
@@ -182,5 +188,65 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
         </div>
       )}
     </Dialog>
+  )
+}
+
+type PaymentResult = { detail: VisitDetail; accepted: number | string; change: number | string }
+
+/**
+ * Оплата частями (R4a, ТЗ v1.0 §6.7): каждый гость платит свою сумму своим способом; для наличных — «получено»
+ * и сдача. Ключ попытки живёт до успеха: повтор после обрыва сети не спишет деньги второй раз.
+ */
+function PartPayment({ visitId, due, onPaid }: { visitId: number; due: string; onPaid: (next: VisitDetail) => void }) {
+  const { t } = useTranslation()
+  const money = useMoney()
+  const [open, setOpen] = useState(false)
+  const [method, setMethod] = useState<(typeof PAY_METHODS)[number]>('CASH')
+  const [amount, setAmount] = useState('')
+  const [received, setReceived] = useState('')
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  const [change, setChange] = useState<string | null>(null)
+  const pay = useMutation({
+    mutationFn: () => api<PaymentResult>('order', `/api/visits/${visitId}/payments`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify({ method, amount: amount || null, received: method === 'CASH' && received ? received : null }),
+    }),
+    onSuccess: (result) => {
+      setKey(crypto.randomUUID())
+      setAmount('')
+      setReceived('')
+      setChange(Number(result.change) > 0 ? String(result.change) : null)
+      onPaid(result.detail)
+    },
+  })
+  const sum = Number(amount || due)
+  const localChange = method === 'CASH' && received ? Number(received) - sum : 0
+  if (!open) {
+    return <button type="button" onClick={() => setOpen(true)} className="btn btn-secondary min-h-12">{t('partPay.parts')}</button>
+  }
+  return (
+    <form className="grid gap-2 rounded-xl border border-ink/10 p-3" onSubmit={(e) => { e.preventDefault(); pay.mutate() }}>
+      <p className="font-semibold">{t('partPay.parts')} · {t('visit.due')} <span className="tabular-nums">{money(due)}</span></p>
+      <div role="group" aria-label={t('partPay.method')} className="grid grid-cols-3 gap-2">
+        {PAY_METHODS.map((m) => (
+          <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={`btn min-h-11 ${method === m ? 'btn-primary' : 'btn-secondary'}`}>{t(`payMethod.${m}`)}</button>
+        ))}
+      </div>
+      <label className="font-medium">{t('partPay.amount')}
+        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder={due} className="field mt-1 tabular-nums" />
+      </label>
+      {method === 'CASH' && (
+        <label className="font-medium">{t('partPay.received')}
+          <input value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" className="field mt-1 tabular-nums" />
+        </label>
+      )}
+      {localChange > 0 && <p className="text-lg font-semibold tabular-nums">{t('partPay.change')}: {money(localChange.toFixed(2))}</p>}
+      {pay.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{pay.error.message}</p>}
+      {change && <p role="status" className="rounded-xl bg-st-ready p-3 font-semibold text-st-ready-ink">{t('partPay.giveChange', { change: money(change) })}</p>}
+      <button type="submit" disabled={pay.isPending || localChange < 0} className="btn btn-primary min-h-12">
+        {t('partPay.accept', { amount: money(sum.toFixed(2)) })}
+      </button>
+    </form>
   )
 }

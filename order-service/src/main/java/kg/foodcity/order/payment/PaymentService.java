@@ -205,7 +205,8 @@ public class PaymentService implements PaymentTopicAccess {
         }
         existing.stream().filter(p -> p.getStatus() == Payment.Status.PENDING)
                 .forEach(p -> change(p, Payment.Status.EXPIRED));
-        BigDecimal amount = order.amountDue();
+        // R4a: часть уже могли оплатить (другой гость, другой способ) — берём остаток
+        BigDecimal amount = order.amountDue().subtract(paidNet(existing));
         // платить нечего (всё отменено до оплаты или закрыто депозитом) — платежа нет, CHECK amount > 0
         if (amount.signum() > 0) {
             change(payments.save(Payment.onSite(orderId, amount, method, staffId, now())), Payment.Status.PAID);
@@ -213,6 +214,47 @@ public class PaymentService implements PaymentTopicAccess {
         }
         statusService.markPaid(orderId, staffId);
         return order;
+    }
+
+    /**
+     * Часть оплаты на месте (R4a, ТЗ v1.0 §6.7): принять до {@code amount} сом в счёт заказа, не больше его остатка.
+     * Возвращает, сколько зачтено (0 — заказ уже оплачен). Остаток закрыт — заказ {@code PAID}. Под блокировкой заказа:
+     * два кассира одновременно не переплатят. {@code idempotencyKey} — ключ запроса оплаты стола (повтор → 0).
+     */
+    @Transactional
+    public BigDecimal payOnSitePart(Long orderId, Payment.Method method, BigDecimal amount, String staffId,
+            String idempotencyKey) {
+        if (method == null || method == Payment.Method.ONLINE) {
+            throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
+        }
+        Order order = lockOrder(orderId);
+        List<Payment> existing = payments.findByOrderIdForUpdate(orderId);
+        if (order.getPaymentStatus() == PaymentStatus.PAID
+                || existing.stream().anyMatch(p -> idempotencyKey.equals(p.getIdempotencyKey()))) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new ConflictException("Заказ отменён");
+        }
+        BigDecimal paid = paidNet(existing);
+        BigDecimal take = amount.min(order.amountDue().subtract(paid));
+        if (take.signum() <= 0) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        existing.stream().filter(p -> p.getStatus() == Payment.Status.PENDING)
+                .forEach(p -> change(p, Payment.Status.EXPIRED));
+        change(payments.save(Payment.onSite(orderId, take, method, staffId, now(), idempotencyKey)), Payment.Status.PAID);
+        audit.record("PAYMENT_ON_SITE", "order", orderId, Map.of("method", method.name(), "amount", take.toPlainString()));
+        if (paid.add(take).compareTo(order.amountDue()) >= 0) {
+            statusService.markPaid(orderId, staffId);
+        }
+        return take;
+    }
+
+    /** Сколько по заказу уже оплачено: PAID-платежи за вычетом возвратов. */
+    private static BigDecimal paidNet(List<Payment> list) {
+        return list.stream().filter(p -> p.getStatus() == Payment.Status.PAID).map(Payment::refundable)
+                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 
     // ───────────── callback банка ─────────────
@@ -351,16 +393,27 @@ public class PaymentService implements PaymentTopicAccess {
         Order order = orders.findById(event.orderId())
                 .orElseThrow(() -> new NotFoundException("Заказ не найден"));
         boolean whole = order.getStatus() == OrderStatus.CANCELLED;
-        BigDecimal cancelledPart = cancelledSubtotal(order, v -> event.venueOrderIds().contains(v.getId()));
+        List<Payment> list = payments.findByOrderIdForUpdate(order.getId());
+        // R4a: платежей может быть несколько (частичная оплата) — возвращаем только переплату сверх нового остатка,
+        // начиная с последних платежей. Один платёж — то же, что раньше: сумма отменённых подзаказов.
+        BigDecimal overpaid = paidNet(list).subtract(whole ? BigDecimal.ZERO : order.amountDue());
         boolean refunded = false;
-        for (Payment payment : payments.findByOrderIdForUpdate(order.getId())) {
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Payment payment = list.get(i);
             if (whole && payment.getStatus() == Payment.Status.PENDING) {
                 change(payment, Payment.Status.EXPIRED);
             }
-            if (payment.getStatus() == Payment.Status.PAID) {
-                refund(payment, whole ? payment.refundable() : cancelledPart.min(payment.refundable()));
+            if (payment.getStatus() == Payment.Status.PAID && overpaid.signum() > 0) {
+                BigDecimal part = overpaid.min(payment.refundable());
+                refund(payment, part);
+                overpaid = overpaid.subtract(part);
                 refunded = true;
             }
+        }
+        // частично оплаченный заказ: после отмены подзаказа оплаченного может хватить на весь остаток
+        if (!whole && order.getPaymentStatus() == PaymentStatus.UNPAID && order.amountDue().signum() > 0
+                && paidNet(list).compareTo(order.amountDue()) >= 0) {
+            statusService.markPaid(order.getId(), OrderStatusService.SYSTEM);
         }
         if (refunded && whole) {
             order.setPaymentStatus(PaymentStatus.REFUNDED);
