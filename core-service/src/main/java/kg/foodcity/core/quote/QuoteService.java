@@ -37,6 +37,8 @@ import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedTable;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedVenue;
 import kg.foodcity.core.table.DiningTable;
 import kg.foodcity.core.table.DiningTableRepository;
+import kg.foodcity.core.setting.SettingKey;
+import kg.foodcity.core.setting.SettingService;
 import kg.foodcity.core.venue.Venue;
 import kg.foodcity.core.venue.VenueHoursService;
 import kg.foodcity.core.venue.VenueRepository;
@@ -65,11 +67,13 @@ public class QuoteService {
     private final ComboRepository comboRepository;
     private final VenueHoursService venueHoursService;
     private final Clock clock;
+    private final SettingService settings;
 
     public QuoteService(DishRepository dishRepository, CategoryRepository categoryRepository,
             VenueRepository venueRepository, ModifierLoader modifierLoader, DiningTableRepository tableRepository,
             HallRepository hallRepository, ComboRepository comboRepository, VenueHoursService venueHoursService,
-            Clock clock) {
+            Clock clock, SettingService settings) {
+        this.settings = settings;
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
         this.venueRepository = venueRepository;
@@ -110,11 +114,49 @@ public class QuoteService {
                 items.addAll(quoted);
             }
         }
+        QuotedTable table = table(request.tableQrToken());
+        items = drinksToFloorVenue(items, venues, table);
         List<QuotedVenue> quotedVenues = venues.values().stream()
                 .map(venue -> new QuotedVenue(venue.getId(), new LocalizedText(venue.getNameKg(), venue.getNameRu()),
                         venueHoursService.isOpenAt(venue.getId(), request.at())))
                 .toList();
-        return new InternalQuoteResponse(items, quotedVenues, table(request.tableQrToken()), errors);
+        return new InternalQuoteResponse(items, quotedVenues, table, errors);
+    }
+
+    /**
+     * Бар относится к точке своего этажа (владелец 27.12, настройки V55): позиции меню напитков переходят к KESE
+     * (этажи 1–2, без стола — «с собой», доставка, предзаказ) или к Tez Tez (этаж 3), готовит их бармен этой точки
+     * (цех бара этажа ставит order-service). Точки нет в базе или в настройке — позиции остаются как были.
+     */
+    private List<QuotedItem> drinksToFloorVenue(List<QuotedItem> items, Map<Long, Venue> venues, QuotedTable table) {
+        Venue drinks = venues.values().stream()
+                .filter(v -> v.getSlug().equals(settings.getString(SettingKey.BAR_DRINKS_VENUE))).findFirst().orElse(null);
+        if (drinks == null) {
+            return items;
+        }
+        String targetSlug = table == null ? settings.getString(SettingKey.BAR_DEFAULT_VENUE)
+                : floorVenues().getOrDefault(table.floor(), settings.getString(SettingKey.BAR_DEFAULT_VENUE));
+        Venue target = venueRepository.findBySlug(targetSlug).orElse(null);
+        if (target == null || target.getId().equals(drinks.getId())) {
+            return items;
+        }
+        venues.remove(drinks.getId());
+        venues.putIfAbsent(target.getId(), target);
+        return items.stream().map(i -> !i.venueId().equals(drinks.getId()) ? i
+                : new QuotedItem(i.index(), i.dishId(), target.getId(), i.name(), i.station(), i.unitPrice(),
+                        i.prepMinutes(), i.modifiers(), i.combo())).toList();
+    }
+
+    /** {@code "1:kese,2:kese,3:tez-tez"} → этаж → slug; испорченная пара пропускается. */
+    private Map<Integer, String> floorVenues() {
+        Map<Integer, String> map = new java.util.HashMap<>();
+        for (String pair : settings.getString(SettingKey.BAR_VENUE_BY_FLOOR).split(",")) {
+            String[] kv = pair.strip().split(":");
+            if (kv.length == 2 && kv[0].strip().matches("\\d+")) {
+                map.put(Integer.valueOf(kv[0].strip()), kv[1].strip());
+            }
+        }
+        return map;
     }
 
     /** Данные корзины, прочитанные пачкой, и расчёт одной позиции по ним. */
