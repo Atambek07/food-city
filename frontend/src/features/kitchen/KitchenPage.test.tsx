@@ -43,6 +43,24 @@ describe('KitchenPage', () => {
     expect(bodyOf(fetchMock, 'POST /order/api/kitchen/orders/42/accept')).toEqual({ etaMinutes: 17 })
   })
 
+  it('задержка: +15 мин и причина из быстрых вариантов; причина видна на карточке', async () => {
+    const fetchMock = mockFetch({
+      'GET /order/api/kitchen/orders': [ticket(43, 'COOKING', { etaMinutes: 10, acceptedAt: new Date().toISOString(), etaReason: 'Много заказов' })],
+      'POST /order/api/kitchen/orders/43/delay': ticket(43, 'COOKING', { etaMinutes: 25 }),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<KitchenPage />)
+    expect(await screen.findByText('Задержка: Много заказов')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Задержка' }))
+    const dialog = screen.getByRole('dialog', { name: 'Задержка F-0143' })
+    expect(within(dialog).getByRole('button', { name: 'Продлить на 10 мин' })).toBeDisabled()
+    await user.click(within(dialog).getByRole('button', { name: '+15 мин' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Нет ингредиента' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Продлить на 15 мин' }))
+    expect(bodyOf(fetchMock, 'POST /order/api/kitchen/orders/43/delay')).toEqual({ addMinutes: 15, reason: 'Нет ингредиента' })
+  })
+
   it('планшет цеха: список и «Готово» с ?station=', async () => {
     localStorage.setItem('fc-kitchen-station', 'HOT')
     const fetchMock = mockFetch({

@@ -47,6 +47,7 @@ export function KitchenPage() {
   const [sound, setSound, soundLocked, unlockSound] = useSound('fc-kitchen-sound')
   const [accepting, setAccepting] = useState<Ticket | null>(null)
   const [cancelling, setCancelling] = useState<Ticket | null>(null)
+  const [delaying, setDelaying] = useState<Ticket | null>(null)
   const [now, setNow] = useState(Date.now())
   const queryKey = ['kitchen', station]
 
@@ -60,6 +61,7 @@ export function KitchenPage() {
     onSuccess: () => {
       setAccepting(null)
       setCancelling(null)
+      setDelaying(null)
       return queryClient.invalidateQueries({ queryKey: ['kitchen'] })
     },
   })
@@ -80,7 +82,11 @@ export function KitchenPage() {
     action.reset()
     setCancelling(ticket)
   }
-  const dialogOpen = !!accepting || !!cancelling
+  const openDelay = (ticket: Ticket | null) => {
+    action.reset()
+    setDelaying(ticket)
+  }
+  const dialogOpen = !!accepting || !!cancelling || !!delaying
 
   const hasNew = tickets.data?.some((x) => x.status === 'NEW') ?? false
   useEffect(() => {
@@ -151,6 +157,9 @@ export function KitchenPage() {
                           {overdue && `${t('kitchen.overdue')} · `}{cooked} / {t('staff.minutes', { n: ticket.etaMinutes ?? 0 })}
                         </p>
                       )}
+                      {ticket.status === 'COOKING' && ticket.etaReason && (
+                        <p className="mt-1 text-sm opacity-80">{t('kitchen.delayedBecause', { reason: ticket.etaReason })}</p>
+                      )}
                       <TicketItems items={ticket.items} />
                       {ticket.comment && <p className="mt-2 rounded-lg bg-black/30 p-2 italic">«{ticket.comment}»</p>}
                       <div className="mt-3 flex gap-2">
@@ -159,6 +168,9 @@ export function KitchenPage() {
                           <button type="button" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/kitchen/orders/${ticket.id}/ready${stationQuery}` })} className="btn btn-ok min-h-12 flex-1">
                             {t('kitchen.ready')}
                           </button>
+                        )}
+                        {ticket.status === 'COOKING' && (
+                          <button type="button" onClick={() => openDelay(ticket)} className="btn min-h-12 border border-cream/40">{t('kitchen.delay')}</button>
                         )}
                         {ticket.status === 'READY' && (
                           <button type="button" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/kitchen/orders/${ticket.id}/handed` })} className="btn btn-ok min-h-12 flex-1">
@@ -185,6 +197,15 @@ export function KitchenPage() {
           onClose={() => openAccept(null)}
         />
       )}
+      {delaying && (
+        <DelayDialog
+          ticket={delaying}
+          busy={action.isPending}
+          error={action.error}
+          onDelay={(addMinutes, reason) => action.mutate({ path: `/api/kitchen/orders/${delaying.id}/delay`, body: { addMinutes, reason } })}
+          onClose={() => openDelay(null)}
+        />
+      )}
       {cancelling && (
         <ReasonDialog
           title={t('kitchen.cancelTitle', { number: cancelling.orderNumber })}
@@ -196,6 +217,38 @@ export function KitchenPage() {
         />
       )}
     </StaffShell>
+  )
+}
+
+const DELAY_REASONS = ['kitchen.reasonIngredient', 'kitchen.reasonLoad', 'kitchen.reasonRedo'] as const
+
+/**
+ * Задержка (R3, ТЗ v1.0 §6.6): +5/+10/+15 мин и причина — быстрые варианты или свой текст. Официант и журнал видят
+ * причину, гость — только новое время.
+ */
+function DelayDialog({ ticket, busy, error, onDelay, onClose }: { ticket: Ticket; busy: boolean; error: Error | null; onDelay: (addMinutes: number, reason: string) => void; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [add, setAdd] = useState(10)
+  const [reason, setReason] = useState('')
+  return (
+    <Dialog title={t('kitchen.delayTitle', { number: ticket.orderNumber })} onClose={onClose} error={error}>
+      <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); onDelay(add, reason.trim()) }}>
+        <div role="group" aria-label={t('kitchen.delayBy')} className="grid grid-cols-3 gap-2">
+          {[5, 10, 15].map((n) => (
+            <button key={n} type="button" aria-pressed={add === n} onClick={() => setAdd(n)} className={`btn min-h-12 ${add === n ? 'btn-primary' : 'btn-secondary'}`}>+{t('staff.minutes', { n })}</button>
+          ))}
+        </div>
+        <div role="group" aria-label={t('staff.reason')} className="flex flex-wrap gap-2">
+          {DELAY_REASONS.map((key) => (
+            <button key={key} type="button" aria-pressed={reason === t(key)} onClick={() => setReason(t(key))} className={`btn min-h-11 ${reason === t(key) ? 'btn-primary' : 'btn-secondary'}`}>{t(key)}</button>
+          ))}
+        </div>
+        <label className="font-medium">{t('staff.reason')}
+          <input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={200} className="field mt-1" />
+        </label>
+        <button type="submit" disabled={busy || !reason.trim()} className="btn btn-primary min-h-13">{t('kitchen.delaySubmit', { n: add })}</button>
+      </form>
+    </Dialog>
   )
 }
 

@@ -42,6 +42,10 @@ export function WaiterPage() {
   const ready = useQuery({ queryKey: ['waiter', 'ready'], queryFn: () => api<Ticket[]>('order', '/api/waiter/ready'), refetchInterval: 60_000 })
   useStomp<Ticket>(hallId ? `/topic/waiter/${hallId}` : null, (ticket) => {
     const isReady = ticket.status === 'READY' && ticket.serveToTable
+    // R3: кухня продлила время — официант узнаёт стол, новое время и причину (гостю причина не показывается)
+    if (ticket.status === 'COOKING' && ticket.etaReason && ticket.delayedAt && minutesSince(ticket.delayedAt) < 1) {
+      setNotice(t('waiter.delayed', { table: ticket.tableNumber ?? '—', n: ticket.etaMinutes ?? 0, reason: ticket.etaReason }))
+    }
     if (sound && isReady && !ready.data?.some((x) => x.id === ticket.id)) beep()
     queryClient.setQueryData<Ticket[]>(['waiter', 'ready'], (list = []) => (isReady ? upsertById(list, ticket) : list.filter((x) => x.id !== ticket.id)))
     void queryClient.invalidateQueries({ queryKey: ['waiter', 'bill'] })

@@ -42,6 +42,9 @@ public class VenueOrder {
 
     private int prepMinutes;
     private Integer etaMinutes;
+    /** Причина последней задержки (R3, V20): только для персонала, гостю не отдаётся. */
+    private String etaReason;
+    private OffsetDateTime delayedAt;
     private OffsetDateTime acceptedAt;
     private OffsetDateTime readyAt;
     private OffsetDateTime handedAt;
@@ -117,6 +120,20 @@ public class VenueOrder {
 
     void setEtaMinutes(Integer etaMinutes) {
         this.etaMinutes = etaMinutes;
+    }
+
+    public String getEtaReason() {
+        return etaReason;
+    }
+
+    public OffsetDateTime getDelayedAt() {
+        return delayedAt;
+    }
+
+    void delay(int addMinutes, String reason, OffsetDateTime at) {
+        this.etaMinutes = (etaMinutes == null ? 0 : etaMinutes) + addMinutes;
+        this.etaReason = reason;
+        this.delayedAt = at;
     }
 
     public OffsetDateTime getAcceptedAt() {
