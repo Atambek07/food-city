@@ -4,13 +4,14 @@ import java.security.GeneralSecurityException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
- * Web Push (ТЗ §12 [Э2]): шлюз есть, только если заданы {@code VAPID_PUBLIC_KEY} и {@code VAPID_PRIVATE_KEY};
+ * Web Push (ТЗ §12 [Э2]): шлюз есть, только если заданы {@code VAPID_PUBLIC_KEY} и {@code VAPID_PRIVATE_KEY}
+ * (не пустые и не {@code change-me}, см. {@link PushEnabled});
  * без них сервис работает, уведомления в браузер не уходят ({@link PushSender} молчит), кнопки на фронте нет.
  */
 @Configuration
@@ -19,7 +20,7 @@ class PushConfig {
     private static final Logger log = LoggerFactory.getLogger(PushConfig.class);
 
     @Bean
-    @ConditionalOnExpression("!'${app.push.public-key:}'.isBlank() and !'${app.push.private-key:}'.isBlank()")
+    @Conditional(PushEnabled.class)
     PushGateway webPushGateway(@Value("${app.push.public-key}") String publicKey,
             @Value("${app.push.private-key}") String privateKey,
             @Value("${app.push.subject}") String subject) throws GeneralSecurityException {
