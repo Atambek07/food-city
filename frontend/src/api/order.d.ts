@@ -1009,7 +1009,10 @@ export interface paths {
          *     `average-check` — `date, orders, revenue, averageCheck` + строка `total`;
          *     `top-dishes` — `dish, venue, qty, revenue` (20 позиций);
          *     `cooking-time` — `venue, orders, avgMinutes, maxMinutes` (от «принял» до «готово», оплата не важна);
-         *     `hourly-load` — `hour, orders`, 24 строки по Бишкеку (все неотменённые заказы).
+         *     `hourly-load` — `hour, orders`, 24 строки по Бишкеку (все неотменённые заказы);
+         *     `payments` (R4) — `method|staff, payments, amount, refunded, net` + строка `total`: оплаты заказов по способу
+         *     или по сотруднику, отметившему оплату (имя из кассовой смены, иначе `№id`; онлайн — `online`); депозиты брони
+         *     не входят; только здесь — у менеджера точки 400 (платёж по точкам не делится).
          *     Заполняемость брони — `GET /api/admin/reports/booking-occupancy` в core. CSV — по `Accept: text/csv`
          *     (UTF-8 с BOM, CRLF, `Content-Disposition: attachment`).
          */
@@ -3836,12 +3839,12 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                /** @description Для `revenue` — по дням (по умолчанию), точкам или типам заказа; другие значения → 400. */
-                groupBy?: "day" | "venue" | "type";
+                /** @description Для `revenue` — по дням (по умолчанию), точкам или типам заказа; для `payments` — по способу (по умолчанию) или сотруднику; другие значения → 400. */
+                groupBy?: "day" | "venue" | "type" | "method" | "staff";
             };
             header?: never;
             path: {
-                report: "revenue" | "average-check" | "top-dishes" | "cooking-time" | "hourly-load";
+                report: "revenue" | "payments" | "average-check" | "top-dishes" | "cooking-time" | "hourly-load";
             };
             cookie?: never;
         };

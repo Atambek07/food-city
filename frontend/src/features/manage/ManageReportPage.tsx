@@ -9,7 +9,7 @@ export function ManageReportPage() {
   return (
     <StaffShell title={t('manage.report')} actions={<ManagerTabs />}>
       <div className="p-4 lg:p-8">
-        <AnalyticsSection basePath="/api/manage/reports" reports={REPORTS.filter((r) => r !== 'booking-occupancy')} title={t('manage.report')} />
+        <AnalyticsSection basePath="/api/manage/reports" reports={REPORTS.filter((r) => r !== 'booking-occupancy' && r !== 'payments')} title={t('manage.report')} />
       </div>
     </StaffShell>
   )

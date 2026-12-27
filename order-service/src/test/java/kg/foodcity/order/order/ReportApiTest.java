@@ -100,6 +100,26 @@ class ReportApiTest extends OrderApiTestBase {
         assertThat(load.rows().get(10)).containsExactly("10", "0");
     }
 
+    /** R4: оплаты по способу и по сотруднику; возвраты вычитаются, онлайн — отдельной строкой, D вне периода. */
+    @Test
+    void paymentsByMethodAndStaff() throws Exception {
+        jdbc.update("""
+                insert into payment (order_id, provider, amount, refunded_amount, status, method, paid_by, paid_at, cash_shift_id) values
+                (1, 'CASH', 1000, 0, 'PAID', 'CASH', '50', now(), 1),
+                (1, 'CASH', 290, 0, 'PAID', 'CARD', '7', now(), null),
+                (2, 'CASH', 940, 590, 'PAID', 'CASH', '50', now(), 1),
+                (3, 'TRAINING_BANK', 350, 350, 'REFUNDED', 'ONLINE', null, now(), null),
+                (4, 'CASH', 350, 0, 'PAID', 'CASH', '50', now(), 1)""");
+        assertThat(table("payments", "")).isEqualTo(new Table(List.of("method", "payments", "amount", "refunded", "net"),
+                List.of(List.of("CASH", "2", "1940.00", "590.00", "1350.00"), List.of("CARD", "1", "290.00", "0.00", "290.00"),
+                        List.of("ONLINE", "1", "350.00", "350.00", "0.00"),
+                        List.of("total", "4", "2580.00", "940.00", "1640.00"))));
+        assertThat(table("payments", "&groupBy=staff").rows()).containsExactly(
+                List.of("Касса 1", "2", "1940.00", "590.00", "1350.00"), List.of("№7", "1", "290.00", "0.00", "290.00"),
+                List.of("online", "1", "350.00", "350.00", "0.00"), List.of("total", "4", "2580.00", "940.00", "1640.00"));
+        admin(get("/api/admin/reports/payments" + PERIOD + "&groupBy=venue")).andExpect(status().isBadRequest());
+    }
+
     @Test
     void csvByAcceptHeader() throws Exception {
         byte[] body = admin(get("/api/admin/reports/revenue" + PERIOD).accept("text/csv"))
