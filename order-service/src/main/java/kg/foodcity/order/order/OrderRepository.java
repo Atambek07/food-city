@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
+    boolean existsBySourceAndExternalRef(OrderSource source, String externalRef);
+
     Optional<Order> findByPublicToken(String publicToken);
 
     Optional<Order> findByIdempotencyKey(String idempotencyKey);

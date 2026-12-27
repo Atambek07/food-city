@@ -810,6 +810,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cashier/external-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Зарегистрировать оплаченный заказ агрегатора на вынос */
+        post: operations["cashierExternalOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cashier/orders": {
         parameters: {
             query?: never;
@@ -1837,8 +1854,18 @@ export interface components {
          * @enum {string}
          */
         VenueOrderStatus: "AWAITING_PAYMENT" | "SCHEDULED" | "HELD" | "NEW" | "COOKING" | "READY" | "HANDED_OVER" | "CANCELLED";
+        ExternalOrderRequest: {
+            /** @enum {string} */
+            source: "GLOVO" | "YANDEX";
+            externalRef: string;
+            customerName?: string | null;
+            phone?: string | null;
+            items: components["schemas"]["CartItem"][];
+        };
         /** @enum {string} */
-        PaymentMethod: "CASH" | "ONLINE";
+        OrderSource: "WEB" | "QR" | "STAFF" | "GLOVO" | "YANDEX";
+        /** @enum {string} */
+        PaymentMethod: "CASH" | "ONLINE" | "AGGREGATOR";
         /**
          * @description Статус оплаты заказа (`orders.payment_status`).
          * @enum {string}
@@ -1894,7 +1921,8 @@ export interface components {
         CreateOrderRequest: components["schemas"]["QuoteRequest"] & {
             customerName: string;
             phone?: components["schemas"]["Phone"];
-            paymentMethod: components["schemas"]["PaymentMethod"];
+            /** @enum {string} */
+            paymentMethod: "CASH" | "ONLINE";
             lang?: components["schemas"]["Lang"];
             /** @description Комментарий к заказу (ТЗ §6.3, `orders.comment`, решение AT-03 №17). */
             comment?: string | null;
@@ -1906,6 +1934,8 @@ export interface components {
         };
         Order: {
             id: components["schemas"]["Id"];
+            source: components["schemas"]["OrderSource"];
+            externalRef?: string | null;
             /**
              * @description Номер для гостя и табло, сброс в начале рабочего дня.
              * @example F-0142
@@ -1922,7 +1952,7 @@ export interface components {
              */
             paymentId?: number | null;
             customerName: string;
-            phone: components["schemas"]["Phone"];
+            phone: components["schemas"]["Phone"] | null;
             tableNumber?: string | null;
             serveToTable: boolean;
             /** Format: date-time */
@@ -2161,6 +2191,8 @@ export interface components {
         };
         /** @description Подзаказ + то, что повару и официанту нужно видеть крупно (тип, стол, «не оплачено»). */
         KitchenTicket: components["schemas"]["VenueOrder"] & {
+            source: components["schemas"]["OrderSource"];
+            externalRef?: string | null;
             /** @description Подсказка ETA — самое долгое время готовки позиций; повар подтверждает или меняет (ТЗ §3). */
             suggestedEtaMinutes: number;
             /** @description Комментарий гостя к заказу. */
@@ -2288,7 +2320,8 @@ export interface components {
             customerName: string;
             phone: components["schemas"]["Phone"];
             lang?: components["schemas"]["Lang"];
-            paymentMethod: components["schemas"]["PaymentMethod"];
+            /** @enum {string} */
+            paymentMethod: "CASH" | "ONLINE";
             /** @description Номер стола брони; для брони зоны — null. Как выбрать бар этажа — открытый вопрос AT-00 №10. */
             tableNumber?: string | null;
             items: components["schemas"]["CartItem"][];
@@ -3552,6 +3585,26 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    cashierExternalOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalOrderRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["OrderCreated"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     cashierListOrders: {
         parameters: {
             query?: {
@@ -3977,8 +4030,8 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                /** @description Для `revenue` — по дням (по умолчанию), точкам или типам заказа; для `payments` — по способу (по умолчанию) или сотруднику; другие значения → 400. */
-                groupBy?: "day" | "venue" | "type" | "method" | "staff";
+                /** @description Для `revenue` — по дням (по умолчанию), точкам, типам заказа или каналам; для `payments` — по способу (по умолчанию) или сотруднику; другие значения → 400. */
+                groupBy?: "day" | "venue" | "type" | "source" | "method" | "staff";
             };
             header?: never;
             path: {
@@ -4008,8 +4061,8 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                /** @description Для `revenue` — по дням (по умолчанию), точкам или типам заказа; другие значения → 400. */
-                groupBy?: "day" | "venue" | "type";
+                /** @description Для `revenue` — по дням (по умолчанию), точкам, типам заказа или каналам; другие значения → 400. */
+                groupBy?: "day" | "venue" | "type" | "source";
             };
             header?: never;
             path: {

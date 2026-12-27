@@ -23,6 +23,7 @@ import kg.foodcity.order.order.PaymentStatus;
 import kg.foodcity.order.order.VenueOrder;
 import kg.foodcity.order.order.VenueOrderStatus;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
+import kg.foodcity.order.order.dto.ExternalOrderRequest;
 import kg.foodcity.order.order.dto.StaffOrderResponse;
 import kg.foodcity.order.payment.Payment;
 import kg.foodcity.order.payment.PaymentRepository;
@@ -106,6 +107,11 @@ public class CashierService {
         return found.stream()
                 .map(o -> StaffOrderResponse.from(o, numbers.format(o.getNumber()), paymentIds.get(o.getId())))
                 .toList();
+    }
+
+    public StaffOrderResponse createExternal(ExternalOrderRequest request, Lang lang, Jwt cashier) {
+        Long id = orderService.createExternal(request, lang, cashier).order().id();
+        return tx.execute(status -> toResponse(orders.findById(id).orElseThrow()));
     }
 
     /**

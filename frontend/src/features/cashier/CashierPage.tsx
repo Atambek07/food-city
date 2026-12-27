@@ -28,7 +28,8 @@ export function CashierPage() {
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<false | 'regular' | 'external'>(false)
+  const title = t(creating === 'external' ? 'externalOrder.title' : 'cashier.newOrder')
   const [notice, setNotice] = useState('')
 
   const orders = useQuery({
@@ -46,7 +47,8 @@ export function CashierPage() {
       actions={
         <>
           <CashierTabs />
-          <button type="button" onClick={() => setCreating(true)} className="btn bg-cream text-brand">{t('cashier.newOrder')}</button>
+          <button type="button" onClick={() => setCreating('regular')} className="btn bg-cream text-brand">{t('cashier.newOrder')}</button>
+          <button type="button" onClick={() => setCreating('external')} className="btn bg-cream text-brand">{t('externalOrder.title')}</button>
         </>
       }
     >
@@ -83,23 +85,25 @@ export function CashierPage() {
                   <span className="font-semibold tabular-nums">{order.number}</span>
                   <span className="text-sm text-muted">{t(`orderType.${order.type}`)} · {t(`orderStatus.${order.status}`)}</span>
                   <span className="text-right font-semibold tabular-nums">{money(order.total)}</span>
+                  {order.externalRef && <span className="col-span-3 font-semibold break-all">{t(`orderSource.${order.source}`)} №{order.externalRef}</span>}
                   <span className={`col-span-3 text-sm ${order.paymentStatus === 'PAID' ? 'text-st-ready-ink' : 'text-st-cooking-ink'}`}>{t(`payStatus.${order.paymentStatus}`)}</span>
                 </button>
               </li>
             ))}
           </ul>
         </section>
-        <section aria-label={creating ? t('cashier.newOrder') : selected ? selected.number : t('cashier.select')}>
+        <section aria-label={creating ? title : selected ? selected.number : t('cashier.select')}>
           {notice && <p role="status" className="mb-3 rounded-xl bg-st-ready p-3 text-st-ready-ink">{notice}</p>}
           {creating ? (
             <>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xl font-semibold">{t('cashier.newOrder')}</h2>
+                <h2 className="text-xl font-semibold">{title}</h2>
                 <button type="button" onClick={() => setCreating(false)} className="btn btn-secondary">{t('cashier.close')}</button>
               </div>
               <StaffOrderForm
                 type="PICKUP"
-                endpoint="/api/cashier/orders"
+                key={creating}
+                endpoint={creating === 'external' ? '/api/cashier/external-orders' : '/api/cashier/orders'}
                 onDone={(order) => {
                   setNotice(t('staffOrder.done', { number: order.number }))
                   setCreating(false)
@@ -148,7 +152,7 @@ function OrderDetail({ order }: { order: Order }) {
         {t(`orderType.${order.type}`)} · {t(`orderStatus.${order.status}`)}
         {order.tableNumber && ` · ${t('staff.table', { n: order.tableNumber })}`}
       </p>
-      <p className="mt-2">{t('cashier.customer')}: {order.customerName} · {t('cashier.phone')}: <a href={`tel:${order.phone}`}>{order.phone}</a></p>
+      <p className="mt-2">{t('cashier.customer')}: {order.customerName}{order.phone && <> · {t('cashier.phone')}: <a href={`tel:${order.phone}`}>{order.phone}</a></>}</p>
       {order.comment && <p className="mt-1 italic">«{order.comment}»</p>}
       {order.venueOrders.map((vo) => (
         <div key={vo.id} className="mt-4">

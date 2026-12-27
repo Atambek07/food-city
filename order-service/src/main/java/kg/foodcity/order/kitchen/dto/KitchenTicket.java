@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Predicate;
 import kg.foodcity.order.common.i18n.LocalizedText;
 import kg.foodcity.order.order.Order;
+import kg.foodcity.order.order.OrderSource;
 import kg.foodcity.order.order.OrderItem;
 import kg.foodcity.order.order.OrderType;
 import kg.foodcity.order.order.PaymentStatus;
@@ -33,6 +34,8 @@ public record KitchenTicket(
         List<OrderItemResponse> items,
         Long orderId,
         String orderNumber,
+        OrderSource source,
+        String externalRef,
         OrderType orderType,
         String tableNumber,
         boolean serveToTable,
@@ -61,7 +64,8 @@ public record KitchenTicket(
                 venueOrder.getReadyAt(), venueOrder.getHandedAt(), venueOrder.getSubtotal(),
                 venueOrder.getItems().stream().filter(items)
                         .map(item -> OrderItemResponse.from(item, order.getLang())).toList(),
-                order.getId(), orderNumber, order.getType(), order.getTableNumber(), order.isServeToTable(),
+                order.getId(), orderNumber, order.getSource(), order.getExternalRef(),
+                order.getType(), order.getTableNumber(), order.isServeToTable(),
                 order.getScheduledAt(), order.getPaymentStatus(), order.getComment(), order.getCreatedAt(),
                 venueOrder.getEtaReason(), venueOrder.getDelayedAt(), venueOrder.isRush(), venueOrder.getCourse());
     }

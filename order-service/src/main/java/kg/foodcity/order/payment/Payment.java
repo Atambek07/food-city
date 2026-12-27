@@ -25,7 +25,7 @@ public class Payment {
     public enum Status { PENDING, PAID, FAILED, EXPIRED, REFUNDED }
 
     /** Способ (решение AT-00 №12): на месте — CASH, CARD, QR (QR-терминал заведения, просто отметка); онлайн — ONLINE. */
-    public enum Method { CASH, CARD, QR, ONLINE }
+    public enum Method { CASH, CARD, QR, ONLINE, AGGREGATOR }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

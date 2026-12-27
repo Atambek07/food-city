@@ -185,7 +185,7 @@ public class PaymentService implements PaymentTopicAccess {
      */
     @Transactional
     public Order markPaidOnSite(Long orderId, Payment.Method method, String staffId, Long cashShiftId) {
-        if (method == null || method == Payment.Method.ONLINE) {
+        if (method == null || method == Payment.Method.ONLINE || method == Payment.Method.AGGREGATOR) {
             throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
         }
         Order order = lockOrder(orderId);
@@ -224,7 +224,7 @@ public class PaymentService implements PaymentTopicAccess {
     @Transactional
     public BigDecimal payOnSitePart(Long orderId, Payment.Method method, BigDecimal amount, String staffId,
             Long cashShiftId, String idempotencyKey) {
-        if (method == null || method == Payment.Method.ONLINE) {
+        if (method == null || method == Payment.Method.ONLINE || method == Payment.Method.AGGREGATOR) {
             throw new BadRequestException("Способ оплаты на месте: CASH, CARD или QR");
         }
         Order order = lockOrder(orderId);
@@ -252,6 +252,11 @@ public class PaymentService implements PaymentTopicAccess {
     }
 
     /** Сколько по заказу уже оплачено: PAID-платежи за вычетом возвратов. */
+    public void recordAggregator(Order order, String cashier) {
+        change(payments.save(Payment.onSite(order.getId(), order.getTotal(), Payment.Method.AGGREGATOR,
+                cashier, now(), null)), Payment.Status.PAID);
+    }
+
     private static BigDecimal paidNet(List<Payment> list) {
         return list.stream().filter(p -> p.getStatus() == Payment.Status.PAID).map(Payment::refundable)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
@@ -434,7 +439,9 @@ public class PaymentService implements PaymentTopicAccess {
         if (amount.signum() <= 0) {
             return;
         }
-        provider(payment.getProvider()).refund(payment, amount);
+        if (payment.getMethod() != Payment.Method.AGGREGATOR) {
+            provider(payment.getProvider()).refund(payment, amount);
+        }
         payment.addRefund(amount);
         if (payment.refundable().signum() == 0) {
             change(payment, Payment.Status.REFUNDED);

@@ -75,7 +75,7 @@ export function CheckoutPage() {
   const [slot, setSlot] = useState<number | null>(null)
   const [address, setAddress] = useState(emptyAddress)
   const [contact, setContact] = useState({ name: '', phone: '+996', comment: '' })
-  const [payment, setPayment] = useState<OrderSchemas['PaymentMethod']>('ONLINE')
+  const [payment, setPayment] = useState<OrderSchemas['CreateOrderRequest']['paymentMethod']>('ONLINE')
   const [consent, setConsent] = useState(false)
   const promo = params.get('promo')
 

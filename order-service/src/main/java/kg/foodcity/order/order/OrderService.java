@@ -25,6 +25,7 @@ import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.order.QuoteResult.VenueQuote;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.DeliveryAddress;
+import kg.foodcity.order.order.dto.ExternalOrderRequest;
 import kg.foodcity.order.order.dto.OrderResponse;
 import kg.foodcity.order.order.dto.PreorderRequest;
 import kg.foodcity.order.order.dto.StaffOrderResponse;
@@ -110,7 +111,33 @@ public class OrderService {
     public record CreateResult(OrderResponse order, boolean created) {
     }
 
+    public CreateResult createExternal(ExternalOrderRequest external, Lang lang, Jwt cashier) {
+        OrderSource source = OrderSource.valueOf(external.source());
+        String duplicate = "Заказ " + external.label() + " уже зарегистрирован";
+        if (orderRepository.existsBySourceAndExternalRef(source, external.externalRef())) {
+            throw new ConflictException(duplicate);
+        }
+        CreateOrderRequest cart = external.toCart();
+        if (cart.items().stream().anyMatch(item -> item.course() > 0)) {
+            throw new BadRequestException("Курсы подачи недоступны для внешнего заказа");
+        }
+        QuoteResult quote = validQuote(cart, null);
+        try {
+            return tx.execute(status -> persist(cart, UUID.randomUUID().toString(), hash(external), lang,
+                    cashier, true, quote, null, external));
+        } catch (DataIntegrityViolationException e) {
+            // Параллельная регистрация могла завершиться после первой проверки.
+            if (orderRepository.existsBySourceAndExternalRef(source, external.externalRef())) {
+                throw new ConflictException(duplicate);
+            }
+            throw e;
+        }
+    }
+
     public CreateResult create(CreateOrderRequest request, String idempotencyKey, Lang headerLang, Jwt caller) {
+        if (request.paymentMethod() == PaymentMethod.AGGREGATOR) {
+            throw new BadRequestException("Оплата агрегатором доступна только для внешнего заказа");
+        }
         requireUuid(idempotencyKey);
         String hash = hash(request);
         CreateResult replay = tx.execute(status -> orderRepository.findByIdempotencyKey(idempotencyKey)
@@ -145,7 +172,7 @@ public class OrderService {
         if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
             throw new ForbiddenException("Это стол другого зала");
         }
-        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, staff, quote, null));
+        return tx.execute(status -> persist(request, idempotencyKey, hash, headerLang, caller, staff, quote, null, null));
     }
 
     /**
@@ -155,6 +182,9 @@ public class OrderService {
      * Лимиты неоплаченных «на месте» не действуют: у брони свой лимит в core (2 активные на телефон).
      */
     public CreateResult createPreorder(PreorderRequest preorder, String idempotencyKey) {
+        if (preorder.paymentMethod() == PaymentMethod.AGGREGATOR) {
+            throw new BadRequestException("Оплата агрегатором недоступна для предзаказа");
+        }
         String key = "reservation-" + preorder.reservationId();
         if (idempotencyKey != null && !idempotencyKey.equals(key)) {
             throw new BadRequestException("Idempotency-Key должен быть " + key);
@@ -169,7 +199,7 @@ public class OrderService {
         CreateOrderRequest request = preorder.toCart();
         QuoteResult quote = validQuote(request, preorder.customerId());
         try {
-            return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder));
+            return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder, null));
         } catch (DataIntegrityViolationException e) {
             // UNIQUE живого предзаказа брони: он уже есть — тот же (по телу) или 409
             return tx.execute(status -> orderRepository.findFirstByReservationIdOrderByIdDesc(preorder.reservationId())
@@ -240,7 +270,7 @@ public class OrderService {
 
     /** {@code preorder} не null — предзаказ брони: стол, клиент и бронь берутся из него (AT-10b). */
     private CreateResult persist(CreateOrderRequest request, String idempotencyKey, String hash, Lang headerLang,
-            Jwt caller, boolean staff, QuoteResult quote, PreorderRequest preorder) {
+            Jwt caller, boolean staff, QuoteResult quote, PreorderRequest preorder, ExternalOrderRequest external) {
         // Второй запрос с тем же ключом ждёт здесь, пока первый не закоммитит, и затем видит его заказ
         dbLock.lock("idempotency:" + idempotencyKey);
         var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
@@ -271,7 +301,15 @@ public class OrderService {
         order.setServeToTable(request.type() == OrderType.DINE_IN && !Boolean.FALSE.equals(request.serveToTable()));
         order.setScheduledAt(request.type() == OrderType.PREORDER ? request.scheduledAt() : null);
         order.setPaymentMethod(request.paymentMethod());
-        order.setPaymentStatus(PaymentStatus.UNPAID);
+        OrderSource source = staff && preorder == null ? OrderSource.STAFF
+                : request.type() == OrderType.DINE_IN ? OrderSource.QR : OrderSource.WEB;
+        if (external != null) {
+            order.setSource(OrderSource.valueOf(external.source()), external.externalRef());
+            order.setPaymentStatus(PaymentStatus.PAID);
+        } else {
+            order.setSource(source, null);
+            order.setPaymentStatus(PaymentStatus.UNPAID);
+        }
         order.setMoney(quote.subtotal(), quote.discount(), quote.pointsUsed(), BigDecimal.ZERO.setScale(2),
                 quote.deliveryFee(), quote.total());
         order.setPromoCode(quote.promo() != null ? quote.promo().code() : null);
@@ -279,7 +317,7 @@ public class OrderService {
         order.setLang(request.lang() != null ? request.lang() : headerLang);
         order.setIdempotencyKey(idempotencyKey);
         order.setRequestHash(hash);
-        order.setConsentAt(now);
+        order.setConsentAt(external == null ? now : null);
         order.setCreatedAt(now);
 
         VenueOrderStatus first = firstStatus(request);
@@ -317,6 +355,8 @@ public class OrderService {
         if (request.paymentMethod() == PaymentMethod.ONLINE) {
             // в той же транзакции: банк не принял платёж — заказа без платежа не остаётся
             paymentService.createForOrder(order);
+        } else if (external != null) {
+            paymentService.recordAggregator(order, by);
         }
         if (quote.promo() != null) {
             // последним шагом: строка промокода под блокировкой до коммита; отказ откатывает заказ целиком
