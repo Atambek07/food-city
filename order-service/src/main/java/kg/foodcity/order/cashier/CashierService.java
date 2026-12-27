@@ -59,11 +59,14 @@ public class CashierService {
     private final CourierDirectory couriers;
 
     private final AuditService audit;
+    private final CashShiftService cashShifts;
 
     public CashierService(OrderRepository orders, OrderService orderService, OrderStatusService statusService,
             PaymentService paymentService, PaymentRepository payments, OrderNumberService numbers,
-            PlatformTransactionManager txManager, CourierDirectory couriers, AuditService audit) {
+            PlatformTransactionManager txManager, CourierDirectory couriers, AuditService audit,
+            CashShiftService cashShifts) {
         this.audit = audit;
+        this.cashShifts = cashShifts;
         this.orders = orders;
         this.orderService = orderService;
         this.statusService = statusService;
@@ -127,6 +130,9 @@ public class CashierService {
     /** «Оплачено» на кассе: наличные по умолчанию, или карта / QR-терминал. */
     @Transactional
     public StaffOrderResponse markPaid(Long orderId, Payment.Method method, String cashier) {
+        if (method == Payment.Method.CASH) {
+            cashShifts.requireOpen(cashier);
+        }
         return toResponse(paymentService.markPaidOnSite(orderId, method, cashier));
     }
 

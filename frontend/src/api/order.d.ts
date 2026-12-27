@@ -677,6 +677,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cashier/shift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Текущая кассовая смена и последние 10 (R4b)
+         * @description Наличные кассир принимает только в открытой смене (`mark-paid` CASH без смены — 409). Ожидается в кассе =
+         *     остаток + наличные платежи кассира за смену + внесения − изъятия; расхождение = пересчитано − ожидается.
+         */
+        get: operations["cashShiftMine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cashier/shift/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Открыть кассовую смену с остатком (уже открыта — 409) */
+        post: operations["cashShiftOpen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cashier/shift/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Внесение или изъятие наличных с причиной (изъять больше, чем в кассе — 409) */
+        post: operations["cashShiftMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cashier/shift/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Закрыть смену: пересчитанные наличные, расчёт и расхождение */
+        post: operations["cashShiftClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cashier/orders": {
         parameters: {
             query?: never;
@@ -1482,6 +1554,36 @@ export interface components {
             ordersCount: number;
             total: components["schemas"]["Money"];
             amountDue: components["schemas"]["Money"];
+        };
+        /** @description Отчёт кассовой смены (R4b); у открытой counted, discrepancy, closedAt — null */
+        CashShiftReport: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            cashierId: number;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            closedAt: string | null;
+            openingFloat: number;
+            cashSales: number;
+            cardSales: number;
+            qrSales: number;
+            cashIn: number;
+            cashOut: number;
+            expected: number;
+            counted: number | null;
+            discrepancy: number | null;
+            movements: {
+                /** Format: int64 */
+                id: number;
+                /** @enum {string} */
+                type: "IN" | "OUT";
+                amount: number;
+                reason: string;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
         };
         VisitDetail: {
             visit: components["schemas"]["VisitSummary"];
@@ -3139,6 +3241,116 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cashShiftMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Смены кассира */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        current: components["schemas"]["CashShiftReport"] | null;
+                        recent: components["schemas"]["CashShiftReport"][];
+                    };
+                };
+            };
+        };
+    };
+    cashShiftOpen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    openingFloat: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Отчёт смены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashShiftReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cashShiftMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "IN" | "OUT";
+                    amount: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Отчёт смены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashShiftReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cashShiftClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    counted: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Отчёт смены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashShiftReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
         };
     };
