@@ -33,6 +33,21 @@ describe('Запросы сотрудников (R5a)', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/requests/3/accept' && init?.method === 'POST')).toBe(true))
   })
 
+  it('поручение администратора (R6): «Принять» → в работе → «Выполнено»', async () => {
+    loginAs({ sub: '60', role: 'WAITER', hallId: 1 })
+    const task = request(8, { type: 'TASK', fromName: 'Админ', visitId: null, tableNumber: null, text: 'протереть меню', dueAt: new Date().toISOString() })
+    const fetchMock = mockFetch({
+      'GET /order/api/staff/requests': [task],
+      'POST /order/api/staff/requests/8/accept': { ...task, status: 'ACCEPTED' },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<Panel />)
+    expect(await screen.findByText('Поручение')).toBeInTheDocument()
+    expect(screen.getByText(/^Срок \d\d:\d\d$/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Принять' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/requests/8/accept' && init?.method === 'POST')).toBe(true))
+  })
+
   it('новый запрос: «Нужна помощь» всем в зале или коллеге', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     const fetchMock = mockFetch({

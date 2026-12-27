@@ -52,6 +52,25 @@ public class StaffRequestController {
         return service.decline(id, user);
     }
 
+    @Operation(summary = "R6: поручение сотруднику на смене (администратор)")
+    @PostMapping("/api/admin/tasks")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RequestView assign(@RequestBody StaffRequestService.AssignTask body, @AuthenticationPrincipal Jwt user) {
+        return service.assignTask(body, user);
+    }
+
+    @Operation(summary = "R6: администратор закрывает вызов или запрос")
+    @PostMapping("/api/admin/requests/{id}/done")
+    public RequestView adminDone(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {
+        return service.adminResolve(id, StaffRequest.Status.DONE, user);
+    }
+
+    @Operation(summary = "R6: администратор отменяет поручение или запрос")
+    @PostMapping("/api/admin/requests/{id}/cancel")
+    public RequestView adminCancel(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {
+        return service.adminResolve(id, StaffRequest.Status.DECLINED, user);
+    }
+
     @Operation(summary = "Выполнено (не для передачи стола)")
     @PostMapping("/api/staff/requests/{id}/done")
     public RequestView done(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {

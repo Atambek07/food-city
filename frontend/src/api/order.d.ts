@@ -733,6 +733,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/floor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Зал»: столы, официанты на смене, предупреждения, запросы и поручения (R6) */
+        get: operations["adminFloor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/visits/{id}/waiter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Переназначить стол официанту зала на смене — сразу, в журнал VISIT_HANDOVER byAdmin (R6) */
+        post: operations["adminReassignVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Поручение сотруднику на смене (R6); срок по умолчанию staff.task.timeout ⚠ */
+        post: operations["adminAssignTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/requests/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Администратор закрывает вызов или запрос (не передачу стола) (R6) */
+        post: operations["adminDoneRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Администратор отменяет поручение или запрос (R6) */
+        post: operations["adminCancelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/venue-orders/{id}/rush": {
         parameters: {
             query?: never;
@@ -2390,8 +2475,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @enum {string} */
-        StaffRequestType: "HANDOVER" | "HELP" | "CALL_ADMIN" | "EXTRA_STAFF" | "ORDER_PROBLEM" | "URGENT";
+        /**
+         * @description TASK — поручение администратора (R6), ASSIGNED=OPEN → ACCEPTED → DONE | DECLINED
+         * @enum {string}
+         */
+        StaffRequestType: "HANDOVER" | "HELP" | "CALL_ADMIN" | "EXTRA_STAFF" | "ORDER_PROBLEM" | "URGENT" | "TASK";
         /** @description Запрос сотрудника (R5a, ТЗ v1.0 §6.5) */
         StaffRequestView: {
             /** Format: int64 */
@@ -2420,6 +2508,62 @@ export interface components {
             mine: boolean;
             /** @description Адресован мне (или всем в зале, кроме отправителя) */
             forMe: boolean;
+            /**
+             * Format: date-time
+             * @description Только у TASK — срок поручения (R6)
+             */
+            dueAt?: string | null;
+        };
+        /** @description Предупреждение «Зала» (R6) — вычисляется из текущего состояния, пороги alert.* ⚠ */
+        FloorAlert: {
+            /** @enum {string} */
+            type: "BILL_WAITING" | "READY_WAITING" | "ORDER_LATE" | "KITCHEN_ESCALATION" | "NO_ORDER" | "STAFF_CALL" | "HANDOVER_EXPIRED" | "WAITER_OVERLOADED" | "TASK_OVERDUE";
+            /** @enum {string} */
+            severity: "WARN" | "CRITICAL";
+            /** Format: int64 */
+            visitId?: number | null;
+            tableNumber?: string | null;
+            /**
+             * Format: int64
+             * @description Сколько минут длится проблема (сверх порога для заказов — от срока)
+             */
+            minutes: number;
+            /**
+             * Format: int64
+             * @description id запроса, подзаказа или официанта
+             */
+            refId?: number | null;
+            /** Format: int64 */
+            venueId?: number | null;
+            /** @description Официант или сотрудник */
+            who?: string | null;
+            /** @description Текст вызова или поручения; номер заказа; число столов */
+            text?: string | null;
+        };
+        FloorTable: {
+            visit: components["schemas"]["VisitSummary"];
+            waiterName?: string | null;
+        };
+        FloorWaiter: {
+            /** Format: int64 */
+            userId: number;
+            name: string;
+            /** @enum {string} */
+            status: "ON_SHIFT" | "ON_BREAK" | "CLOSED";
+            /** Format: int64 */
+            tables: number;
+        };
+        /** @description Операционный центр «Зал» (R6, ТЗ v1.0 §6.7) */
+        FloorView: {
+            /** Format: int64 */
+            hallId: number;
+            /** Format: date-time */
+            at: string;
+            tables: components["schemas"]["FloorTable"][];
+            waiters: components["schemas"]["FloorWaiter"][];
+            alerts: components["schemas"]["FloorAlert"][];
+            /** @description Запросы и поручения зала за сутки */
+            requests: components["schemas"]["StaffRequestView"][];
         };
         /** @description Подзаказ + то, что повару и официанту нужно видеть крупно (тип, стол, «не оплачено»). */
         KitchenTicket: components["schemas"]["VenueOrder"] & {
@@ -3793,6 +3937,144 @@ export interface operations {
                     }[];
                 };
             };
+        };
+    };
+    adminFloor: {
+        parameters: {
+            query: {
+                hallId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorView"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminReassignVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    waiterId: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorTable"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adminAssignTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    toUserId: number;
+                    /** Format: int64 */
+                    visitId?: number | null;
+                    text: string;
+                    dueMinutes?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Создано */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adminDoneRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adminCancelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequestView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     setVenueOrderRush: {

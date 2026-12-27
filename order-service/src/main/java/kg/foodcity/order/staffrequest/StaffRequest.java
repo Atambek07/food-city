@@ -16,7 +16,7 @@ import java.time.OffsetDateTime;
 @Table(name = "staff_request")
 public class StaffRequest {
 
-    public enum Type { HANDOVER, HELP, CALL_ADMIN, EXTRA_STAFF, ORDER_PROBLEM, URGENT }
+    public enum Type { HANDOVER, HELP, CALL_ADMIN, EXTRA_STAFF, ORDER_PROBLEM, URGENT, TASK }
 
     public enum Status { OPEN, ACCEPTED, DECLINED, EXPIRED, DONE }
 
@@ -59,6 +59,9 @@ public class StaffRequest {
     @Column(name = "resolved_by")
     private Long resolvedBy;
 
+    @Column(name = "due_at")
+    private OffsetDateTime dueAt;
+
     @Version
     private long version;
 
@@ -77,6 +80,23 @@ public class StaffRequest {
         this.text = text;
         this.status = Status.OPEN;
         this.createdAt = createdAt;
+    }
+
+    /** R6: поручение администратора — к сроку. */
+    public static StaffRequest task(Long adminId, String adminName, Long toUserId, String toName, Long hallId,
+            Long visitId, String text, OffsetDateTime createdAt, OffsetDateTime dueAt) {
+        StaffRequest r = new StaffRequest(Type.TASK, adminId, adminName, toUserId, toName, hallId, visitId, text, createdAt);
+        r.dueAt = dueAt;
+        return r;
+    }
+
+    public OffsetDateTime getDueAt() {
+        return dueAt;
+    }
+
+    /** Открыт или принят в работу (поручение): ещё не закрыт. */
+    public boolean live() {
+        return status == Status.OPEN || (type == Type.TASK && status == Status.ACCEPTED);
     }
 
     /** Закрыть запрос: принят, отклонён, просрочен или выполнен. */

@@ -64,10 +64,14 @@ public class StaffRequestService {
 
     public record RequestView(Long id, Type type, Long fromUserId, String fromName, Long toUserId, String toName,
             Long visitId, String tableNumber, String text, Status status, OffsetDateTime createdAt,
-            OffsetDateTime expiresAt, boolean mine, boolean forMe) {
+            OffsetDateTime expiresAt, boolean mine, boolean forMe, OffsetDateTime dueAt) {
     }
 
     public record Colleague(Long userId, String name, StaffShift.Status status) {
+    }
+
+    /** R6: поручение администратора сотруднику на смене; срок по умолчанию — {@code staff.task.timeout} ⚠. */
+    public record AssignTask(Long toUserId, Long visitId, String text, Integer dueMinutes) {
     }
 
     @Transactional(readOnly = true)
@@ -146,11 +150,16 @@ public class StaffRequestService {
     public RequestView accept(Long id, Jwt user) {
         Long me = ShiftService.userId(user);
         StaffRequest request = lockOpen(id);
-        if (request.getType() != Type.HANDOVER) {
+        if (request.getType() != Type.HANDOVER && request.getType() != Type.TASK) {
             throw new ConflictException("Это не передача стола: отметьте «Выполнено»");
         }
         if (!me.equals(request.getToUserId())) {
             throw new ForbiddenException("Запрос адресован другому сотруднику");
+        }
+        if (request.getType() == Type.TASK) {
+            request.resolve(Status.ACCEPTED, me, now());
+            notify(request);
+            return view(request, me);
         }
         // статус EXPIRED ставит планировщик: запись здесь откатилась бы вместе с ответом 409
         if (expired(request)) {
@@ -186,7 +195,7 @@ public class StaffRequestService {
     @Transactional
     public RequestView done(Long id, Jwt user) {
         Long me = ShiftService.userId(user);
-        StaffRequest request = lockOpen(id);
+        StaffRequest request = lockLive(id);
         if (request.getType() == Type.HANDOVER) {
             throw new ConflictException("Передачу стола подтверждают или отклоняют");
         }
@@ -197,7 +206,67 @@ public class StaffRequestService {
             throw new ForbiddenException("Запрос адресован другому сотруднику");
         }
         request.resolve(Status.DONE, me, now());
+        if (request.getType() == Type.TASK) {
+            audit.record("TASK_DONE", "staff_request", request.getId(), Map.of("by", me));
+        }
         notify(request);
+        return view(request, me);
+    }
+
+    @Transactional
+    public RequestView assignTask(AssignTask body, Jwt admin) {
+        String text = body.text() == null ? "" : body.text().strip();
+        if (text.isEmpty() || text.length() > 500) {
+            throw new BadRequestException("Опишите поручение (до 500 символов)");
+        }
+        if (body.toUserId() == null) {
+            throw new BadRequestException("Укажите сотрудника");
+        }
+        if (body.dueMinutes() != null && (body.dueMinutes() < 1 || body.dueMinutes() > 720)) {
+            throw new BadRequestException("Срок — от 1 до 720 минут");
+        }
+        StaffShift target = shifts.findOpen(body.toUserId())
+                .orElseThrow(() -> new ConflictException("Этот сотрудник не на смене"));
+        if (body.visitId() != null) {
+            TableVisit visit = visits.findById(body.visitId()).orElseThrow(() -> new NotFoundException("Стол не найден"));
+            if (visit.getStatus() == VisitStatus.CLOSED) {
+                throw new ConflictException("Стол уже закрыт");
+            }
+        }
+        OffsetDateTime due = body.dueMinutes() == null ? now().plus(settings.getDuration(SettingKey.STAFF_TASK_TIMEOUT))
+                : now().plusMinutes(body.dueMinutes());
+        StaffRequest task = requests.saveAndFlush(StaffRequest.task(ShiftService.userId(admin), admin.getClaimAsString("name"),
+                target.getUserId(), nameOrId(target.getUserName(), target.getUserId()), target.getHallId(), body.visitId(),
+                text, now(), due));
+        audit.record("TASK_ASSIGNED", "staff_request", task.getId(), Map.of("to", target.getUserId()));
+        notify(task);
+        return view(task, ShiftService.userId(admin));
+    }
+
+    /** Администратор закрывает вызов или запрос ({@code DONE}) либо отменяет поручение ({@code DECLINED}); передачу — нет. */
+    @Transactional
+    public RequestView adminResolve(Long id, Status target, Jwt admin) {
+        StaffRequest request = lockLive(id);
+        if (request.getType() == Type.HANDOVER) {
+            throw new ConflictException("Передачу стола подтверждает официант");
+        }
+        if (target != Status.DONE && target != Status.DECLINED) {
+            throw new BadRequestException("Можно только выполнить или отменить");
+        }
+        Long me = ShiftService.userId(admin);
+        request.resolve(target, me, now());
+        audit.record("STAFF_REQUEST_ADMIN", "staff_request", request.getId(), Map.of("status", target.name()));
+        notify(request);
+        return view(request, me);
+    }
+
+    /** «Зал»: запросы зала с начала суток — для предупреждений и списка поручений. */
+    @Transactional(readOnly = true)
+    public List<StaffRequest> forFloor(Long hallId) {
+        return requests.findForFloor(hallId, now().minusHours(24));
+    }
+
+    public RequestView viewFor(StaffRequest request, Long me) {
         return view(request, me);
     }
 
@@ -223,6 +292,14 @@ public class StaffRequestService {
         return request;
     }
 
+    private StaffRequest lockLive(Long id) {
+        StaffRequest request = requests.findForUpdate(id).orElseThrow(() -> new NotFoundException("Запрос не найден"));
+        if (!request.live()) {
+            throw new ConflictException("Запрос уже закрыт");
+        }
+        return request;
+    }
+
     private boolean expired(StaffRequest request) {
         return request.getType() == Type.HANDOVER && !now().isBefore(expiresAt(request));
     }
@@ -240,6 +317,10 @@ public class StaffRequestService {
             events.publishEvent(new WsEvent("/topic/staff-hall/" + request.getHallId(), payload));
         }
         events.publishEvent(new WsEvent("/topic/staff/" + request.getFromUserId(), payload));
+        // R6: «Зал» администратора узнаёт о вызовах сразу, остальное — опросом
+        if (request.getType() == Type.CALL_ADMIN || request.getType() == Type.URGENT || request.getType() == Type.TASK) {
+            events.publishEvent(new WsEvent("/topic/admin", payload));
+        }
     }
 
     private RequestView view(StaffRequest r, Long me) {
@@ -247,7 +328,7 @@ public class StaffRequestService {
         return new RequestView(r.getId(), r.getType(), r.getFromUserId(), nameOrId(r.getFromName(), r.getFromUserId()),
                 r.getToUserId(), r.getToName(), r.getVisitId(), table, r.getText(), r.getStatus(), r.getCreatedAt(),
                 r.getType() == Type.HANDOVER ? expiresAt(r) : null, me.equals(r.getFromUserId()),
-                r.getToUserId() == null ? !me.equals(r.getFromUserId()) : me.equals(r.getToUserId()));
+                r.getToUserId() == null ? !me.equals(r.getFromUserId()) : me.equals(r.getToUserId()), r.getDueAt());
     }
 
     private static String nameOrId(String name, Long id) {

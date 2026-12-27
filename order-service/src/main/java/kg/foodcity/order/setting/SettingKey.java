@@ -20,7 +20,12 @@ public enum SettingKey {
     TELEGRAM_SUBSCRIPTION_RETENTION("telegram.subscription.retention"),
     /** Гость сам оформляет заказ за столом по QR (ТЗ v1.0 §3): по умолчанию выключено, заказ в зале принимает официант. */
     GUEST_QR_ORDERING_ENABLED("guest.qr_ordering.enabled"),
-    STAFF_HANDOVER_TIMEOUT("staff.handover.timeout");
+    STAFF_HANDOVER_TIMEOUT("staff.handover.timeout"),
+    STAFF_TASK_TIMEOUT("staff.task.timeout"),
+    ALERT_BILL_WAIT("alert.bill_wait"),
+    ALERT_READY_WAIT("alert.ready_wait"),
+    ALERT_NO_ORDER_WAIT("alert.no_order_wait"),
+    ALERT_WAITER_MAX_TABLES("alert.waiter_max_tables");
 
     private final String key;
 

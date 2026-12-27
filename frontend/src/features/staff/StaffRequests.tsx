@@ -48,8 +48,10 @@ export function StaffRequests({ query }: { query: ReturnType<typeof useStaffRequ
     },
   })
   const list = query.data ?? []
-  const open = list.filter((r) => r.status === 'OPEN')
-  const closed = list.filter((r) => r.status !== 'OPEN').slice(0, 10)
+  // поручение (R6) после «Принять» остаётся в работе до «Выполнено»
+  const live = (r: Request) => r.status === 'OPEN' || (r.type === 'TASK' && r.status === 'ACCEPTED')
+  const open = list.filter(live)
+  const closed = list.filter((r) => !live(r)).slice(0, 10)
   return (
     <div className="grid gap-4">
       <NewRequest />
@@ -62,14 +64,24 @@ export function StaffRequests({ query }: { query: ReturnType<typeof useStaffRequ
             <p className="font-semibold">{t(`requests.type.${r.type}`)}{r.tableNumber && ` · ${t('staff.table', { n: r.tableNumber })}`}</p>
             <p className="text-sm text-muted">{r.mine ? t('requests.toWho', { name: r.toName ?? t('requests.everyone') }) : t('requests.fromWho', { name: r.fromName })}</p>
             {r.text && <p className="mt-1">«{r.text}»</p>}
+            {r.dueAt && <p className="text-sm text-muted">{t('requests.due', { time: new Date(r.dueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}{r.status === 'ACCEPTED' && ` · ${t('requests.inWork')}`}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
+              {r.forMe && r.type === 'TASK' && r.status === 'OPEN' && (
+                <>
+                  <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: r.id, action: 'accept' })} className="btn btn-primary min-h-12 flex-1">{t('requests.acceptTask')}</button>
+                  <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: r.id, action: 'decline' })} className="btn btn-secondary min-h-12">{t('requests.decline')}</button>
+                </>
+              )}
+              {r.forMe && r.type === 'TASK' && r.status === 'ACCEPTED' && (
+                <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: r.id, action: 'done' })} className="btn btn-ok min-h-12 flex-1">{t('requests.done')}</button>
+              )}
               {r.forMe && r.type === 'HANDOVER' && (
                 <>
                   <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: r.id, action: 'accept' })} className="btn btn-primary min-h-12 flex-1">{t('requests.accept')}</button>
                   <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: r.id, action: 'decline' })} className="btn btn-secondary min-h-12">{t('requests.decline')}</button>
                 </>
               )}
-              {r.type !== 'HANDOVER' && (r.forMe || r.mine) && (
+              {r.type !== 'HANDOVER' && r.type !== 'TASK' && (r.forMe || r.mine) && (
                 <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: r.id, action: 'done' })} className="btn btn-ok min-h-12 flex-1">{t('requests.done')}</button>
               )}
               {r.mine && r.type === 'HANDOVER' && (

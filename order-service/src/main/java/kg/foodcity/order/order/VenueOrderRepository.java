@@ -53,6 +53,10 @@ public interface VenueOrderRepository extends JpaRepository<VenueOrder, Long> {
             order by v.readyAt, v.id""")
     List<VenueOrder> findReadyToServe(Long hallId);
 
+    /** «Зал» (R6): подзаказы зала в этих статусах — для предупреждений о задержке. */
+    @Query("select v from VenueOrder v join fetch v.order o where o.hallId = :hallId and v.status in :statuses")
+    List<VenueOrder> findInHall(Long hallId, Collection<VenueOrderStatus> statuses);
+
     /** Табло: живые подзаказы рабочего дня, кроме доставки (её забирает курьер). */
     @Query("""
             select v from VenueOrder v join fetch v.order o
