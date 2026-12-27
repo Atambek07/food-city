@@ -12,7 +12,7 @@ import { ManagerTabs } from './ManageCooksPage'
 type Category = Schemas['Category']
 type Dish = Schemas['Dish']
 type Combo = Schemas['Combo']
-type DishForm = Omit<Schemas['DishRequest'], 'tags' | 'weight'> & { tags: string; weight: string; descKg: string; descRu: string }
+type DishForm = Omit<Schemas['DishRequest'], 'tags' | 'weight' | 'allergens'> & { allergens: string; ingredientsKg: string; ingredientsRu: string; tags: string; weight: string; descKg: string; descRu: string }
 
 const STATIONS = ['HOT', 'COLD', 'GRILL', 'BAKERY', 'PIZZA', 'KITCHEN'] as const
 const sub = ({ isActive }: { isActive: boolean }) => `btn ${isActive ? 'btn-primary' : 'btn-secondary'}`
@@ -113,14 +113,18 @@ function DishesSection() {
         { header: t('manage.available'), cell: (d) => (d.available ? t('admin.yes') : t('manage.onStop')) },
       ]}
       rowActions={(d) => <><StopToggle path={`/api/manage/dishes/${d.id}/availability`} available={d.available} name={l(d.name)} /><PhotoUpload dish={d} /></>}
-      empty={{ categoryId: categories.data?.[0]?.id ?? 0, name: { kg: '', ru: '' }, descKg: '', descRu: '', price: '', weight: '', prepMinutes: 10, tags: '', available: true, availableFrom: null, availableTo: null }}
+      empty={{ categoryId: categories.data?.[0]?.id ?? 0, name: { kg: '', ru: '' }, descKg: '', descRu: '', ingredientsKg: '', ingredientsRu: '', allergens: '', isNew: false, isRecommended: false, price: '', weight: '', prepMinutes: 10, tags: '', available: true, availableFrom: null, availableTo: null }}
       toRequest={(d) => ({
         categoryId: d.categoryId, name: d.name, descKg: d.description?.kg ?? '', descRu: d.description?.ru ?? '', price: d.price, weight: d.weight ?? '',
+        ingredientsKg: d.ingredients?.kg ?? '', ingredientsRu: d.ingredients?.ru ?? '',
+        allergens: (d.allergens ?? []).join(', '), isNew: !!d.isNew, isRecommended: !!d.isRecommended,
         prepMinutes: d.prepMinutes, tags: d.tags.join(', '), available: d.available, availableFrom: d.availableFrom ?? null, availableTo: d.availableTo ?? null, version: d.version,
       })}
       // описание — оба языка или ничего; теги — коды через запятую; пустое время окна — null
-      beforeSave={({ descKg, descRu, tags, weight, ...d }) => ({
+      beforeSave={({ descKg, descRu, ingredientsKg, ingredientsRu, allergens, tags, weight, ...d }) => ({
         ...d,
+        ingredients: ingredientsKg.trim() || ingredientsRu.trim() ? { kg: ingredientsKg.trim(), ru: ingredientsRu.trim() } : null,
+        allergens: allergens.split(',').map((label) => label.trim()).filter(Boolean),
         description: descKg.trim() || descRu.trim() ? { kg: descKg.trim(), ru: descRu.trim() } : null,
         weight: weight.trim() || null,
         tags: tags.split(',').map((s) => s.trim()).filter(Boolean),
@@ -136,6 +140,11 @@ function DishesSection() {
           <NameFields value={d.name} onChange={(name) => set({ name })} labelKg={t('admin.nameKg')} labelRu={t('admin.nameRu')} />
           <TextField label={t('manage.descKg')} value={d.descKg} onChange={(descKg) => set({ descKg })} maxLength={1000} />
           <TextField label={t('manage.descRu')} value={d.descRu} onChange={(descRu) => set({ descRu })} maxLength={1000} />
+          <TextField label={t('manage.ingredientsKg')} value={d.ingredientsKg} onChange={(ingredientsKg) => set({ ingredientsKg })} maxLength={1000} />
+          <TextField label={t('manage.ingredientsRu')} value={d.ingredientsRu} onChange={(ingredientsRu) => set({ ingredientsRu })} maxLength={1000} />
+          <TextField label={t('manage.allergens')} value={d.allergens} onChange={(allergens) => set({ allergens })} />
+          <CheckField label={t('manage.isNew')} checked={d.isNew} onChange={(isNew) => set({ isNew })} />
+          <CheckField label={t('manage.isRecommended')} checked={d.isRecommended} onChange={(isRecommended) => set({ isRecommended })} />
           <TextField label={t('manage.weight')} value={d.weight} onChange={(weight) => set({ weight })} maxLength={50} />
           <TextField label={t('manage.prepMinutes')} type="number" min={1} value={d.prepMinutes} onChange={(v) => set({ prepMinutes: Number(v) })} required />
           <TextField label={t('manage.tags')} value={d.tags} onChange={(tags) => set({ tags })} placeholder="spicy, vegetarian" />

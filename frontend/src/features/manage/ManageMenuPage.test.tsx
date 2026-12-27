@@ -49,9 +49,15 @@ describe('ManageMenuPage (AT-13b)', () => {
     const row = (await screen.findByText('Пепперони')).closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Изменить' }))
     const form = screen.getByRole('form', { name: 'Изменить' })
+    await user.type(within(form).getByLabelText('Состав KG'), 'Сүт')
+    await user.type(within(form).getByLabelText('Состав RU'), 'Молоко')
+    await user.type(within(form).getByLabelText(/Аллергены/), ' молоко, , сыр')
+    await user.click(within(form).getByLabelText('Новинка'))
+    await user.click(within(form).getByLabelText('Рекомендуем'))
     await user.type(within(form).getByLabelText('Теги (через запятую)'), 'spicy, , hot')
     await user.click(within(form).getByRole('button', { name: 'Сохранить' }))
     expect(bodyOf(fetchMock, 'PUT /core/api/manage/dishes/201')).toMatchObject({
+      ingredients: { kg: 'Сүт', ru: 'Молоко' }, allergens: ['молоко', 'сыр'], isNew: true, isRecommended: true,
       categoryId: 10, price: '590.00', tags: ['spicy', 'hot'], description: null, weight: null, availableFrom: null, availableTo: null, version: 3,
     })
 

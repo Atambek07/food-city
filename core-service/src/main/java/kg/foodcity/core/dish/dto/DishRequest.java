@@ -60,5 +60,19 @@ public record DishRequest(
         @JsonFormat(pattern = "HH:mm") LocalTime availableTo,
 
         // обязателен в PUT (проверяет сервис), в POST не нужен
-        Long version) {
+        Long version,
+
+        @Valid LocalizedText ingredients,
+        @Size(max = 20, message = "Не больше 20 аллергенов")
+        List<@Size(max = 40, message = "Аллерген — не длиннее 40 символов") String> allergens,
+        boolean isNew,
+        boolean isRecommended) {
+
+    public DishRequest {
+        allergens = allergens == null ? List.of() : allergens.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(String::strip)
+                .filter(label -> !label.isEmpty())
+                .toList();
+    }
 }

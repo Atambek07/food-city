@@ -90,6 +90,41 @@ class DishApiTest {
     }
 
     @Test
+    void tabletFieldsRoundTripThroughMenu() throws Exception {
+        send(post(URL), manager(kese), """
+                {"categoryId": %d, "name": {"kg":"Манты","ru":"Манты"}, "price":"350.00",
+                 "prepMinutes":25, "ingredients":{"kg":"Эт","ru":"Мясо"},
+                 "allergens":[" мука ", "  ", "яйцо"], "isNew":true, "isRecommended":true}
+                """.formatted(keseHot))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ingredients.kg").value("Эт"))
+                .andExpect(jsonPath("$.allergens", hasSize(2)))
+                .andExpect(jsonPath("$.allergens[0]").value("мука"))
+                .andExpect(jsonPath("$.isNew").value(true))
+                .andExpect(jsonPath("$.isRecommended").value(true));
+
+        String dish = "$.categories[?(@.id == " + keseHot + ")].dishes[0]";
+        mvc.perform(get("/api/venues/kese/menu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(dish + ".ingredients.ru").value("Мясо"))
+                .andExpect(jsonPath(dish + ".allergens[1]").value("яйцо"))
+                .andExpect(jsonPath(dish + ".isNew").value(true))
+                .andExpect(jsonPath(dish + ".isRecommended").value(true));
+    }
+
+    @Test
+    void rejectsTooManyOrLongAllergens() throws Exception {
+        for (String labels : java.util.List.of("\"" + "а".repeat(41) + "\"",
+                String.join(",", Collections.nCopies(21, "\"молоко\"")))) {
+            send(post(URL), manager(kese), """
+                    {"categoryId": %d, "name":{"kg":"Чай","ru":"Чай"}, "price":"50.00",
+                     "prepMinutes":5, "allergens":[%s]}
+                    """.formatted(keseHot, labels))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void managerCreatesDishWithAllFieldsAndPriceAsString() throws Exception {
         long id = createdId(send(post(URL), manager(kese), """
                 {"categoryId": %d, "name": {"kg": "Манты", "ru": "Манты"},

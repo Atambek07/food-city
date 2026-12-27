@@ -1494,6 +1494,13 @@ export interface components {
             venueId: components["schemas"]["Id"];
             categoryId: components["schemas"]["Id"];
             name: components["schemas"]["LocalizedText"];
+            ingredients?: components["schemas"]["LocalizedText"] | null;
+            /** @default [] */
+            allergens: string[];
+            /** @default false */
+            isNew: boolean;
+            /** @default false */
+            isRecommended: boolean;
             description?: components["schemas"]["LocalizedText"] | null;
             imageUrl?: string | null;
             price: components["schemas"]["Money"];
@@ -1522,6 +1529,13 @@ export interface components {
         DishRequest: {
             categoryId: components["schemas"]["Id"];
             name: components["schemas"]["LocalizedText"];
+            ingredients?: components["schemas"]["LocalizedText"] | null;
+            /** @default [] */
+            allergens: string[];
+            /** @default false */
+            isNew: boolean;
+            /** @default false */
+            isRecommended: boolean;
             description?: components["schemas"]["LocalizedText"] | null;
             price: components["schemas"]["Money"];
             weight?: string | null;

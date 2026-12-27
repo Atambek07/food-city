@@ -187,6 +187,11 @@ public class DishService {
         dish.setNameKg(request.name().kg());
         dish.setNameRu(request.name().ru());
         dish.setDescriptionKg(request.description() == null ? null : request.description().kg());
+        dish.setIngredientsKg(request.ingredients() == null ? null : request.ingredients().kg());
+        dish.setIngredientsRu(request.ingredients() == null ? null : request.ingredients().ru());
+        dish.setAllergens(new ArrayList<>(request.allergens()));
+        dish.setNewDish(request.isNew());
+        dish.setRecommended(request.isRecommended());
         dish.setDescriptionRu(request.description() == null ? null : request.description().ru());
         // всегда 2 знака: "350" сохранится и вернётся как "350.00" (больше 2 знаков не пропустит @Digits)
         dish.setPrice(request.price().setScale(2, RoundingMode.HALF_UP));
