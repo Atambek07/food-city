@@ -36,6 +36,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     boolean existsByIdempotencyKey(String idempotencyKey);
 
+    /** Выручка сотрудника за период (кассовая смена R4b): пары [способ, сумма PAID за вычетом возвратов]. */
+    @Query("""
+            select p.method, sum(p.amount - p.refundedAmount) from Payment p
+            where p.paidBy = :paidBy and p.status = kg.foodcity.order.payment.Payment.Status.PAID
+              and p.paidAt >= :from and p.paidAt < :to
+            group by p.method""")
+    List<Object[]> salesByMethod(String paidBy, OffsetDateTime from, OffsetDateTime to);
+
     /** То же для списка кассы одним запросом: пары [orderId, max(id)]; у заказа без платежей пары нет. */
     @Query("select p.orderId, max(p.id) from Payment p where p.orderId in :orderIds group by p.orderId")
     List<Object[]> findLastIdsByOrderIds(Collection<Long> orderIds);

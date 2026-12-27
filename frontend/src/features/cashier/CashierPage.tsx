@@ -11,6 +11,7 @@ import { StaffShell } from '../staff/StaffShell'
 import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { PAY_METHODS } from '../staff/roles'
 import { CashierTabs } from './CashierBookingsPage'
+import { CashShiftPanel } from './CashShiftPanel'
 
 type Order = OrderSchemas['Order']
 type Action = { path: string; body?: unknown }
@@ -51,6 +52,7 @@ export function CashierPage() {
     >
       <div className="grid gap-4 p-4 lg:grid-cols-[2fr_3fr] lg:p-8">
         <section aria-label={t('cashier.title')}>
+          <CashShiftPanel />
           <form
             role="search"
             className="flex items-end gap-2"
@@ -127,6 +129,7 @@ function OrderDetail({ order }: { order: Order }) {
     mutationFn: ({ path, body }: Action) => api<Order>('order', path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
     onSuccess: () => {
       setDialog(null)
+      void queryClient.invalidateQueries({ queryKey: ['cashShift'] })
       return queryClient.invalidateQueries({ queryKey: ['cashier'] })
     },
   })
