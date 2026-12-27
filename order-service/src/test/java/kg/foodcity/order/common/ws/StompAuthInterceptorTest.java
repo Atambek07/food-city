@@ -78,6 +78,23 @@ class StompAuthInterceptorTest {
     }
 
     @Test
+    void staffPersonalTopicOnlyOwnIdAndHallTopicByHall() {
+        // subject в тестовом токене — 15
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/staff/15", staff("WAITER", "hallId", 1)))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/staff/15", staff("COOK", "venueId", 1)))
+                .doesNotThrowAnyException();
+        assertDenied("/topic/staff/16", staff("WAITER", "hallId", 1));
+        assertDenied("/topic/staff/015", staff("WAITER", "hallId", 1));
+        assertDenied("/topic/staff/15", null);
+        assertDenied("/topic/staff/*", staff("ADMIN", "x", 0));
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/staff-hall/1", staff("WAITER", "hallId", 1)))
+                .doesNotThrowAnyException();
+        assertDenied("/topic/staff-hall/2", staff("WAITER", "hallId", 1));
+        assertDenied("/topic/staff-hall/1", staff("CUSTOMER", "hallId", 1));
+    }
+
+    @Test
     void patternsUnknownTopicsAndPaymentsAreDenied() {
         // брокер понимает шаблоны: такая подписка получила бы сообщения всех точек и всех заказов
         assertDenied("/topic/kitchen/*", staff("COOK", "venueId", 1));

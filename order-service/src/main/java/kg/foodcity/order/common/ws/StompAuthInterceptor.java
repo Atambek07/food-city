@@ -35,6 +35,8 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     // id без ведущих нулей: /topic/kitchen/01 — другой адрес брокера, сообщения точки 1 туда не придут
     private static final Pattern KITCHEN = Pattern.compile("/topic/kitchen/([1-9]\\d{0,17})");
     private static final Pattern WAITER = Pattern.compile("/topic/waiter/([1-9]\\d{0,17})");
+    private static final Pattern STAFF = Pattern.compile("/topic/staff/([1-9]\\d{0,17})");
+    private static final Pattern STAFF_HALL = Pattern.compile("/topic/staff-hall/([1-9]\\d{0,17})");
     private static final Pattern PAYMENT = Pattern.compile("/topic/payments/([1-9]\\d{0,17})");
 
     /** Заголовок SUBSCRIBE с секретным токеном заказа для {@code /topic/payments/{id}} (решение AT-03 №13). */
@@ -105,6 +107,20 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         Matcher waiter = WAITER.matcher(destination);
         if (waiter.matches()) {
             requireClaim(staff(user, "WAITER"), "hallId", waiter.group(1));
+            return;
+        }
+        // R5a: личный топик сотрудника — только его собственный id; топик зала — по claim hallId
+        Matcher personal = STAFF.matcher(destination);
+        if (personal.matches()) {
+            Jwt jwt = staff(user, "WAITER", "CASHIER", "COOK", "VENUE_MANAGER", "ADMIN");
+            if (!personal.group(1).equals(jwt.getSubject())) {
+                throw new AccessDeniedException("Это личный топик другого сотрудника");
+            }
+            return;
+        }
+        Matcher hall = STAFF_HALL.matcher(destination);
+        if (hall.matches()) {
+            requireClaim(staff(user, "WAITER", "CASHIER", "COOK", "VENUE_MANAGER"), "hallId", hall.group(1));
             return;
         }
         Matcher payment = PAYMENT.matcher(destination);
