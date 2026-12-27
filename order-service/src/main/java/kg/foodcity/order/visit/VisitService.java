@@ -372,7 +372,7 @@ public class VisitService {
     public List<VisitSummary> listHall(Long hallId) {
         List<TableVisit> active = visits.findActiveInHall(hallId);
         Map<Long, List<Order>> byVisit = ordersOf(active.stream().map(TableVisit::getId).toList());
-        return active.stream().map(v -> summary(v, byVisit.getOrDefault(v.getId(), List.of()), null)).toList();
+        return active.stream().map(v -> summary(v, byVisit.getOrDefault(v.getId(), List.of()), null, null)).toList();
     }
 
     @Transactional
