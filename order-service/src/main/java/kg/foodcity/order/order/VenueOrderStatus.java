@@ -9,20 +9,21 @@ import java.util.Set;
  * AWAITING_PAYMENT ─оплачен─▶ NEW ─принять(eta)─▶ COOKING ─▶ READY ─▶ HANDED_OVER
  * AWAITING_PAYMENT ─оплачен─▶ SCHEDULED                 (оплаченный предзаказ ждёт своего времени)
  * SCHEDULED ─время─▶ NEW
+ * HELD ─«Подать курс»─▶ NEW                             (R3b: курс 1–3 ждёт команды официанта, кухня его не видит)
  * любой до HANDED_OVER ─▶ CANCELLED                     (гость — только до COOKING, это проверяет сервис)
  * </pre>
  * Переход не из списка — 409 (см. {@link OrderStatusService}).
  */
 public enum VenueOrderStatus {
-    AWAITING_PAYMENT, SCHEDULED, NEW, COOKING, READY, HANDED_OVER, CANCELLED;
+    AWAITING_PAYMENT, SCHEDULED, HELD, NEW, COOKING, READY, HANDED_OVER, CANCELLED;
 
     /** Кухня ещё не приняла: гость может отменить заказ (ТЗ §3). */
-    public static final Set<VenueOrderStatus> GUEST_CANCELLABLE = EnumSet.of(AWAITING_PAYMENT, SCHEDULED, NEW);
+    public static final Set<VenueOrderStatus> GUEST_CANCELLABLE = EnumSet.of(AWAITING_PAYMENT, SCHEDULED, HELD, NEW);
 
     public boolean canMoveTo(VenueOrderStatus target) {
         return switch (this) {
             case AWAITING_PAYMENT -> target == NEW || target == SCHEDULED || target == CANCELLED;
-            case SCHEDULED -> target == NEW || target == CANCELLED;
+            case SCHEDULED, HELD -> target == NEW || target == CANCELLED;
             case NEW -> target == COOKING || target == CANCELLED;
             case COOKING -> target == READY || target == CANCELLED;
             case READY -> target == HANDED_OVER || target == CANCELLED;

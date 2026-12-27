@@ -135,6 +135,11 @@ public class OrderService {
         if (request.type() == OrderType.DINE_IN && !staff && !settings.getBoolean(SettingKey.GUEST_QR_ORDERING_ENABLED)) {
             throw new ForbiddenException("Заказ за столом принимает официант");
         }
+        // R3b: курсы подаёт официант — только его заказ за столом с оплатой после еды
+        boolean courses = request.items().stream().anyMatch(i -> i.course() > 0);
+        if (courses && !(waiter && request.type() == OrderType.DINE_IN && request.paymentMethod() == PaymentMethod.CASH)) {
+            throw new BadRequestException("Курсы подачи — только в заказе официанта за столом с оплатой на месте");
+        }
         QuoteResult quote = validQuote(request, customerId(caller));
         // официант работает только в своём зале (ТЗ §4)
         if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
@@ -279,8 +284,11 @@ public class OrderService {
 
         VenueOrderStatus first = firstStatus(request);
         for (VenueQuote venue : quote.venues()) {
-            VenueOrder venueOrder = new VenueOrder(venue.venueId(), venue.name().kg(), venue.name().ru(), first,
+            // курс 1–3 ждёт «Подать курс» (R3b): кухня его не видит
+            VenueOrderStatus status = venue.course() > 0 && first == VenueOrderStatus.NEW ? VenueOrderStatus.HELD : first;
+            VenueOrder venueOrder = new VenueOrder(venue.venueId(), venue.name().kg(), venue.name().ru(), status,
                     venue.prepMinutes());
+            venueOrder.setCourse(venue.course());
             venue.items().forEach(venueOrder::addItem);
             order.addVenueOrder(venueOrder);
         }
@@ -302,7 +310,7 @@ public class OrderService {
         String by = caller != null ? caller.getSubject() : preorder != null ? OrderStatusService.SYSTEM : GUEST;
         historyRepository.save(new StatusHistory(order.getId(), null, null, order.getStatus().name(), by, now));
         order.getVenueOrders().forEach(v -> historyRepository.save(
-                new StatusHistory(order.getId(), v.getId(), null, first.name(), by, now)));
+                new StatusHistory(order.getId(), v.getId(), null, v.getStatus().name(), by, now)));
         // новый подзаказ появится на экране кухни (после коммита)
         events.publishEvent(new OrderChangedEvent(order.getId(),
                 order.getVenueOrders().stream().map(VenueOrder::getId).toList()));

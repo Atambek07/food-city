@@ -25,6 +25,6 @@ public record QuoteResult(
 
     /** Будущий подзаказ: позиции одной точки, их сумма и самое долгое время готовки. */
     public record VenueQuote(Long venueId, LocalizedText name, List<OrderItem> items, BigDecimal subtotal,
-            int prepMinutes) {
+            int prepMinutes, int course) {
     }
 }

@@ -141,7 +141,8 @@ public class QuoteService {
                 .collect(Collectors.toMap(QuotedVenue::venueId, Function.identity(), (a, b) -> a));
         Set<String> fieldsWithError = errors.stream().map(FieldError::field).collect(Collectors.toSet());
         Station bar = barOf(request.type(), core.table());
-        Map<Long, List<QuotedItem>> byVenue = new LinkedHashMap<>();
+        // R3b: подзаказ = точка + курс подачи (курс 0 — сразу; у гостя курсов нет, всё в курсе 0)
+        Map<List<Long>, List<QuotedItem>> byVenue = new LinkedHashMap<>();
         for (QuotedItem quoted : core.items()) {
             QuotedVenue venue = venueById.get(quoted.venueId());
             if (venue == null) {
@@ -155,7 +156,8 @@ public class QuoteService {
                 }
                 continue;
             }
-            byVenue.computeIfAbsent(quoted.venueId(), id -> new ArrayList<>()).add(quoted);
+            long course = request.items().get(quoted.index()).course();
+            byVenue.computeIfAbsent(List.of(quoted.venueId(), course), id -> new ArrayList<>()).add(quoted);
         }
         return byVenue.values().stream()
                 .map(items -> toVenueQuote(venueById.get(items.getFirst().venueId()).name(), items, request, bar))
@@ -183,7 +185,8 @@ public class QuoteService {
             subtotal = subtotal.add(lineTotal);
             prepMinutes = Math.max(prepMinutes, quoted.prepMinutes());
         }
-        return new VenueQuote(quotedItems.getFirst().venueId(), venueName, items, subtotal, prepMinutes);
+        return new VenueQuote(quotedItems.getFirst().venueId(), venueName, items, subtotal, prepMinutes,
+                request.items().get(quotedItems.getFirst().index()).course());
     }
 
     /**

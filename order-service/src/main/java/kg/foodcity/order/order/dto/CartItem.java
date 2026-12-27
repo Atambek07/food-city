@@ -31,16 +31,26 @@ public record CartItem(
         // комбо (AT-14a): по одному блюду на слот в порядке слотов, цену считает core
         @Positive(message = "Неверный id комбо") Long comboId,
 
-        @Size(max = 10, message = "Слишком много слотов") List<@NotNull @Valid ComboItem> comboItems) {
+        @Size(max = 10, message = "Слишком много слотов") List<@NotNull @Valid ComboItem> comboItems,
+
+        // R3b: курс подачи — 0 (или не задан) сразу, 1–3 ждут «Подать курс»; только официант за столом
+        @Min(value = 0, message = "Курс — от 0 до 3") @Max(value = 3, message = "Курс — от 0 до 3") Integer course) {
 
     public CartItem {
         optionIds = optionIds == null ? List.of() : List.copyOf(optionIds);
         comboItems = comboItems == null ? List.of() : List.copyOf(comboItems);
+        course = course == null ? 0 : course;
     }
 
     /** Позиция-блюдо (как до комбо): блюдо, количество, варианты, комментарий. */
     public CartItem(Long dishId, Integer qty, List<Long> optionIds, String comment) {
-        this(dishId, qty, optionIds, comment, null, null);
+        this(dishId, qty, optionIds, comment, null, null, 0);
+    }
+
+    /** Позиция без курса (как до R3b). */
+    public CartItem(Long dishId, Integer qty, List<Long> optionIds, String comment, Long comboId,
+            List<ComboItem> comboItems) {
+        this(dishId, qty, optionIds, comment, comboId, comboItems, 0);
     }
 
     @JsonIgnore

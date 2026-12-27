@@ -65,6 +65,17 @@ public class VisitController {
         return visits.release(id, user);
     }
 
+    /** Какой курс подать на кухню (1–3). */
+    public record FireRequest(Integer course) {
+    }
+
+    @Operation(summary = "Подать курс: подзаказы стола этого курса уходят на кухню (R3b)")
+    @PostMapping("/api/visits/{id}/fire")
+    public VisitService.VisitDetail fire(@PathVariable Long id, @RequestBody FireRequest request,
+            @AuthenticationPrincipal Jwt user) {
+        return visits.fireCourse(id, request.course() == null ? 0 : request.course(), user);
+    }
+
     @Operation(summary = "Стол убран → свободен")
     @PostMapping("/api/visits/{id}/cleaned")
     public VisitService.VisitDetail cleaned(@PathVariable Long id, @AuthenticationPrincipal Jwt user) {

@@ -98,8 +98,10 @@ class OrderWsNotifier {
             boolean toWaiter = order.getHallId() != null && order.isServeToTable();
             for (VenueOrder venueOrder : order.getVenueOrders()) {
                 // неоплаченный онлайн-заказ кухня и официант не видят: он ещё может не состояться
+                // курс, который ещё не подан (HELD), — тоже: кухня увидит его после «Подать курс»
                 if (venueOrderIds.contains(venueOrder.getId())
-                        && venueOrder.getStatus() != VenueOrderStatus.AWAITING_PAYMENT) {
+                        && venueOrder.getStatus() != VenueOrderStatus.AWAITING_PAYMENT
+                        && venueOrder.getStatus() != VenueOrderStatus.HELD) {
                     KitchenTicket ticket = KitchenTicket.from(venueOrder, number);
                     events.publishEvent(new WsEvent("/topic/kitchen/" + venueOrder.getVenueId(), ticket));
                     if (toWaiter) {

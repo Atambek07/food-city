@@ -60,6 +60,22 @@ describe('Столы официанта (R1)', () => {
     expect(await screen.findByRole('button', { name: 'Стол убран' })).toBeInTheDocument()
   })
 
+  it('неподанный курс — кнопка «Подать курс 2» отправляет его на кухню', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const held = { ...detail('SERVING', '350.00'), orders: [{ id: 42, number: 'F-0001', status: 'ACTIVE', paymentStatus: 'UNPAID', total: '350.00', venueOrders: [{ id: 9, status: 'HELD', course: 2 }] }] }
+    const fetchMock = mockFetch({
+      'GET /order/api/visits': [summary('SERVING', '350.00')],
+      'GET /order/api/staff/shifts/me': { current: null, history: [] },
+      'GET /order/api/visits/5': held,
+      'POST /order/api/visits/5/fire': detail('SERVING', '350.00'),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: /1-07/ }))
+    await user.click(await screen.findByRole('button', { name: 'Подать курс 2' }))
+    expect(bodyOf(fetchMock, 'POST /order/api/visits/5/fire')).toEqual({ course: 2 })
+  })
+
   it('вне смены «Открыть стол» неактивна и есть подсказка', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     mockFetch({ 'GET /order/api/visits': [], 'GET /order/api/staff/shifts/me': { current: null, history: [] } })
