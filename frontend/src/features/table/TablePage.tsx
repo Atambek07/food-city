@@ -28,27 +28,27 @@ export function TablePage() {
   return (
     <main className="flex min-h-[70dvh] flex-col justify-center gap-6 p-6">
       {table.isLoading && (
-        <div role="status" aria-label={t('app.loading')} className="h-48 animate-pulse rounded-3xl bg-peach/60" />
+        <div role="status" aria-label={t('app.loading')} className="h-48 animate-pulse rounded-2xl bg-peach/60" />
       )}
       {table.data && (
         <>
-          <section className="rounded-3xl bg-white p-6 text-center shadow-sm">
+          <section className="rounded-2xl bg-white p-6 text-center shadow-sm">
             <p className="font-semibold text-muted">{t('table.youAt')}</p>
-            <h1 className="text-6xl font-extrabold tracking-tight tabular-nums text-brand">{table.data.number}</h1>
+            <h1 className="text-6xl font-semibold tracking-tight tabular-nums text-brand">{table.data.number}</h1>
             <p className="mt-2">{t('table.hint', { hall: l(table.data.hall.name) })}</p>
           </section>
           <Link to="/" className="btn btn-primary min-h-14 text-lg">{t('table.openMenu')}</Link>
         </>
       )}
       {invalid && (
-        <section role="alert" className="rounded-3xl bg-white p-6 text-center">
-          <h1 className="text-xl font-bold">{t('table.invalidTitle')}</h1>
+        <section role="alert" className="rounded-2xl bg-white p-6 text-center">
+          <h1 className="text-xl font-semibold">{t('table.invalidTitle')}</h1>
           <p className="mt-2 text-muted">{t('table.invalidText')}</p>
           <Link to="/" className="btn btn-primary mt-4 w-full">{t('table.toHome')}</Link>
         </section>
       )}
       {table.error && !invalid && (
-        <div role="alert" className="rounded-3xl bg-white p-6 text-center">
+        <div role="alert" className="rounded-2xl bg-white p-6 text-center">
           <p>{problemText(table.error, t)}</p>
           <button type="button" onClick={() => void table.refetch()} className="btn btn-primary mt-4">{t('app.retry')}</button>
         </div>

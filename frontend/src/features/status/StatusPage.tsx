@@ -87,9 +87,9 @@ export function StatusPage() {
   return (
     <main className="grid gap-4 p-4 pb-10">
       <header className="text-center">
-        <p className="text-sm font-bold uppercase tracking-wider text-muted">{t(`payStatus.${o.paymentStatus}`)} · {where}</p>
-        <h1 className="text-5xl font-extrabold tracking-tight tabular-nums">{o.number}</h1>
-        <p className="mt-1 font-semibold">{cancelled ? t('status.cancelled') : <HowToGet order={o} />}</p>
+        <p className="text-sm font-medium text-muted">{t(`payStatus.${o.paymentStatus}`)} · {where}</p>
+        <h1 className="ticket mt-2 text-5xl font-semibold tracking-tight tabular-nums text-brand">{o.number}</h1>
+        <p className="mt-3 font-medium">{cancelled ? t('status.cancelled') : <HowToGet order={o} />}</p>
         {cancelled && o.cancelReason && <p className="mt-1">{t('staff.reason')}: {o.cancelReason}</p>}
       </header>
 
@@ -101,17 +101,17 @@ export function StatusPage() {
 
       {refunding && (
         <p role="status" className="rounded-2xl bg-white p-4">
-          <span className="font-bold">{t(cancelled ? 'status.refundAll' : 'status.refundPart')}</span>
+          <span className="font-semibold">{t(cancelled ? 'status.refundAll' : 'status.refundPart')}</span>
           <span className="block text-sm text-muted">{t('status.refundHint')}</span>
         </p>
       )}
 
       <ul className="grid gap-3" aria-live="polite">
         {o.venueOrders.map((v) => (
-          <li key={v.id} className={`rounded-3xl p-4 ${CARD[v.status]}`}>
+          <li key={v.id} className={`rounded-2xl p-4 ${CARD[v.status]}`}>
             <p className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="text-lg font-extrabold">{l(v.venueName)}</span>
-              <span className="font-bold">
+              <span className="text-lg font-semibold">{l(v.venueName)}</span>
+              <span className="font-semibold">
                 {t(`voStatus.${v.status}`)}
                 {v.status === 'COOKING' && v.etaMinutes ? ` · ${t('status.eta', { minutes: v.etaMinutes })}` : ''}
               </span>
@@ -125,17 +125,17 @@ export function StatusPage() {
       </ul>
 
       {o.delivery?.courier && (
-        <section aria-label={t('status.courier')} className="rounded-3xl bg-white p-4">
-          <p className="font-bold">{t('status.courierName', { name: o.delivery.courier.name })}</p>
+        <section aria-label={t('status.courier')} className="rounded-2xl bg-white p-4">
+          <p className="font-semibold">{t('status.courierName', { name: o.delivery.courier.name })}</p>
           <a href={`tel:${o.delivery.courier.phone}`} className="btn btn-primary mt-2 w-full">{t('status.call')}</a>
         </section>
       )}
 
-      <section aria-label={t('cart.summary')} className="grid gap-1 rounded-3xl bg-white p-4">
+      <section aria-label={t('cart.summary')} className="grid gap-1 rounded-2xl bg-white p-4">
         <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(o.subtotal)}</span></p>
         {toCents(o.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(o.discount)}</span></p>}
         {o.type === 'DELIVERY' && <p className="flex justify-between"><span>{t('checkout.deliveryFee')}</span><span className="tabular-nums">{money(o.deliveryFee)}</span></p>}
-        <p className="flex justify-between text-lg font-extrabold"><span>{t('cart.total')}</span><span className="tabular-nums">{money(o.total)}</span></p>
+        <p className="flex justify-between text-lg font-semibold"><span>{t('cart.total')}</span><span className="tabular-nums">{money(o.total)}</span></p>
         <p className="text-sm text-muted">{t(`payMethod.${o.paymentMethod}`)}</p>
       </section>
 

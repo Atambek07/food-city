@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Icon } from '../../components/Icon'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -116,7 +117,7 @@ export function KitchenPage() {
             </select>
           </label>
           <button type="button" aria-pressed={sound} onClick={() => setSound(!sound)} className={`btn ${sound ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
-            {sound ? '🔔' : '🔕'} {t('staff.sound')}
+            <Icon name={sound ? 'bell' : 'bellOff'} /> <span className="ml-2">{t('staff.sound')}</span>
           </button>
         </>
       }
@@ -130,7 +131,7 @@ export function KitchenPage() {
           const list = (tickets.data ?? []).filter((x) => x.status === column.status).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
           return (
             <section key={column.status} aria-labelledby={`col-${column.status}`}>
-              <h2 id={`col-${column.status}`} className="mb-3 text-xl font-bold">
+              <h2 id={`col-${column.status}`} className="mb-3 text-xl font-semibold">
                 {t(column.title)} <span className="opacity-70">· {list.length}</span>
               </h2>
               <ul className="grid gap-3">
@@ -140,13 +141,13 @@ export function KitchenPage() {
                   return (
                     <li key={ticket.id} className={`rounded-2xl border-2 bg-night-card p-4 ${overdue ? 'border-red-500' : ticket.status === 'NEW' ? 'border-cream' : 'border-transparent'}`}>
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-2xl font-extrabold tabular-nums">{ticket.orderNumber}</span>
+                        <span className="text-2xl font-semibold tabular-nums">{ticket.orderNumber}</span>
                         <span className="rounded-full bg-st-new px-2 text-sm font-semibold text-st-new-ink">{t(`orderType.${ticket.orderType}`)}</span>
                         {ticket.tableNumber && <span className="font-semibold">{t('staff.table', { n: ticket.tableNumber })}</span>}
                         {ticket.paymentStatus !== 'PAID' && <span className="rounded-full bg-st-cooking px-2 text-sm font-semibold text-st-cooking-ink">{t('staff.unpaid')}</span>}
                       </div>
                       {ticket.status === 'COOKING' && (
-                        <p className={`mt-1 tabular-nums ${overdue ? 'font-bold text-red-300' : 'opacity-80'}`}>
+                        <p className={`mt-1 tabular-nums ${overdue ? 'font-semibold text-red-300' : 'opacity-80'}`}>
                           {overdue && `${t('kitchen.overdue')} · `}{cooked} / {t('staff.minutes', { n: ticket.etaMinutes ?? 0 })}
                         </p>
                       )}

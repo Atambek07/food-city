@@ -26,7 +26,7 @@ export function RequireRole({ roles, children }: { roles: string[]; children: Re
   if (!roles.includes(claims.role)) {
     return (
       <main className="mx-auto max-w-md p-6 text-center" role="alert">
-        <h1 className="text-2xl font-bold">{t('staff.noAccess')}</h1>
+        <h1 className="text-2xl font-semibold">{t('staff.noAccess')}</h1>
         <p className="mt-2 text-muted">{t('staff.noAccessHint')}</p>
         <button type="button" onClick={logout} className="btn btn-primary mt-4">{t('staff.switchUser')}</button>
       </main>

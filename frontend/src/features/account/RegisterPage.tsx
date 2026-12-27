@@ -35,7 +35,7 @@ export function RegisterPage() {
 
   return (
     <main className="mx-auto grid max-w-md gap-4 p-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">{t('account.registerTitle')}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">{t('account.registerTitle')}</h1>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -57,7 +57,7 @@ export function RegisterPage() {
         <div className="grid gap-1">
           <label className="flex min-h-11 items-start gap-3 font-medium">
             <input type="checkbox" checked={form.consent} onChange={(e) => set({ consent: e.target.checked })} required className="mt-1 h-6 w-6 shrink-0 accent-brand" />
-            <span>{t('consent.label')} <span className="text-sm font-normal text-muted">{t('consent.lawyer')}</span></span>
+            <span>{t('consent.label')}</span>
           </label>
           <Link to="/privacy" className="ml-9 inline-flex min-h-11 items-center font-semibold text-brand underline">{t('consent.policy')}</Link>
         </div>

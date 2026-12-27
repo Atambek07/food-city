@@ -46,9 +46,9 @@ export function Dialog({ title, onClose, error, children, className = '', side =
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`max-h-full w-full overflow-y-auto bg-white p-6 text-ink ${side ? 'h-full max-w-xs rounded-r-3xl' : 'max-w-md rounded-3xl'} ${className}`}
+        className={`max-h-full w-full overflow-y-auto bg-white p-6 text-ink ${side ? 'h-full max-w-xs rounded-r-2xl' : 'max-w-md rounded-2xl'} ${className}`}
       >
-        <h2 className="mb-4 text-xl font-bold">{title}</h2>
+        <h2 className="mb-4 text-xl font-semibold">{title}</h2>
         {children}
         {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{typeof error === 'string' ? error : error.message}</p>}
       </div>

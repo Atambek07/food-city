@@ -29,8 +29,8 @@ export function BoardPage() {
   return (
     <div className="grid h-dvh grid-rows-[auto_1fr] overflow-hidden bg-cream text-ink">
       <header className="flex items-center justify-between bg-brand px-10 py-4 text-cream">
-        <h1 className="text-5xl font-extrabold tracking-wide">FOOD CITY</h1>
-        <p className="text-5xl font-bold tabular-nums" aria-label={t('board.time')}>{clock}</p>
+        <h1 className="text-5xl font-semibold tracking-wide">FOOD CITY</h1>
+        <p className="text-5xl font-semibold tabular-nums" aria-label={t('board.time')}>{clock}</p>
       </header>
       {board.error && !board.data ? (
         <p role="alert" className="p-10 text-4xl">{ru('app.error')}</p>
@@ -48,12 +48,12 @@ function Column({ id, items, numberClass, className, fresh }: { id: 'preparing' 
   return (
     <section aria-labelledby={`board-${id}`} className={`overflow-hidden ${className}`}>
       <h2 id={`board-${id}`} className="mb-8">
-        <span className="block text-6xl font-extrabold">{kg(`board.${id}`)}</span>{' '}
-        <span className="block text-4xl font-semibold text-muted">{ru(`board.${id}`)}</span>
+        <span className="block text-6xl font-semibold leading-tight">{kg(`board.${id}`)}</span>{' '}
+        <span className="block text-4xl font-medium leading-tight text-muted">{ru(`board.${id}`)}</span>
       </h2>
       <ul className="grid grid-cols-3 gap-6" aria-live={id === 'ready' ? 'polite' : undefined}>
         {items.map((item) => (
-          <li key={keyOf(item)} className={`rounded-2xl px-4 py-3 text-center font-extrabold tabular-nums ${numberClass} ${fresh.has(keyOf(item)) ? 'bg-brand text-cream' : ''}`}>
+          <li key={keyOf(item)} className={`whitespace-nowrap rounded-2xl px-4 py-3 text-center font-bold tabular-nums ${numberClass} ${fresh.has(keyOf(item)) ? 'bg-brand text-cream' : ''}`}>
             {item.orderNumber}
           </li>
         ))}

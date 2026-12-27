@@ -32,7 +32,7 @@ export function StaffLoginPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-4">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('login.title')}</h1>
+        <h1 className="text-2xl font-semibold">{t('login.title')}</h1>
         <div className="rounded-xl bg-brand p-1"><LangSwitch /></div>
       </div>
       <form

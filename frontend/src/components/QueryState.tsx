@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { ApiError } from '../api/client'
 import { problemText } from '../api/problem'
 
 /** Загрузка и ошибка запроса — одинаково на всех экранах. */
@@ -9,7 +11,11 @@ export function QueryState({ isLoading, error, onRetry }: { isLoading: boolean; 
   return (
     <div className="p-4" role="alert">
       <p>{problemText(error, t)}</p>
-      <button type="button" onClick={onRetry} className="mt-2 rounded bg-brand px-3 py-1 text-cream">{t('app.retry')}</button>
+      {error instanceof ApiError && error.status === 404 ? (
+        <Link to="/" className="btn btn-secondary mt-3">{t('app.home')}</Link> // повтор 404 ничего не даст
+      ) : (
+        <button type="button" onClick={onRetry} className="btn btn-primary mt-3">{t('app.retry')}</button>
+      )}
     </div>
   )
 }

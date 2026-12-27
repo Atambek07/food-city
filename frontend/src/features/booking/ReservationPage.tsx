@@ -71,9 +71,9 @@ export function ReservationPage() {
 
   return (
     <main className="grid gap-3 p-4 pb-10">
-      <section className="grid gap-1 rounded-3xl bg-brand p-5 text-cream">
-        <p className="text-sm font-bold uppercase text-peach">{t('booking.title')} · {t(`reservationStatus.${r.status}`)}</p>
-        <h1 className="text-3xl font-extrabold leading-tight tracking-tight">{when}<br />{range}</h1>
+      <section className="grid gap-1 rounded-2xl bg-brand p-5 text-cream">
+        <p className="text-sm font-medium text-peach">{t('booking.title')} · {t(`reservationStatus.${r.status}`)}</p>
+        <h1 className="text-3xl font-semibold leading-tight tracking-tight">{when}<br />{range}</h1>
         <p>{place}</p>
       </section>
 
@@ -90,12 +90,12 @@ export function ReservationPage() {
         <ol className="grid gap-3">
           {steps(r, t, money, lang).map((s) => (
             <li key={s.key} className="flex items-start gap-3">
-              <span aria-hidden="true" className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white ${
+              <span aria-hidden="true" className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${
                 s.state === 'done' ? 'bg-st-ready-ink' : s.state === 'now' ? 'border-[3px] border-brand bg-white' : 'border-2 border-st-new bg-white'}`}>
                 {s.state === 'done' ? '✓' : ''}
               </span>
               <span className="flex flex-col">
-                <span className={`font-bold ${s.state === 'now' ? 'text-brand' : s.state === 'next' ? 'text-muted' : ''}`}>
+                <span className={`font-semibold ${s.state === 'now' ? 'text-brand' : s.state === 'next' ? 'text-muted' : ''}`}>
                   {s.title}<span className="sr-only"> — {t(`booking.stage.${s.state}`)}</span>
                 </span>
                 <span className="text-sm text-muted">{s.sub}</span>
@@ -112,7 +112,7 @@ export function ReservationPage() {
 
       {CANCELLABLE.includes(r.status) && (
         <div className="mt-4 grid justify-items-center gap-1">
-          <button type="button" onClick={() => setConfirmCancel(true)} className="btn font-bold text-st-cancel-ink underline">{t('booking.cancel')}</button>
+          <button type="button" onClick={() => setConfirmCancel(true)} className="btn font-semibold text-st-cancel-ink underline">{t('booking.cancel')}</button>
           {depositPaid && (
             <p className="text-center text-sm text-muted">
               {refundable
@@ -166,15 +166,15 @@ function Ended({ r, when, range, again }: { r: Reservation; when: string; range:
   const d = r.deposit
   return (
     <main className="grid gap-3 p-4 pb-10">
-      <section className={`grid gap-1 rounded-3xl p-5 ${r.status === 'COMPLETED' ? 'bg-st-ready text-st-ready-ink' : 'bg-st-cancel text-st-cancel-ink'}`}>
-        <p className="text-sm font-bold uppercase">{t(`reservationStatus.${r.status}`)}</p>
-        <h1 className="text-3xl font-extrabold">{title}</h1>
+      <section className={`grid gap-1 rounded-2xl p-5 ${r.status === 'COMPLETED' ? 'bg-st-ready text-st-ready-ink' : 'bg-st-cancel text-st-cancel-ink'}`}>
+        <p className="text-sm font-medium">{t(`reservationStatus.${r.status}`)}</p>
+        <h1 className="text-3xl font-semibold">{title}</h1>
         <p>{when} · {range}{r.status === 'NO_SHOW' && `. ${t('booking.noShowText', { n: NO_SHOW_AFTER_MIN })}`}</p>
         {r.cancelReason && <p className="font-semibold">{t('booking.reason', { reason: r.cancelReason })}</p>}
       </section>
       {d && d.status !== 'UNPAID' && (
         <section className="rounded-2xl bg-white p-4">
-          <p className="flex justify-between font-bold"><span>{t('booking.deposit')}</span><span>{money(d.amount)} — {t(`depositStatus.${d.status}`)}</span></p>
+          <p className="flex justify-between font-semibold"><span>{t('booking.deposit')}</span><span>{money(d.amount)} — {t(`depositStatus.${d.status}`)}</span></p>
           {d.status === 'PAID' && <p className="mt-1 text-sm text-muted">{t('booking.keptRule', { h: REFUND_BEFORE_H })}</p>}
         </section>
       )}

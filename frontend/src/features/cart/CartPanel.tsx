@@ -1,42 +1,28 @@
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { useLocalized } from '../../components/useLocalized'
+import { Icon } from '../../components/Icon'
 import { cartTotalCents, useCart } from '../../stores/cart'
 import { fromCents } from '../menu/money'
 
-/** Корзина внизу экрана меню: состав и подсказка суммы, «Перейти в корзину» → `/cart` (quote и оформление, AT-12b). */
+/** Полоса корзины внизу экрана меню: сколько позиций и сумма, тап → `/cart` (состав, quote и оформление, AT-12b). Не закрывает меню. */
 export function CartPanel() {
   const { t } = useTranslation()
-  const l = useLocalized()
-  const { lines, setQty } = useCart()
+  const lines = useCart((s) => s.lines)
   if (lines.length === 0) return null
+  const count = lines.reduce((sum, l) => sum + l.qty, 0)
 
   return (
-    <aside aria-label={t('cart.title')} className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-3xl rounded-t-2xl bg-white p-4 shadow-[0_-4px_16px_rgba(0,0,0,0.1)]">
-      <h2 className="font-semibold">{t('cart.title')}</h2>
-      <ul className="mt-2 max-h-40 overflow-y-auto">
-        {lines.map((line) => (
-          <li key={line.key} className="flex items-center justify-between gap-2 py-1">
-            <span className="flex-1">
-              {l(line.name)}
-              {line.optionNames.length > 0 && (
-                <span className="block text-sm text-muted">{line.optionNames.map((n) => l(n)).join(', ')}</span>
-              )}
-            </span>
-            <span className="flex items-center gap-1">
-              <button type="button" aria-label={`− ${l(line.name)}`} onClick={() => setQty(line.key, line.qty - 1)} className="h-8 w-8 rounded bg-cream">−</button>
-              <span aria-live="polite" className="w-6 text-center">{line.qty}</span>
-              <button type="button" aria-label={`+ ${l(line.name)}`} onClick={() => setQty(line.key, line.qty + 1)} className="h-8 w-8 rounded bg-cream">+</button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 flex justify-between font-semibold">
-        <span>{t('cart.total')}</span>
-        <span data-testid="cart-total">{t('money', { value: fromCents(cartTotalCents(lines)) })}</span>
-      </p>
-      <p className="text-xs text-muted">{t('cart.note')}</p>
-      <Link to="/cart" className="btn btn-primary mt-2 w-full">{t('cart.goToCart')}</Link>
+    <aside aria-label={t('cart.title')} className="anim-fade fixed inset-x-0 bottom-0 z-10 mx-auto max-w-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <Link to="/cart" className="btn btn-primary w-full justify-between gap-3 px-4 shadow-lg shadow-ink/20">
+        <span className="flex items-center gap-2">
+          <span className="min-w-7 rounded-full bg-cream/20 px-2 text-sm tabular-nums">{count}</span>
+          {t('cart.goToCart')}
+        </span>
+        <span className="flex items-center gap-1 tabular-nums">
+          <span data-testid="cart-total">{t('money', { value: fromCents(cartTotalCents(lines)) })}</span>
+          <Icon name="chevron" />
+        </span>
+      </Link>
     </aside>
   )
 }

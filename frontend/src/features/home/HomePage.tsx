@@ -5,6 +5,7 @@ import { api, type Schemas } from '../../api/client'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { bishkekParts } from '../../components/bishkekTime'
+import { Icon } from '../../components/Icon'
 
 /** Главная (дизайн V2-Home): точки фуд-холла с часами и рейтингом, доставка (GET /api/venues). */
 export function HomePage() {
@@ -14,13 +15,13 @@ export function HomePage() {
 
   return (
     <main className="p-4 pb-8">
-      <h1 className="text-3xl font-extrabold leading-tight tracking-tight">{t('home.title')}</h1>
+      <h1 className="text-3xl font-semibold leading-tight tracking-tight">{t('home.title')}</h1>
       <p className="mt-1 text-muted">{t('home.subtitle')}</p>
 
       {venues.isLoading && (
         <div role="status" aria-label={t('app.loading')} className="mt-4 grid gap-3">
-          <div className="h-28 animate-pulse rounded-3xl bg-peach/60" />
-          <div className="h-28 animate-pulse rounded-3xl bg-peach/60" />
+          <div className="h-24 animate-pulse rounded-2xl bg-peach/60" />
+          <div className="h-24 animate-pulse rounded-2xl bg-peach/60" />
         </div>
       )}
       <QueryState isLoading={false} error={venues.error} onRetry={() => void venues.refetch()} />
@@ -30,14 +31,18 @@ export function HomePage() {
           <li key={venue.id}>
             <Link
               to={`/v/${venue.slug}`}
-              className={`block min-h-28 rounded-3xl p-4 ${venue.isOpenNow ? 'bg-peach' : 'border border-muted/30 bg-white'}`}
+              className={`press flex min-h-24 items-center justify-between gap-3 rounded-2xl p-5 ${venue.isOpenNow ? 'bg-peach hover:bg-peach/70' : 'bg-white ring-1 ring-ink/10'}`}
             >
-              <span className="block text-xl font-extrabold tracking-tight text-brand">{l(venue.name)}</span>
-              <span className={`mt-1 block text-sm font-semibold ${venue.isOpenNow ? 'text-ink' : 'text-muted'}`}>
+              <span className="min-w-0">
+              <span className="block text-xl font-semibold text-brand">{l(venue.name)}</span>
+              <span className={`mt-1 flex items-center gap-2 text-sm font-medium ${venue.isOpenNow ? 'text-ink' : 'text-muted'}`}>
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${venue.isOpenNow && !venue.isPaused ? 'bg-st-ready-ink' : 'bg-muted/50'}`} />
                 <VenueHoursText venue={venue} />
                 {venue.ratingCount > 0 && <span className="tabular-nums"> · ★ {venue.ratingAvg.toFixed(1)}</span>}
               </span>
               {venue.description && <span className="mt-1 block text-sm text-muted">{l(venue.description)}</span>}
+              </span>
+              <span className="shrink-0 text-brand"><Icon name="chevron" /></span>
             </Link>
           </li>
         ))}
@@ -45,7 +50,7 @@ export function HomePage() {
 
       {venues.data && (
         <>
-          <p className="mt-6 rounded-2xl bg-white p-4 text-sm">{t('home.playground')}</p>
+          <p className="mt-6 rounded-2xl bg-white p-4 text-sm text-muted">{t('home.playground')}</p>
           <Link to="/checkout?type=DELIVERY" className="btn btn-secondary mt-3 w-full">{t('home.delivery')}</Link>
         </>
       )}
