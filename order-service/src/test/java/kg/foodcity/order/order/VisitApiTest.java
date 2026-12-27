@@ -138,6 +138,55 @@ class VisitApiTest extends OrderApiTestBase {
         as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)).andExpect(status().isConflict());
     }
 
+    /** R2: пересадка за свободный стол и объединение столов в один счёт; стол-источник освобождается. */
+    @Test
+    void moveToFreeTableAndMergeTablesIntoOneBill() throws Exception {
+        when(coreClient.table("qr-1-08")).thenReturn(new CoreClient.TablePublic(8L, "1-08", 4, new CoreClient.HallRef(1L)));
+        long a = idOf(as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON).content(OPEN)), "$.visit.id");
+        waiterOrder().andExpect(status().isCreated());
+        waiterOrder().andExpect(status().isCreated());
+
+        as(WAITER, move(a, "qr-1-08")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.visit.tableNumber").value("1-08"))
+                .andExpect(jsonPath("$.visit.amountDue").value("700.00"));
+        assertThat(jdbc.queryForList("SELECT DISTINCT table_number FROM orders", String.class)).containsExactly("1-08");
+        as(WAITER, move(a, "qr-1-08")).andExpect(status().isConflict());
+        as(OTHER_HALL, move(a, "qr-1-07")).andExpect(status().isForbidden());
+
+        // стол 1-07 свободен: новые гости, пересадить их на занятый 1-08 нельзя
+        long b = idOf(as(WAITER, post("/api/visits").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tableQrToken\":\"qr-1-07\",\"guests\":2}")), "$.visit.id");
+        as(WAITER, move(b, "qr-1-08")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Стол 1-08 занят: объедините столы"));
+
+        as(WAITER, post("/api/visits/{id}/pay", a).contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CARD\"}"))
+                .andExpect(jsonPath("$.visit.status").value("PAID"));
+        waiterOrder().andExpect(status().isCreated());
+
+        as(WAITER, merge(a, b)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.visit.status").value("SERVING"))
+                .andExpect(jsonPath("$.visit.guests").value(5))
+                .andExpect(jsonPath("$.visit.ordersCount").value(3))
+                .andExpect(jsonPath("$.visit.amountDue").value("350.00"));
+        assertThat(jdbc.queryForObject("SELECT status FROM table_visit WHERE id = ?", String.class, b)).isEqualTo("CLOSED");
+        assertThat(jdbc.queryForList("SELECT DISTINCT table_number FROM orders", String.class)).containsExactly("1-08");
+        as(WAITER, merge(a, b)).andExpect(status().isConflict());
+        as(WAITER, merge(a, a)).andExpect(status().isBadRequest());
+        as(WAITER, get("/api/visits")).andExpect(jsonPath("$", hasSize(1)));
+        assertThat(jdbc.queryForList("SELECT action FROM audit_log WHERE action IN ('VISIT_MOVE', 'VISIT_MERGE') ORDER BY id",
+                String.class)).containsExactly("VISIT_MOVE", "VISIT_MERGE");
+    }
+
+    private static MockHttpServletRequestBuilder move(long visitId, String token) {
+        return post("/api/visits/{id}/move", visitId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tableQrToken\":\"" + token + "\"}");
+    }
+
+    private static MockHttpServletRequestBuilder merge(long visitId, long sourceId) {
+        return post("/api/visits/{id}/merge", visitId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sourceVisitId\":" + sourceId + "}");
+    }
+
     @Test
     void partialAndCombinedPaymentWithChangeAndRefundOfSeveralPayments() throws Exception {
         waiterOrder().andExpect(status().isCreated());

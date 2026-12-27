@@ -17,6 +17,16 @@ public interface TableVisitRepository extends JpaRepository<TableVisit, Long> {
     @Query("select v from TableVisit v where v.id = :id")
     Optional<TableVisit> findForUpdate(Long id);
 
+    /** Где стол сейчас — без загрузки сущности: её первым читает {@link #findForUpdate}, со свежим состоянием. */
+    interface Place {
+        Long getHallId();
+
+        String getTableNumber();
+    }
+
+    @Query("select v.hallId as hallId, v.tableNumber as tableNumber from TableVisit v where v.id = :id")
+    Optional<Place> findPlace(Long id);
+
     @Query("select v from TableVisit v where v.hallId = :hallId and v.status <> kg.foodcity.order.visit.VisitStatus.CLOSED"
             + " order by v.openedAt")
     List<TableVisit> findActiveInHall(Long hallId);

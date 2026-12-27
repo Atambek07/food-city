@@ -87,6 +87,23 @@ public class TableVisit {
         status = target;
     }
 
+    /** Перенос на другой стол (R2): номер меняется, визит и его заказы остаются. */
+    public void moveToTable(Long hallId, String tableNumber) {
+        this.hallId = hallId;
+        this.tableNumber = tableNumber;
+    }
+
+    /** Объединение (R2): стол влит в другой визит и закрывается сразу, минуя уборку — гости пересели к соседям. */
+    public void closeMerged(OffsetDateTime at) {
+        this.status = VisitStatus.CLOSED;
+        this.closedAt = at;
+    }
+
+    /** Гости объединённых столов складываются; неизвестно у одного — неизвестно у всех. */
+    public void addGuests(Integer more) {
+        this.guests = guests == null || more == null ? null : Math.min(100, guests + more);
+    }
+
     public Long getId() {
         return id;
     }

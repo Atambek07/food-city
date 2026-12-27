@@ -98,6 +98,46 @@ describe('Столы официанта (R1)', () => {
     expect(await screen.findByText(/Дайте сдачу: 300/)).toBeInTheDocument()
   })
 
+  it('R2: пересадить за стол по номеру, присоединить другой стол, разделить счёт поровну и по позициям', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const other = { ...summary('SERVING', '200.00'), id: 6, tableNumber: '1-09' }
+    const withItems = {
+      ...detail('SERVING', '350.00'),
+      orders: [{ ...detail('SERVING', '350.00').orders[0], venueOrders: [{ id: 9, status: 'COOKING', course: 1, items: [
+        { id: 1, qty: 1, name: { kg: 'Плов', ru: 'Плов' }, lineTotal: '250.00' },
+        { id: 2, qty: 2, name: { kg: 'Чай', ru: 'Чай' }, lineTotal: '100.00' },
+      ] }] }],
+    }
+    const fetchMock = mockFetch({
+      'GET /order/api/visits': [summary('SERVING', '350.00'), other],
+      'GET /order/api/staff/shifts/me': { current: null, history: [] },
+      'GET /order/api/visits/5': withItems,
+      'GET /core/api/waiter/tables?number=1-08': { id: 8, hallId: 1, number: '1-08', capacity: 4, qrToken: 'qr-8', bookable: false, zoneId: null, active: true },
+      'POST /order/api/visits/5/move': withItems,
+      'POST /order/api/visits/5/merge': withItems,
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<TablesTab onAddOrder={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: /1-07/ }))
+
+    await user.click(await screen.findByRole('button', { name: 'Пересадить' }))
+    await user.type(screen.getByLabelText('Новый стол'), '1-08')
+    await user.click(screen.getByRole('button', { name: 'Пересадить гостей' }))
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/visits/5/move')).toEqual({ tableQrToken: 'qr-8' }))
+
+    await user.click(screen.getByRole('button', { name: 'Присоединить стол' }))
+    await user.selectOptions(await screen.findByLabelText('Какой стол присоединить'), 'Стол 1-09')
+    await user.click(screen.getByRole('button', { name: 'Объединить в один счёт' }))
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/visits/5/merge')).toEqual({ sourceVisitId: 6 }))
+
+    await user.click(screen.getByRole('button', { name: 'Оплата частями' }))
+    await user.type(screen.getByLabelText('Поровну на'), '3')
+    await user.click(screen.getByRole('button', { name: 'Разделить' }))
+    expect(screen.getByLabelText('Сумма (пусто — весь остаток)')).toHaveValue('116.67')
+    await user.click(screen.getByRole('checkbox', { name: /Чай/ }))
+    expect(screen.getByLabelText('Сумма (пусто — весь остаток)')).toHaveValue('100.00')
+  })
+
   it('вне смены «Открыть стол» неактивна и есть подсказка', async () => {
     loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
     mockFetch({ 'GET /order/api/visits': [], 'GET /order/api/staff/shifts/me': { current: null, history: [] } })

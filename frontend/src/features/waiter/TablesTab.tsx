@@ -174,7 +174,7 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
               </div>
             )}
             {(v.status === 'SERVING' || v.status === 'BILL_REQUESTED') && Number(v.amountDue) > 0 && (
-              <PartPayment visitId={id} due={v.amountDue} onPaid={(next) => {
+              <PartPayment visitId={id} due={v.amountDue} orders={detail.data.orders} onPaid={(next) => {
                 queryClient.setQueryData(['visits', id], next)
                 void queryClient.invalidateQueries({ queryKey: ['visits'], exact: true })
               }} />
@@ -185,10 +185,71 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
             {v.status === 'CLEANING' && (
               <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'cleaned' })} className="btn btn-ok min-h-12">{t('visit.cleaned')}</button>
             )}
+            {v.status !== 'CLEANING' && v.status !== 'CLOSED' && (
+              <MoveMerge visitId={id} onDone={(next) => {
+                queryClient.setQueryData(['visits', id], next)
+                void queryClient.invalidateQueries({ queryKey: ['visits'], exact: true })
+              }} />
+            )}
           </div>
         </div>
       )}
     </Dialog>
+  )
+}
+
+/**
+ * Пересадка и объединение (R2, ТЗ v1.0 §6.3): «Пересадить» — за свободный стол по номеру; «Присоединить стол» —
+ * заказы другого стола зала переходят в этот счёт, тот стол освобождается.
+ */
+function MoveMerge({ visitId, onDone }: { visitId: number; onDone: (next: VisitDetail) => void }) {
+  const { t } = useTranslation()
+  const [mode, setMode] = useState<'move' | 'merge' | null>(null)
+  const [table, setTable] = useState('')
+  const [source, setSource] = useState('')
+  const visits = useQuery({ queryKey: ['visits'], queryFn: () => api<Visit[]>('order', '/api/visits'), enabled: mode === 'merge' })
+  const others = (visits.data ?? []).filter((x) => x.id !== visitId && x.status !== 'CLEANING' && x.status !== 'CLOSED')
+  const run = useMutation({
+    mutationFn: async () => mode === 'move'
+      ? api<VisitDetail>('order', `/api/visits/${visitId}/move`, { method: 'POST', body: JSON.stringify({ tableQrToken: await resolveTableToken(table) }) })
+      : api<VisitDetail>('order', `/api/visits/${visitId}/merge`, { method: 'POST', body: JSON.stringify({ sourceVisitId: Number(source) }) }),
+    onSuccess: (next) => {
+      setMode(null)
+      setTable('')
+      setSource('')
+      onDone(next)
+    },
+  })
+  const toggle = (next: 'move' | 'merge') => {
+    run.reset()
+    setMode(mode === next ? null : next)
+  }
+  return (
+    <div className="grid gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" aria-expanded={mode === 'move'} onClick={() => toggle('move')} className="btn btn-secondary min-h-12">{t('visit.move')}</button>
+        <button type="button" aria-expanded={mode === 'merge'} onClick={() => toggle('merge')} className="btn btn-secondary min-h-12">{t('visit.merge')}</button>
+      </div>
+      {mode && (
+        <form className="grid gap-2 rounded-xl border border-ink/10 p-3" onSubmit={(e) => { e.preventDefault(); run.mutate() }}>
+          {mode === 'move' ? (
+            <label className="font-medium">{t('visit.moveTo')}
+              <input required value={table} onChange={(e) => setTable(e.target.value)} placeholder="1-08" className="field mt-1" />
+            </label>
+          ) : (
+            <label className="font-medium">{t('visit.mergeFrom')}
+              <select required value={source} onChange={(e) => setSource(e.target.value)} className="field mt-1">
+                <option value="">{t('visit.mergeChoose')}</option>
+                {others.map((x) => <option key={x.id} value={x.id}>{t('staff.table', { n: x.tableNumber })}</option>)}
+              </select>
+            </label>
+          )}
+          {mode === 'merge' && visits.data && others.length === 0 && <p className="text-sm text-muted">{t('visit.mergeNone')}</p>}
+          {run.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{run.error.message}</p>}
+          <button type="submit" disabled={run.isPending} className="btn btn-primary min-h-12">{t(mode === 'move' ? 'visit.moveSubmit' : 'visit.mergeSubmit')}</button>
+        </form>
+      )}
+    </div>
   )
 }
 
@@ -198,9 +259,29 @@ type PaymentResult = { detail: VisitDetail; accepted: number | string; change: n
  * Оплата частями (R4a, ТЗ v1.0 §6.7): каждый гость платит свою сумму своим способом; для наличных — «получено»
  * и сдача. Ключ попытки живёт до успеха: повтор после обрыва сети не спишет деньги второй раз.
  */
-function PartPayment({ visitId, due, onPaid }: { visitId: number; due: string; onPaid: (next: VisitDetail) => void }) {
+function PartPayment({ visitId, due, orders, onPaid }: {
+  visitId: number
+  due: string
+  orders: VisitDetail['orders']
+  onPaid: (next: VisitDetail) => void
+}) {
   const { t } = useTranslation()
+  const l = useLocalized()
   const money = useMoney()
+  const [people, setPeople] = useState('')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  // R2 «разделить счёт»: позиции неоплаченных заказов (без отменённых подзаказов) — гость отмечает своё
+  const items = orders.filter((o) => o.paymentStatus !== 'PAID').flatMap((o) => (o.venueOrders ?? [])
+    .filter((vo) => vo.status !== 'CANCELLED')
+    .flatMap((vo) => (vo.items ?? []).map((item, i) => ({ key: `${vo.id}-${item.id ?? i}`, item }))))
+  const pick = (key: string) => {
+    const next = new Set(picked)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setPicked(next)
+    const sum = items.filter((x) => next.has(x.key)).reduce((acc, x) => acc + Number(x.item.lineTotal), 0)
+    setAmount(sum > 0 ? Math.min(sum, Number(due)).toFixed(2) : '')
+  }
   const [open, setOpen] = useState(false)
   const [method, setMethod] = useState<(typeof PAY_METHODS)[number]>('CASH')
   const [amount, setAmount] = useState('')
@@ -215,6 +296,7 @@ function PartPayment({ visitId, due, onPaid }: { visitId: number; due: string; o
     }),
     onSuccess: (result) => {
       setKey(crypto.randomUUID())
+      setPicked(new Set())
       setAmount('')
       setReceived('')
       setChange(Number(result.change) > 0 ? String(result.change) : null)
@@ -234,8 +316,26 @@ function PartPayment({ visitId, due, onPaid }: { visitId: number; due: string; o
           <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={`btn min-h-11 ${method === m ? 'btn-primary' : 'btn-secondary'}`}>{t(`payMethod.${m}`)}</button>
         ))}
       </div>
+      <div className="flex items-end gap-2">
+        <label className="flex-1 font-medium">{t('partPay.equally')}
+          <input value={people} onChange={(e) => setPeople(e.target.value)} inputMode="numeric" placeholder="2" className="field mt-1 tabular-nums" />
+        </label>
+        <button type="button" disabled={!(Number(people) >= 2)} onClick={() => { setPicked(new Set()); setAmount((Math.round(Number(due) * 100 / Number(people)) / 100).toFixed(2)) }} className="btn btn-secondary min-h-11">{t('partPay.split')}</button>
+      </div>
+      {items.length > 1 && (
+        <fieldset className="grid gap-1">
+          <legend className="font-medium">{t('partPay.byItems')}</legend>
+          {items.map(({ key, item }) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={picked.has(key)} onChange={() => pick(key)} />
+              <span className="flex-1">{item.qty} × {l(item.name)}</span>
+              <span className="tabular-nums">{money(item.lineTotal)}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <label className="font-medium">{t('partPay.amount')}
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder={due} className="field mt-1 tabular-nums" />
+        <input value={amount} onChange={(e) => { setPicked(new Set()); setAmount(e.target.value) }} inputMode="decimal" placeholder={due} className="field mt-1 tabular-nums" />
       </label>
       {method === 'CASH' && (
         <label className="font-medium">{t('partPay.received')}
