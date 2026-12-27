@@ -149,6 +149,14 @@ public class KitchenService {
         return ticket(statusService.handOver(venueOrderId, cook));
     }
 
+    /** Задержка своей точки (R3): +минуты к времени готовности и причина; в журнал. */
+    public KitchenTicket delay(Long venueOrderId, int addMinutes, String reason, String cook) {
+        checkOwnVenue(venueOrderId);
+        KitchenTicket ticket = ticket(statusService.delay(venueOrderId, addMinutes, reason.strip(), cook));
+        audit.record("ETA_DELAY", "venue_order", venueOrderId, Map.of("addMinutes", addMinutes, "reason", reason.strip()));
+        return ticket;
+    }
+
     /** Отмена с причиной на любом этапе до выдачи (ТЗ §10). */
     public KitchenTicket cancel(Long venueOrderId, String reason, String cook) {
         checkOwnVenue(venueOrderId);

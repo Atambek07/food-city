@@ -138,6 +138,14 @@
     "invalid": "Неверный телефон или пароль"
   },
   "kitchen": {
+    "delay": "Задержка",
+    "delayTitle": "Задержка {{number}}",
+    "delayBy": "На сколько продлить",
+    "delaySubmit": "Продлить на {{n}} мин",
+    "delayedBecause": "Задержка: {{reason}}",
+    "reasonIngredient": "Нет ингредиента",
+    "reasonLoad": "Много заказов",
+    "reasonRedo": "Переделываем",
     "title": "Кухня",
     "station": "Цех",
     "colNew": "Новые",
@@ -164,7 +172,8 @@
     "show": "Показать",
     "billEmpty": "Неоплаченных заказов нет",
     "noHall": "В учётной записи не указан зал — обратитесь к администратору.",
-    "tabTables": "Столы"
+    "tabTables": "Столы",
+    "delayed": "Стол {{table}}: кухня продлила до {{n}} мин — {{reason}}"
   },
   "cashier": {
     "title": "Касса",

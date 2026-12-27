@@ -116,6 +116,37 @@ class KitchenApiTest {
     }
 
     @Test
+    void delayAddsMinutesWithReasonForStaffButGuestSeesOnlyNewTime() throws Exception {
+        OrderResponse order = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0), pizza(1));
+        long kese = order.venueOrders().get(0).id();
+
+        // ещё не принят — продлевать нечего
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/delay"), KESE), "{\"addMinutes\":10,\"reason\":\"нет теста\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/accept"), KESE), "{\"etaMinutes\":20}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/delay"), KESE), "{\"addMinutes\":10,\"reason\":\" нет теста \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.etaMinutes").value(30))
+                .andExpect(jsonPath("$.etaReason").value("нет теста"))
+                .andExpect(jsonPath("$.delayedAt").isNotEmpty());
+        // без причины и сверх 120 минут — 400; чужая точка — 403
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/delay"), KESE), "{\"addMinutes\":121,\"reason\":\"\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(as(post("/api/kitchen/orders/" + kese + "/delay"), TEZ_TEZ), "{\"addMinutes\":5,\"reason\":\"x\"}"))
+                .andExpect(status().isForbidden());
+
+        // гость видит новое время, но не внутреннюю причину
+        String publicOrder = mvc.perform(get("/api/orders/" + order.publicToken())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.venueOrders[0].etaMinutes").value(30))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(publicOrder).doesNotContain("нет теста");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action = 'ETA_DELAY'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
     void cookTakesVenueOrderFromNewToHandedOver() throws Exception {
         long kese = create(OrderType.DINE_IN, PaymentMethod.CASH, 1, plov(0), pizza(1)).venueOrders().get(0).id();
 

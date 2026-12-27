@@ -488,6 +488,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/kitchen/orders/{id}/delay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Задержка: +минуты к времени готовности и причина (R3)
+         * @description Только `COOKING` своей точки (иначе 409/403). Гость видит новое время без причины; запись `ETA_DELAY` в журнал.
+         */
+        post: operations["kitchenDelay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/kitchen/orders/{id}/accept": {
         parameters: {
             query?: never;
@@ -1900,6 +1920,14 @@ export interface components {
             paymentStatus: components["schemas"]["PaymentStatus"];
             /** Format: date-time */
             createdAt: string;
+            /** @description R3 — причина последней задержки (персоналу; в публичном заказе её нет) */
+            etaReason?: string | null;
+            /** Format: date-time */
+            delayedAt?: string | null;
+        };
+        DelayRequest: {
+            addMinutes: number;
+            reason: string;
         };
         AcceptRequest: {
             etaMinutes: number;
@@ -2851,6 +2879,35 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    kitchenDelay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayRequest"];
+            };
+        };
+        responses: {
+            /** @description Подзаказ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenTicket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     kitchenAccept: {

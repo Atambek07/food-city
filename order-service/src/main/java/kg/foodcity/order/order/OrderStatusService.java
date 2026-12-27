@@ -91,6 +91,20 @@ public class OrderStatusService {
         return venueOrder;
     }
 
+    /**
+     * Задержка (R3, ТЗ v1.0 §6.6, §9.3): готовящийся подзаказ получает ещё {@code addMinutes} к времени готовности и
+     * причину. Статус не меняется; гость, кухня и официант получают обновление через {@link OrderChangedEvent}.
+     */
+    public VenueOrder delay(Long venueOrderId, int addMinutes, String reason, String changedBy) {
+        VenueOrder venueOrder = findLocked(venueOrderId);
+        if (venueOrder.getStatus() != VenueOrderStatus.COOKING) {
+            throw new ConflictException("Продлить время можно только у готовящегося заказа");
+        }
+        venueOrder.delay(addMinutes, reason, now());
+        events.publishEvent(new OrderChangedEvent(venueOrder.getOrder().getId(), List.of(venueOrderId)));
+        return venueOrder;
+    }
+
     /** {@code COOKING → READY}. */
     public VenueOrder markReady(Long venueOrderId, String changedBy) {
         VenueOrder venueOrder = change(venueOrderId, VenueOrderStatus.READY, changedBy);

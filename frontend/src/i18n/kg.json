@@ -138,6 +138,14 @@
     "invalid": "Телефон же сырсөз туура эмес"
   },
   "kitchen": {
+    "delay": "Кечигүү",
+    "delayTitle": "Кечигүү {{number}}",
+    "delayBy": "Канчага узартуу",
+    "delaySubmit": "{{n}} мүнөткө узартуу",
+    "delayedBecause": "Кечигүү: {{reason}}",
+    "reasonIngredient": "Ингредиент жок",
+    "reasonLoad": "Буйрутма көп",
+    "reasonRedo": "Кайра жасап жатабыз",
     "title": "Ашкана",
     "station": "Цех",
     "colNew": "Жаңылар",
@@ -164,7 +172,8 @@
     "show": "Көрсөтүү",
     "billEmpty": "Төлөнбөгөн буйрутма жок",
     "noHall": "Аккаунтта зал көрсөтүлгөн эмес — администраторго кайрылыңыз.",
-    "tabTables": "Столдор"
+    "tabTables": "Столдор",
+    "delayed": "Стол {{table}}: ашкана {{n}} мүнөткө чейин узартты — {{reason}}"
   },
   "cashier": {
     "title": "Касса",

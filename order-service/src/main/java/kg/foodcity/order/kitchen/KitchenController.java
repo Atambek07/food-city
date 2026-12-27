@@ -42,6 +42,24 @@ public class KitchenController {
         return kitchenService.list(status, station);
     }
 
+    /** Задержка: сколько минут добавить и почему (причину видит персонал, гость — только новое время). */
+    public record DelayRequest(
+            @jakarta.validation.constraints.NotNull(message = "Укажите, на сколько минут продлить")
+            @jakarta.validation.constraints.Min(value = 1, message = "Продлить — от 1 до 120 минут")
+            @jakarta.validation.constraints.Max(value = 120, message = "Продлить — от 1 до 120 минут")
+            Integer addMinutes,
+            @jakarta.validation.constraints.NotBlank(message = "Укажите причину задержки")
+            @jakarta.validation.constraints.Size(max = 200, message = "Причина — до 200 символов")
+            String reason) {
+    }
+
+    @Operation(summary = "Задержка готовящегося подзаказа: +минуты и причина (R3)")
+    @PostMapping("/{id}/delay")
+    public KitchenTicket delay(@PathVariable Long id, @Valid @RequestBody DelayRequest request,
+            @AuthenticationPrincipal Jwt cook) {
+        return kitchenService.delay(id, request.addMinutes(), request.reason(), cook.getSubject());
+    }
+
     @Operation(summary = "Принять подзаказ с ETA: NEW → COOKING")
     @PostMapping("/{id}/accept")
     public KitchenTicket accept(@PathVariable Long id, @Valid @RequestBody AcceptRequest request,

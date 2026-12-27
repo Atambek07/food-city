@@ -39,7 +39,10 @@ public record KitchenTicket(
         OffsetDateTime scheduledAt,
         PaymentStatus paymentStatus,
         String comment,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        // R3: причина последней задержки — кухне и официанту (гостю не отдаётся)
+        String etaReason,
+        OffsetDateTime delayedAt) {
 
     /** {@code orderNumber} — уже отформатированный номер ({@code F-0142}). */
     public static KitchenTicket from(VenueOrder venueOrder, String orderNumber) {
@@ -56,6 +59,7 @@ public record KitchenTicket(
                 venueOrder.getItems().stream().filter(items)
                         .map(item -> OrderItemResponse.from(item, order.getLang())).toList(),
                 order.getId(), orderNumber, order.getType(), order.getTableNumber(), order.isServeToTable(),
-                order.getScheduledAt(), order.getPaymentStatus(), order.getComment(), order.getCreatedAt());
+                order.getScheduledAt(), order.getPaymentStatus(), order.getComment(), order.getCreatedAt(),
+                venueOrder.getEtaReason(), venueOrder.getDelayedAt());
     }
 }
