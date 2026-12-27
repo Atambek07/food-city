@@ -42,6 +42,7 @@ class BannerApiTest {
 
     private static final String URL = "/api/admin/banners";
     private static final String PERIOD_ERROR = "Конец показа должен быть позже начала";
+    private static final String URL_ERROR = "Ссылка должна начинаться с http://, https:// или /";
 
     @Autowired
     MockMvc mvc;
@@ -195,6 +196,60 @@ class BannerApiTest {
     }
 
     @Test
+    void scriptAndDataLinksAre400WithFieldNameOnCreateAndUpdate() throws Exception {
+        long id = create("\"link\": \"/promo/ny\"");
+        String[] badUrls = {
+                "javascript:alert(1)",
+                // схема в любом регистре и с пробелом впереди — браузер всё равно выполнит её
+                "JavaScript:alert(1)",
+                " javascript:alert(1)",
+                "data:text/html,<script>alert(1)</script>"};
+
+        for (String bad : badUrls) {
+            for (String field : List.of("imageUrl", "link")) {
+                String body = "imageUrl".equals(field) ? banner(bad, null) : banner("https://example.com/a.jpg", bad);
+                for (MockHttpServletRequestBuilder request : List.of(post(URL), put(URL + "/" + id))) {
+                    send(request, admin(), body)
+                            .andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.type").value("/problems/validation"))
+                            .andExpect(jsonPath("$.errors.length()").value(1))
+                            .andExpect(jsonPath("$.errors[0].field").value(field))
+                            .andExpect(jsonPath("$.errors[0].message").value(URL_ERROR));
+                }
+            }
+        }
+        assertThat(bannerRepository.count()).isEqualTo(1);
+        Banner saved = bannerRepository.findById(id).orElseThrow();
+        assertThat(saved.getImageUrl()).isEqualTo("https://example.com/a.jpg");
+        assertThat(saved.getLink()).isEqualTo("/promo/ny");
+    }
+
+    @Test
+    void httpHttpsAndSitePathsPassAndLinkMayBeNull() throws Exception {
+        long id = create(null);
+        assertThat(bannerRepository.findById(id).orElseThrow().getLink()).isNull();
+        String[][] goodUrls = {
+                {"https://example.com/a.jpg", "https://example.com/promo"},
+                {"http://example.com/a.jpg", "http://example.com/promo"},
+                {"/files/banners/ny.jpg", "/promo/ny"}};
+
+        for (String[] urls : goodUrls) {
+            send(post(URL), admin(), banner(urls[0], urls[1]))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.imageUrl").value(urls[0]))
+                    .andExpect(jsonPath("$.link").value(urls[1]));
+            send(put(URL + "/" + id), admin(), banner(urls[0], urls[1]))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.imageUrl").value(urls[0]))
+                    .andExpect(jsonPath("$.link").value(urls[1]));
+        }
+        // PUT без link убирает ссылку: null проходит и при изменении
+        send(put(URL + "/" + id), admin(), banner(null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.link").value(nullValue()));
+    }
+
+    @Test
     void timeWithoutOffsetIs400() throws Exception {
         send(post(URL), admin(), banner("\"startsAt\": \"2026-12-25T10:00:00\""))
                 .andExpect(status().isBadRequest())
@@ -265,6 +320,12 @@ class BannerApiTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.id")).longValue();
+    }
+
+    /** Баннер с заданными ссылками; {@code link == null} — поля link в JSON нет. */
+    private static String banner(String imageUrl, String link) {
+        return "{\"title\": {\"kg\": \"Акция\", \"ru\": \"Акция\"}, \"imageUrl\": \"" + imageUrl + "\""
+                + (link == null ? "" : ", \"link\": \"" + link + "\"") + "}";
     }
 
     /** Минимальный корректный баннер плюс {@code extra} — дополнительные поля JSON (или null). */
