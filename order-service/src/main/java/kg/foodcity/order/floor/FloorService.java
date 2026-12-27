@@ -126,7 +126,8 @@ public class FloorService {
             }
         }
         Duration readyWait = settings.getDuration(SettingKey.ALERT_READY_WAIT);
-        for (VenueOrder vo : venueOrders.findInHall(hallId, WATCHED)) {
+        // shortcut: окно 12 ч вместо рабочего дня — забытые вчерашние подзаказы не должны висеть в предупреждениях
+        for (VenueOrder vo : venueOrders.findInHall(hallId, WATCHED, now.minusHours(12))) {
             String table = vo.getOrder().getTableNumber();
             Long visitId = vo.getOrder().getVisitId();
             if (vo.getStatus() == VenueOrderStatus.READY && vo.getOrder().isServeToTable() && vo.getReadyAt() != null
