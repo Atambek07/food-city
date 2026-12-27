@@ -39,6 +39,9 @@ public class StaffShift {
 
     private OffsetDateTime endedAt;
 
+    @Column(name = "user_name")
+    private String userName;
+
     @Version
     private long version;
 
@@ -46,6 +49,11 @@ public class StaffShift {
     }
 
     public StaffShift(Long userId, String role, Long hallId, OffsetDateTime startedAt) {
+        this(userId, role, hallId, null, startedAt);
+    }
+
+    public StaffShift(Long userId, String role, Long hallId, String userName, OffsetDateTime startedAt) {
+        this.userName = userName;
         this.userId = userId;
         this.role = role;
         this.hallId = hallId;
@@ -88,5 +96,9 @@ public class StaffShift {
     public void close(OffsetDateTime at) {
         this.status = Status.CLOSED;
         this.endedAt = at;
+    }
+
+    public String getUserName() {
+        return userName;
     }
 }

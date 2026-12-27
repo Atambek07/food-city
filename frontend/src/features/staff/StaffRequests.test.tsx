@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
+import { StaffRequests, useStaffRequests } from './StaffRequests'
+
+vi.mock('../../ws/useStomp', () => ({ useStomp: vi.fn() }))
+
+const request = (id: number, extra = {}) => ({
+  id, type: 'HANDOVER', fromUserId: 7, fromName: 'Айгуль', toUserId: 60, toName: 'Бек', visitId: 5, tableNumber: '1-07',
+  text: 'ухожу на обед', status: 'OPEN', createdAt: new Date().toISOString(), expiresAt: null, mine: false, forMe: true, ...extra,
+})
+
+function Panel() {
+  const { query } = useStaffRequests()
+  return <StaffRequests query={query} />
+}
+
+describe('Запросы сотрудников (R5a)', () => {
+  it('входящая передача стола: «Принять стол» отправляет accept', async () => {
+    loginAs({ sub: '60', role: 'WAITER', hallId: 1 })
+    const fetchMock = mockFetch({
+      'GET /order/api/staff/requests': [request(3), request(4, { type: 'HELP', visitId: null, tableNumber: null, status: 'DONE' })],
+      'POST /order/api/staff/requests/3/accept': request(3, { status: 'ACCEPTED' }),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<Panel />)
+    expect(await screen.findByText('Передача стола · Стол 1-07')).toBeInTheDocument()
+    expect(screen.getByText('От: Айгуль')).toBeInTheDocument()
+    expect(screen.getByText('«ухожу на обед»')).toBeInTheDocument()
+    expect(screen.getByText(/Нужна помощь — выполнен/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Принять стол' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/requests/3/accept' && init?.method === 'POST')).toBe(true))
+  })
+
+  it('новый запрос: «Нужна помощь» всем в зале или коллеге', async () => {
+    loginAs({ sub: '7', role: 'WAITER', hallId: 1 })
+    const fetchMock = mockFetch({
+      'GET /order/api/staff/requests': [],
+      'GET /order/api/staff/colleagues': [{ userId: 60, name: 'Бек', status: 'ON_SHIFT' }],
+      'POST /order/api/staff/requests': request(9, { type: 'HELP', mine: true, forMe: false }),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<Panel />)
+    await user.click(await screen.findByRole('button', { name: 'Новый запрос' }))
+    await user.selectOptions(screen.getByLabelText('Кому'), await screen.findByRole('option', { name: 'Бек' }))
+    await user.type(screen.getByLabelText('Комментарий (необязательно)'), 'большой стол')
+    await user.click(screen.getByRole('button', { name: 'Отправить' }))
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/staff/requests')).toEqual({ type: 'HELP', toUserId: 60, text: 'большой стол' }))
+  })
+})

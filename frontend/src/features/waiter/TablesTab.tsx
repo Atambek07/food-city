@@ -9,6 +9,7 @@ import { useMoney } from '../../components/useMoney'
 import { minutesSince, PAY_METHODS } from '../staff/roles'
 import { withRegister } from '../staff/cashRegister'
 import { resolveTableToken } from '../staff/StaffOrderForm'
+import { useColleagues } from '../staff/StaffRequests'
 
 type Visit = OrderSchemas['VisitSummary']
 type VisitDetail = OrderSchemas['VisitDetail']
@@ -186,6 +187,7 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
             {v.status === 'CLEANING' && (
               <button type="button" disabled={busy} onClick={() => act.mutate({ path: 'cleaned' })} className="btn btn-ok min-h-12">{t('visit.cleaned')}</button>
             )}
+            {v.mine && v.status !== 'CLOSED' && <Handover visitId={id} />}
             {v.status !== 'CLEANING' && v.status !== 'CLOSED' && (
               <MoveMerge visitId={id} onDone={(next) => {
                 queryClient.setQueryData(['visits', id], next)
@@ -196,6 +198,52 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
         </div>
       )}
     </Dialog>
+  )
+}
+
+/** Передать стол коллеге (R5a): стол сменит ответственного, только когда коллега подтвердит. */
+function Handover({ visitId }: { visitId: number }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [to, setTo] = useState('')
+  const [text, setText] = useState('')
+  const colleagues = useColleagues(open)
+  const send = useMutation({
+    mutationFn: () => api<OrderSchemas['StaffRequestView']>('order', '/api/staff/requests', {
+      method: 'POST', body: JSON.stringify({ type: 'HANDOVER', visitId, toUserId: Number(to), text: text || null }),
+    }),
+    onSuccess: () => {
+      setOpen(false)
+      return queryClient.invalidateQueries({ queryKey: ['staffRequests'] })
+    },
+  })
+  if (!open) {
+    return (
+      <>
+        <button type="button" onClick={() => { send.reset(); setOpen(true) }} className="btn btn-secondary min-h-12">{t('requests.handover')}</button>
+        {send.data && <p role="status" className="rounded-xl bg-st-ready p-3 text-st-ready-ink">{t('requests.handoverSent', { name: send.data.toName })}</p>}
+      </>
+    )
+  }
+  return (
+    <form className="grid gap-2 rounded-xl border border-ink/10 p-3" onSubmit={(e) => { e.preventDefault(); send.mutate() }}>
+      <label className="font-medium">{t('requests.handoverTo')}
+        <select required value={to} onChange={(e) => setTo(e.target.value)} className="field mt-1">
+          <option value="">{t('visit.mergeChoose')}</option>
+          {(colleagues.data ?? []).map((c) => <option key={c.userId} value={c.userId}>{c.name}</option>)}
+        </select>
+      </label>
+      {colleagues.data && colleagues.data.length === 0 && <p className="text-sm text-muted">{t('requests.noColleagues')}</p>}
+      <label className="font-medium">{t('requests.textLabel')}
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} className="field mt-1" />
+      </label>
+      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{send.error.message}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setOpen(false)} className="btn btn-secondary min-h-12">{t('staff.back')}</button>
+        <button type="submit" disabled={send.isPending} className="btn btn-primary min-h-12 flex-1">{t('requests.handoverSend')}</button>
+      </div>
+    </form>
   )
 }
 

@@ -104,6 +104,11 @@ public class TableVisit {
         this.guests = guests == null || more == null ? null : Math.min(100, guests + more);
     }
 
+    /** Передача стола (R5a): ответственный меняется, визит и заказы остаются. */
+    public void handOverTo(Long waiterId) {
+        this.waiterId = waiterId;
+    }
+
     public Long getId() {
         return id;
     }

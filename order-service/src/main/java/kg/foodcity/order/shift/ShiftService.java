@@ -67,7 +67,7 @@ public class ShiftService {
         }
         Number hall = user.getClaim("hallId");
         StaffShift shift = new StaffShift(userId, user.getClaimAsString("role"), hall == null ? null : hall.longValue(),
-                now());
+                user.getClaimAsString("name"), now());
         try {
             shifts.saveAndFlush(shift);
         } catch (DataIntegrityViolationException e) {

@@ -17,11 +17,13 @@ import { SoundUnlock } from '../staff/SoundUnlock'
 import { ShiftBar } from '../staff/ShiftBar'
 import { CashRegisterPicker, withRegister } from '../staff/cashRegister'
 import { TablesTab } from './TablesTab'
+import { StaffRequests, useStaffRequests } from '../staff/StaffRequests'
 
 type Ticket = OrderSchemas['KitchenTicket']
-type Tab = 'tables' | 'ready' | 'table' | 'order'
+type Tab = 'tables' | 'ready' | 'table' | 'order' | 'requests'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'tables', label: 'waiter.tabTables' },
+  { id: 'requests', label: 'waiter.tabRequests' },
   { id: 'ready', label: 'waiter.tabReady' },
   { id: 'table', label: 'waiter.tabTable' },
   { id: 'order', label: 'waiter.tabOrder' },
@@ -54,6 +56,7 @@ export function WaiterPage() {
   }, { onConnect: () => void queryClient.invalidateQueries({ queryKey: ['waiter'] }) })
 
   const count = ready.data?.length ?? 0
+  const requests = useStaffRequests()
   return (
     <StaffShell
       title={t('waiter.title')}
@@ -71,7 +74,7 @@ export function WaiterPage() {
       <nav aria-label={t('waiter.title')} className="flex gap-1 overflow-x-auto bg-white px-2">
         {TABS.map(({ id, label }) => (
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`min-h-12 shrink-0 px-3 font-semibold ${tab === id ? 'border-b-4 border-brand text-brand' : 'text-muted'}`}>
-            {t(label)}{id === 'ready' && count > 0 && ` · ${count}`}
+            {t(label)}{id === 'ready' && count > 0 && ` · ${count}`}{id === 'requests' && requests.incoming > 0 && ` · ${requests.incoming}`}
           </button>
         ))}
       </nav>
@@ -79,6 +82,7 @@ export function WaiterPage() {
         {notice && <p role="status" className="mb-3 rounded-xl bg-st-ready p-3 text-st-ready-ink">{notice}</p>}
         {tab === 'tables' && <TablesTab onAddOrder={(table) => { setOrderTable(table); setTab('order') }} />}
         {tab === 'ready' && <ReadyList tickets={ready.data} query={ready} />}
+        {tab === 'requests' && <StaffRequests query={requests.query} />}
         {tab === 'table' && <TableBill />}
         {tab === 'order' && (
           <StaffOrderForm
