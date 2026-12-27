@@ -7,6 +7,7 @@ import { Dialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
 import { ShiftBar } from './ShiftBar'
+import { bishkekParts, hhmm } from '../../components/bishkekTime'
 
 const url = '/api/staff/chat'
 
@@ -86,7 +87,7 @@ function Conversation({ peer, available }: { peer: string; available: boolean })
       <ol ref={list} role="log" aria-label={t('staffChat.title')} className="grid max-h-[40dvh] grid-cols-1 gap-2 overflow-y-auto">
         {!history.error && history.data?.map(m => (
           <li key={m.id} className="rounded-xl bg-cream p-3 text-ink">
-            <strong>{m.fromName}</strong> <time className="text-sm text-muted" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+            <strong>{m.fromName}</strong> <time className="text-sm text-muted" dateTime={m.createdAt}>{hhmm(bishkekParts(Date.parse(m.createdAt)).minutes)}</time>
             <p className="whitespace-pre-wrap wrap-anywhere">{m.text}</p>
           </li>
         ))}

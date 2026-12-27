@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { useClaims } from '../../auth/RequireRole'
+import { bishkekParts, hhmm } from '../../components/bishkekTime'
 import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
 
@@ -64,7 +65,7 @@ export function StaffRequests({ query }: { query: ReturnType<typeof useStaffRequ
             <p className="font-semibold">{t(`requests.type.${r.type}`)}{r.tableNumber && ` · ${t('staff.table', { n: r.tableNumber })}`}</p>
             <p className="text-sm text-muted">{r.mine ? t('requests.toWho', { name: r.toName ?? t('requests.everyone') }) : t('requests.fromWho', { name: r.fromName })}</p>
             {r.text && <p className="mt-1">«{r.text}»</p>}
-            {r.dueAt && <p className="text-sm text-muted">{t('requests.due', { time: new Date(r.dueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}{r.status === 'ACCEPTED' && ` · ${t('requests.inWork')}`}</p>}
+            {r.dueAt && <p className="text-sm text-muted">{t('requests.due', { time: hhmm(bishkekParts(Date.parse(r.dueAt)).minutes) })}{r.status === 'ACCEPTED' && ` · ${t('requests.inWork')}`}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               {r.forMe && r.type === 'TASK' && r.status === 'OPEN' && (
                 <>
