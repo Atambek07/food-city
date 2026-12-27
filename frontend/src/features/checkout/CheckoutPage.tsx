@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,7 @@ import { useCart } from '../../stores/cart'
 import { saveCartBackup } from '../../stores/cartBackup'
 import { useMyOrders } from '../../stores/myOrders'
 import { useCurrentTable } from '../../stores/table'
+import { usePublicConfig } from '../../api/config'
 import { toCents } from '../menu/money'
 import { cartItems, splitErrors } from '../cart/quote'
 import { preorderDays, preorderSlots } from './slots'
@@ -37,7 +38,10 @@ export function CheckoutPage() {
   const online = useOnline()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const table = useCurrentTable()
+  // ТЗ v1.0 §3: за столом заказ принимает официант; «За столом» у гостя — только если владелец включил QR-заказ
+  const { guestQrOrdering } = usePublicConfig()
+  const currentTable = useCurrentTable()
+  const table = guestQrOrdering ? currentTable : null
   const { lines, clear } = useCart()
   const loggedIn = useAuth((s) => !!s.accessToken)
   // баллы — только клиенту (ТЗ §6.9, AT-14b-loyalty): баланс со счёта, сколько списать — решает гость, лимиты проверяет quote
@@ -57,6 +61,14 @@ export function CheckoutPage() {
   useEffect(() => {
     if (type === 'DINE_IN' && !table) setType('PICKUP')
   }, [type, table])
+  // флаг QR-заказа приходит с сервера после первого рендера: стол появился — один раз выбираем «За столом»
+  const tableDefaulted = useRef(false)
+  useEffect(() => {
+    if (table && !wanted && !tableDefaulted.current) {
+      tableDefaulted.current = true
+      setType('DINE_IN')
+    }
+  }, [table, wanted])
   const [serveToTable, setServeToTable] = useState(true)
   const days = preorderDays()
   const [dayIndex, setDayIndex] = useState(0)

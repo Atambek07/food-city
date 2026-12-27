@@ -1,5 +1,7 @@
 package kg.foodcity.order.order;
 
+import java.util.UUID;
+
 import kg.foodcity.order.notify.PushGateway;
 import kg.foodcity.order.TestcontainersConfiguration;
 import kg.foodcity.order.order.client.CoreClient;
@@ -44,5 +46,7 @@ abstract class OrderApiTestBase {
     @BeforeEach
     void cleanOrders() {
         jdbc.execute("TRUNCATE loyalty_tx, loyalty_account, orders, order_counter, payment, bank_payment, tg_subscription, push_subscription, saved_address RESTART IDENTITY CASCADE");
+        // сценарии v0.4 с заказом гостя за столом по QR; выключенный флаг (по умолчанию) проверяет GuestQrOrderingApiTest
+        jdbc.update("UPDATE setting SET value = 'true' WHERE key = 'guest.qr_ordering.enabled'");
     }
 }

@@ -28,7 +28,7 @@ class SettingDefaultsTest {
         assertThat(settings.getTime(WORKDAY_START)).isEqualTo(LocalTime.of(5, 0));
         assertThat(settings.getBoolean(DELIVERY_ENABLED)).isTrue();
         assertThat(settings.getMoney(DELIVERY_FEE)).isEqualTo(new BigDecimal("150.00"));
-        assertThat(settings.getMoney(DELIVERY_FREE_FROM)).isEqualTo(new BigDecimal("2000.00"));
+        assertThat(settings.getMoney(DELIVERY_FREE_FROM)).isEqualTo(new BigDecimal("1500.00")); // V17, master prompt
         assertThat(settings.getMoney(DELIVERY_MIN_TOTAL)).isEqualTo(new BigDecimal("500.00"));
         assertThat(settings.getDuration(PAYMENT_ONLINE_TIMEOUT)).isEqualTo(Duration.ofMinutes(15));
         assertThat(settings.getInt(CASHIER_UNPAID_PER_PHONE)).isEqualTo(1);
@@ -37,7 +37,8 @@ class SettingDefaultsTest {
         assertThat(settings.getDecimal(LOYALTY_EARN_RATE)).isEqualTo(new BigDecimal("0.03"));
         assertThat(settings.getDecimal(LOYALTY_MAX_SPEND_SHARE)).isEqualTo(new BigDecimal("0.30"));
         assertThat(settings.getDuration(TELEGRAM_SUBSCRIPTION_RETENTION)).isEqualTo(Duration.ofDays(30));
+        assertThat(settings.getBoolean(GUEST_QR_ORDERING_ENABLED)).isFalse(); // V17: заказ в зале принимает официант
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
-        assertThat(SettingKey.values()).hasSize(12);
+        assertThat(SettingKey.values()).hasSize(13);
     }
 }

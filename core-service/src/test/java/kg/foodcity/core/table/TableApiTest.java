@@ -1,6 +1,7 @@
 package kg.foodcity.core.table;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
@@ -272,5 +273,35 @@ class TableApiTest {
         return """
                 {"hallId": %d, "number": "%s", "capacity": %d}
                 """.formatted(hallId, number, capacity);
+    }
+
+    @Test
+    void layoutFieldsAndDemoFlagAreSavedAndValidated() throws Exception {
+        String created = create("""
+                {"hallId": %d, "number": "2-01", "capacity": 4, "seatType": "SOFA_4", "shape": "RECT",
+                 "x": 120.5, "y": 300, "rotation": 90, "width": 40, "height": 24, "demo": true}
+                """.formatted(hall1))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.seatType").value("SOFA_4"))
+                .andExpect(jsonPath("$.shape").value("RECT"))
+                .andExpect(jsonPath("$.x").value(120.5))
+                .andExpect(jsonPath("$.rotation").value(90))
+                .andExpect(jsonPath("$.demo").value(true))
+                .andReturn().getResponse().getContentAsString();
+
+        // без полей планировки: не размещён на плане, поворот 0, не DEMO
+        create(body(hall1, "2-02", 2))
+                .andExpect(jsonPath("$.x").value(nullValue()))
+                .andExpect(jsonPath("$.rotation").value(0))
+                .andExpect(jsonPath("$.demo").value(false));
+
+        mvc.perform(put(URL + "/{id}", idOf(created)).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"hallId": %d, "number": "2-01", "capacity": 4, "x": 1001, "rotation": 360, "width": 0}
+                        """.formatted(hall1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", hasItems("x", "rotation", "width")));
+        create("""
+                {"hallId": %d, "number": "2-03", "capacity": 4, "seatType": "BENCH"}
+                """.formatted(hall1)).andExpect(status().isBadRequest());
     }
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { bodyOf, mockFetch, renderWithProviders } from '../../test/staff'
@@ -70,9 +70,9 @@ describe('CheckoutPage', () => {
 
   it('за столом из QR, оплата официанту — стол в заказе, корзина очищена, переход на статус', async () => {
     useTable.getState().setTable({ qrToken: 'qr-7', number: '1-07', hallName: { kg: '', ru: '1 этаж' } })
-    const fetch = mockFetch({ 'GET /core/api/venues': venues, 'POST /order/api/orders/quote': quote(), 'POST /order/api/orders': order('CASH', null) })
+    const fetch = mockFetch({ 'GET /core/api/venues': venues, 'GET /order/api/config': { guestQrOrdering: true }, 'POST /order/api/orders/quote': quote(), 'POST /order/api/orders': order('CASH', null) })
     renderCheckout()
-    expect(screen.getByRole('radio', { name: 'За столом' })).toBeChecked()
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'За столом' })).toBeChecked())
     await userEvent.click(screen.getByRole('radio', { name: 'Заберу сам на выдаче' }))
     await userEvent.click(screen.getByRole('radio', { name: 'На месте — официанту' }))
     await fillContacts()
@@ -81,6 +81,14 @@ describe('CheckoutPage', () => {
     expect(await screen.findByText('статус')).toBeInTheDocument()
     expect(bodyOf(fetch, 'POST /order/api/orders')).toMatchObject({ type: 'DINE_IN', tableQrToken: 'qr-7', serveToTable: false, paymentMethod: 'CASH' })
     expect(useCart.getState().lines).toHaveLength(0)
+  })
+
+  it('QR-заказ выключен (ТЗ v1.0 §3): гость за столом не видит «За столом», по умолчанию «С собой»', async () => {
+    useTable.getState().setTable({ qrToken: 'qr-7', number: '1-07', hallName: { kg: '', ru: '1 этаж' } })
+    mockFetch({ 'GET /core/api/venues': venues, 'GET /order/api/config': { guestQrOrdering: false }, 'POST /order/api/orders/quote': quote() })
+    renderCheckout()
+    await screen.findByRole('button', { name: /Оформить|Оплатить/ })
+    expect(screen.queryByRole('radio', { name: 'За столом' })).not.toBeInTheDocument()
   })
 
   it('доставка: quote после адреса, стоимость и минимальная сумма от сервера', async () => {
@@ -109,6 +117,7 @@ describe('CheckoutPage', () => {
     const fetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/core/api/venues') return new Response(JSON.stringify(venues))
       if (url === '/order/api/orders/quote') return new Response(JSON.stringify(quote()))
+      if (url === '/order/api/config') return new Response(JSON.stringify({ guestQrOrdering: false }))
       keys.push(new Headers(init?.headers).get('Idempotency-Key')!)
       return answers.shift() ?? new Response(JSON.stringify(order('CASH', null)), { status: 201 })
     })

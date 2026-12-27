@@ -4,7 +4,6 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kg.foodcity.order.audit.AuditService;
@@ -111,12 +110,18 @@ public class CashierService {
      * Лимит неоплаченных на телефон ⚠ {@code cashier.unpaid_per_phone} проверяет {@link OrderService} (AT-04a).
      * Idempotency-Key у кассы не требуется (решение AT-03 №23): каждый запрос — новый ключ.
      */
-    public StaffOrderResponse create(CreateOrderRequest request, Lang headerLang, Jwt cashier) {
+    /** Заказ и признак «создан сейчас» (201) или «повтор Idempotency-Key» (200). */
+    public record Created(StaffOrderResponse order, boolean created) {
+    }
+
+    /** Idempotency-Key обязателен (ТЗ v1.0 §6.7): повтор после обрыва сети не создаёт второй заказ. */
+    public Created create(CreateOrderRequest request, String idempotencyKey, Lang headerLang, Jwt cashier) {
         if (request.paymentMethod() != PaymentMethod.CASH) {
             throw new BadRequestException("Заказ на кассе оплачивается на месте: paymentMethod = CASH");
         }
-        Long id = orderService.create(request, UUID.randomUUID().toString(), headerLang, cashier).order().id();
-        return tx.execute(status -> toResponse(orders.findById(id).orElseThrow()));
+        OrderService.CreateResult result = orderService.create(request, idempotencyKey, headerLang, cashier);
+        Long id = result.order().id();
+        return new Created(tx.execute(status -> toResponse(orders.findById(id).orElseThrow())), result.created());
     }
 
     /** «Оплачено» на кассе: наличные по умолчанию, или карта / QR-терминал. */

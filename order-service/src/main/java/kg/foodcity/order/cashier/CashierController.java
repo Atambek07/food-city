@@ -13,6 +13,7 @@ import kg.foodcity.order.payment.MarkPaidRequest;
 import kg.foodcity.order.payment.Payment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
@@ -23,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -49,13 +49,14 @@ public class CashierController {
         return cashierService.search(q);
     }
 
-    @Operation(summary = "Заказ за гостя (оплата на месте, сразу на кухню)")
+    @Operation(summary = "Заказ за гостя (оплата на месте, сразу на кухню); 201 — создан, 200 — повтор Idempotency-Key")
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public StaffOrderResponse create(@Valid @RequestBody CreateOrderRequest request,
+    public ResponseEntity<StaffOrderResponse> create(@Valid @RequestBody CreateOrderRequest request,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage,
             @AuthenticationPrincipal Jwt cashier) {
-        return cashierService.create(request, Lang.fromHeader(acceptLanguage), cashier);
+        CashierService.Created result = cashierService.create(request, idempotencyKey, Lang.fromHeader(acceptLanguage), cashier);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.order());
     }
 
     @Operation(summary = "Отметить оплату на кассе (по умолчанию наличные)")
