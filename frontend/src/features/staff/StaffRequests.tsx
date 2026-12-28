@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { useClaims } from '../../auth/RequireRole'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
+import { Dialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
 
@@ -37,7 +38,7 @@ export function useColleagues(enabled: boolean) {
  * Запросы (R5a, ТЗ v1.0 §6.5): входящие с действиями, свои открытые (можно отозвать), новый запрос — всем в зале
  * или коллеге. Передачу стола начинают из карточки стола, здесь её принимают или отклоняют.
  */
-export function StaffRequests({ query }: { query: ReturnType<typeof useStaffRequests>['query'] }) {
+export function StaffRequests({ query, compose = true }: { query: ReturnType<typeof useStaffRequests>['query']; compose?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const act = useMutation({
@@ -55,7 +56,7 @@ export function StaffRequests({ query }: { query: ReturnType<typeof useStaffRequ
   const closed = list.filter((r) => !live(r)).slice(0, 10)
   return (
     <div className="grid gap-4">
-      <NewRequest />
+      {compose && <NewRequest />}
       {act.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{act.error.message}</p>}
       <QueryState isLoading={query.isLoading} error={query.error} onRetry={() => void query.refetch()} />
       {query.data && open.length === 0 && <p className="text-muted">{t('requests.empty')}</p>}
@@ -103,6 +104,30 @@ export function StaffRequests({ query }: { query: ReturnType<typeof useStaffRequ
         </section>
       )}
     </div>
+  )
+}
+
+/**
+ * Поручения кассиру и повару от администратора (R6): кнопка в шапке со счётчиком новых, список — в окне.
+ * Писать запросы залу им не нужно: зала у их смены нет.
+ */
+export function StaffTasksButton() {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const { query, incoming } = useStaffRequests()
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}
+        className={`btn min-h-12 ${incoming > 0 ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
+        {t('requests.myTasks')}{incoming > 0 && ` · ${incoming}`}
+      </button>
+      {open && (
+        <Dialog title={t('requests.myTasks')} onClose={() => setOpen(false)}>
+          <StaffRequests query={query} compose={false} />
+          <button type="button" className="btn btn-secondary mt-3 min-h-12" onClick={() => setOpen(false)}>{t('staff.back')}</button>
+        </Dialog>
+      )}
+    </>
   )
 }
 

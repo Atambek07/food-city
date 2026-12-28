@@ -59,11 +59,16 @@ public class FloorService {
     public record FloorTable(VisitSummary visit, String waiterName) {
     }
 
-    public record FloorWaiter(Long userId, String name, StaffShift.Status status, long tables) {
+    /** {@code coverName} — кто подменяет официанта на перерыве (если он назвал подменяющего). */
+    public record FloorWaiter(Long userId, String name, StaffShift.Status status, long tables, String coverName) {
+    }
+
+    /** Кассир или повар на смене: им тоже можно дать поручение (смены у них без зала). */
+    public record FloorStaff(Long userId, String name, String role, StaffShift.Status status) {
     }
 
     public record FloorView(Long hallId, OffsetDateTime at, List<FloorTable> tables, List<FloorWaiter> waiters,
-            List<Alert> alerts, List<RequestView> requests) {
+            List<FloorStaff> staff, List<Alert> alerts, List<RequestView> requests) {
     }
 
     public record Reassign(Long waiterId) {
@@ -75,6 +80,7 @@ public class FloorService {
     private final TableVisitRepository visits;
     private final VenueOrderRepository venueOrders;
     private final StaffShiftRepository shifts;
+    private final ShiftService shiftService;
     private final StaffRequestService requests;
     private final SettingService settings;
     private final AuditService audit;
@@ -83,8 +89,9 @@ public class FloorService {
     private final Clock clock;
 
     public FloorService(VisitService visitService, TableVisitRepository visits, VenueOrderRepository venueOrders,
-            StaffShiftRepository shifts, StaffRequestService requests, SettingService settings, AuditService audit,
-            ApplicationEventPublisher events, OrderNumberService numbers, Clock clock) {
+            StaffShiftRepository shifts, ShiftService shiftService, StaffRequestService requests, SettingService settings,
+            AuditService audit, ApplicationEventPublisher events, OrderNumberService numbers, Clock clock) {
+        this.shiftService = shiftService;
         this.numbers = numbers;
         this.visitService = visitService;
         this.visits = visits;
@@ -177,7 +184,9 @@ public class FloorService {
         int maxTables = settings.getInt(SettingKey.ALERT_WAITER_MAX_TABLES);
         List<FloorWaiter> staff = waiters.values().stream()
                 .map(s -> new FloorWaiter(s.getUserId(), name(s, s.getUserId()), s.getStatus(),
-                        tablesPer.getOrDefault(s.getUserId(), 0L)))
+                        tablesPer.getOrDefault(s.getUserId(), 0L), s.getStatus() == StaffShift.Status.ON_BREAK
+                                ? shiftService.substituteFor(s.getUserId()).map(c -> name(waiters.get(c), c)).orElse(null)
+                                : null))
                 .sorted(Comparator.comparing(FloorWaiter::name)).toList();
         for (FloorWaiter w : staff) {
             if (w.tables() > maxTables) {
@@ -192,7 +201,9 @@ public class FloorService {
                 .map(v -> new FloorTable(v, v.waiterId() == null ? null : name(waiters.get(v.waiterId()), v.waiterId())))
                 .toList();
         List<RequestView> requestViews = hallRequests.stream().map(r -> requests.viewFor(r, me)).toList();
-        return new FloorView(hallId, now, tables, staff, alerts, requestViews);
+        List<FloorStaff> support = shifts.findOpenSupportStaff().stream()
+                .map(s -> new FloorStaff(s.getUserId(), name(s, s.getUserId()), s.getRole(), s.getStatus())).toList();
+        return new FloorView(hallId, now, tables, staff, support, alerts, requestViews);
     }
 
     /** Администратор переназначает стол официанту своего зала на смене: сразу, без подтверждения (ТЗ v1.0 §6.7). */

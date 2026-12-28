@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { bodyOf, loginAs, mockFetch, renderWithProviders } from '../../test/staff'
-import { StaffRequests, useStaffRequests } from './StaffRequests'
+import { StaffRequests, StaffTasksButton, useStaffRequests } from './StaffRequests'
 
 vi.mock('../../ws/useStomp', () => ({ useStomp: vi.fn() }))
 
@@ -62,5 +62,21 @@ describe('Запросы сотрудников (R5a)', () => {
     await user.type(screen.getByLabelText('Комментарий (необязательно)'), 'большой стол')
     await user.click(screen.getByRole('button', { name: 'Отправить' }))
     await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/staff/requests')).toEqual({ type: 'HELP', toUserId: 60, text: 'большой стол' }))
+  })
+
+  it('поручения повару: счётчик в шапке, в окне только список — без формы запроса залу', async () => {
+    loginAs({ sub: '80', role: 'COOK', venueId: 3 })
+    const task = request(9, { type: 'TASK', fromName: 'Админ', toUserId: 80, visitId: null, tableNumber: null, text: 'плов на 1-07 первым', dueAt: new Date().toISOString() })
+    const fetchMock = mockFetch({
+      'GET /order/api/staff/requests': [task],
+      'POST /order/api/staff/requests/9/accept': { ...task, status: 'ACCEPTED' },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<StaffTasksButton />)
+    await user.click(await screen.findByRole('button', { name: 'Поручения · 1' }))
+    expect(screen.getByText('«плов на 1-07 первым»')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Новый запрос' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Принять' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/requests/9/accept' && init?.method === 'POST')).toBe(true))
   })
 })

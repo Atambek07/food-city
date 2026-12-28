@@ -10,6 +10,7 @@ import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
 import { ManagerTabs } from '../manage/ManageCooksPage'
 import { StaffChatButton } from '../staff/StaffChat'
+import { StaffTasksButton } from '../staff/StaffRequests'
 import { StaffShell } from '../staff/StaffShell'
 import { TicketItems } from '../staff/TicketItems'
 import { minutesSince, STATIONS, upsertById } from '../staff/roles'
@@ -129,6 +130,7 @@ export function KitchenPage() {
         <>
           <ManagerTabs />
           <StaffChatButton />
+          {role === 'COOK' && <StaffTasksButton />}
           {role === 'COOK' && <Link to="/stop-list" className="btn border border-cream/60">{t('manage.stopList')}</Link>}
           <label className="flex items-center gap-2">
             {t('kitchen.station')}

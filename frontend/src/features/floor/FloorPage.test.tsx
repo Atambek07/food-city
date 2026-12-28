@@ -17,7 +17,8 @@ const table = (id: number, number: string, x: number) => ({
 const FLOOR = {
   hallId: 1, at: new Date().toISOString(),
   tables: [{ visit: visit(5, '1-07', 'BILL_REQUESTED'), waiterName: 'Айгуль' }],
-  waiters: [{ userId: 7, name: 'Айгуль', status: 'ON_SHIFT', tables: 1 }, { userId: 60, name: 'Бек', status: 'ON_SHIFT', tables: 0 }],
+  waiters: [{ userId: 7, name: 'Айгуль', status: 'ON_BREAK', tables: 1, coverName: 'Бек' }, { userId: 60, name: 'Бек', status: 'ON_SHIFT', tables: 0, coverName: null }],
+  staff: [{ userId: 80, name: 'Нурлан', role: 'COOK', status: 'ON_SHIFT' }],
   alerts: [
     { type: 'STAFF_CALL', severity: 'CRITICAL', visitId: null, tableNumber: null, minutes: 2, refId: 31, who: 'Бек', text: 'гость недоволен' },
     { type: 'BILL_WAITING', severity: 'WARN', visitId: 5, tableNumber: '1-07', minutes: 7, who: 'Айгуль' },
@@ -67,7 +68,8 @@ describe('«Зал» администратора (R6)', () => {
     renderWithProviders(<FloorPage />)
     await user.click(await screen.findByRole('button', { name: /Стол 1-07 · просят счёт/ }))
     const panel = within(screen.getByRole('region', { name: 'Стол 1-07' }))
-    expect(panel.getByText('Айгуль')).toBeInTheDocument()
+    // официант на перерыве — админ видит, кто подменяет
+    expect(panel.getByText('Айгуль · на перерыве, подменяет Бек')).toBeInTheDocument()
     await user.selectOptions(panel.getByLabelText('Передать официанту'), 'Бек · столов: 0')
     await user.click(panel.getByRole('button', { name: 'Переназначить' }))
     await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/admin/visits/5/waiter')).toEqual({ waiterId: 60 }))
@@ -75,9 +77,11 @@ describe('«Зал» администратора (R6)', () => {
     await user.click(screen.getByRole('button', { name: 'Поручить подготовить' }))
     const tasks = within(screen.getByRole('region', { name: 'Поручения и запросы' }))
     expect((tasks.getByLabelText('Что сделать') as HTMLInputElement).value).toMatch(/^Подготовить стол 1-07 к брони \d\d:\d\d$/)
-    await user.selectOptions(tasks.getByLabelText('Кому'), 'Бек')
+    // поручение повару: у его смены нет зала, зал берётся из «Зала»
+    expect(within(tasks.getByRole('group', { name: 'Касса и кухня' })).getByRole('option', { name: 'Нурлан · Повар' })).toBeInTheDocument()
+    await user.selectOptions(tasks.getByLabelText('Кому'), 'Нурлан · Повар')
     await user.click(tasks.getByRole('button', { name: 'Поручить' }))
-    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/admin/tasks')).toMatchObject({ toUserId: 60, dueMinutes: 15, visitId: null }))
+    await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/admin/tasks')).toMatchObject({ toUserId: 80, dueMinutes: 15, visitId: null, hallId: 1 }))
     expect(tasks.getByText(/Бек — в работе/)).toBeInTheDocument()
   })
 })
