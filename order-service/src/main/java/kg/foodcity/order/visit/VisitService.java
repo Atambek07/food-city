@@ -367,6 +367,12 @@ public class VisitService {
         }
     }
 
+    /** R7: сумма и остаток визита для гостевого экрана. */
+    @Transactional(readOnly = true)
+    public VisitSummary summaryOf(TableVisit visit) {
+        return summary(visit, ordersOf(List.of(visit.getId())).getOrDefault(visit.getId(), List.of()), null, null);
+    }
+
     /** R6 «Зал»: активные столы зала для администратора (без «мой стол»). */
     @Transactional(readOnly = true)
     public List<VisitSummary> listHall(Long hallId) {

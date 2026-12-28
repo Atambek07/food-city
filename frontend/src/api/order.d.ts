@@ -611,6 +611,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/guest/tables/{qrToken}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Текущее посещение стола по QR (R7)
+         * @description Без входа. Отдаёт токен текущего визита: обращения гостя идут только к нему, после закрытия стола токен не работает. Комментарии, официант и данные гостей не показываются. Стол не обслуживается или его убирают — 404.
+         */
+        get: operations["guestVisitByTable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guest/visits/{token}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Позвать официанта, попросить счёт или оставить пожелание (R7)
+         * @description Без входа. Адресат — официант стола, на перерыве — подменяющий, не на смене — все официанты зала; «Зал» видит сразу. Открытый вызов или запрос счёта того же типа — возвращается он же. Новое обращение того же типа — не раньше ⚠ guest.call.cooldown после прошлого (иначе 409). GUEST_WISH — текст 1–300 символов. Счёт без заказов или уже оплачен — 409; визит закрыт — 409.
+         */
+        post: operations["guestRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/requests": {
         parameters: {
             query?: never;
@@ -623,7 +663,7 @@ export interface paths {
         put?: never;
         /**
          * Создать запрос; HANDOVER — передать свой стол официанту своего зала (R5a)
-         * @description Только на смене. HANDOVER — только официант и только свой стол, адресат — официант своего зала на смене; один открытый запрос на стол (иначе 409). Без toUserId запрос видят все в зале.
+         * @description Только на смене. Типы GUEST_* создаёт только гость (иначе 400). HANDOVER — только официант и только свой стол, адресат — официант своего зала на смене; один открытый запрос на стол (иначе 409). Без toUserId запрос видят все в зале.
          */
         post: operations["createStaffRequest"];
         delete?: never;
@@ -2476,17 +2516,20 @@ export interface components {
             createdAt: string;
         };
         /**
-         * @description TASK — поручение администратора (R6), ASSIGNED=OPEN → ACCEPTED → DONE | DECLINED
+         * @description TASK — поручение администратора (R6), ASSIGNED=OPEN → ACCEPTED → DONE | DECLINED; GUEST_* — обращение гостя по QR (R7), отправителя-сотрудника нет
          * @enum {string}
          */
-        StaffRequestType: "HANDOVER" | "HELP" | "CALL_ADMIN" | "EXTRA_STAFF" | "ORDER_PROBLEM" | "URGENT" | "TASK";
+        StaffRequestType: "HANDOVER" | "HELP" | "CALL_ADMIN" | "EXTRA_STAFF" | "ORDER_PROBLEM" | "URGENT" | "TASK" | "GUEST_CALL" | "GUEST_BILL" | "GUEST_WISH";
         /** @description Запрос сотрудника (R5a, ТЗ v1.0 §6.5) */
         StaffRequestView: {
             /** Format: int64 */
             id: number;
             type: components["schemas"]["StaffRequestType"];
-            /** Format: int64 */
-            fromUserId: number;
+            /**
+             * Format: int64
+             * @description null — обращение гостя (GUEST_*)
+             */
+            fromUserId: number | null;
             fromName: string;
             /** Format: int64 */
             toUserId?: number | null;
@@ -2514,10 +2557,53 @@ export interface components {
              */
             dueAt?: string | null;
         };
+        /** @description Посещение стола глазами гостя (R7) — без комментариев, официанта и данных гостей */
+        GuestVisit: {
+            /** @description Токен визита для обращений */
+            token: string;
+            tableNumber: string;
+            status: components["schemas"]["VisitStatus"];
+            /** Format: date-time */
+            openedAt: string;
+            items: components["schemas"]["GuestItem"][];
+            total: components["schemas"]["Money"];
+            amountDue: components["schemas"]["Money"];
+            /** @description Обращения гостя к визиту, новые выше (до 10) */
+            calls: components["schemas"]["GuestCall"][];
+        };
+        GuestItem: {
+            /** Format: int64 */
+            id: number;
+            name: components["schemas"]["LocalizedText"];
+            qty: number;
+            lineTotal: components["schemas"]["Money"];
+            /**
+             * @description WAITING — курс ждёт команды официанта; ACCEPTED — принят; COOKING; READY — готово, несут; SERVED — подано
+             * @enum {string}
+             */
+            status: "WAITING" | "ACCEPTED" | "COOKING" | "READY" | "SERVED";
+            /**
+             * Format: date-time
+             * @description Только у COOKING, если кухня указала время
+             */
+            etaAt?: string | null;
+            course: number;
+        };
+        GuestCall: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            type: "GUEST_CALL" | "GUEST_BILL" | "GUEST_WISH";
+            /** @enum {string} */
+            status: "OPEN" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "DONE";
+            /** Format: date-time */
+            createdAt: string;
+            text?: string | null;
+        };
         /** @description Предупреждение «Зала» (R6) — вычисляется из текущего состояния, пороги alert.* ⚠ */
         FloorAlert: {
             /** @enum {string} */
-            type: "BILL_WAITING" | "READY_WAITING" | "ORDER_LATE" | "KITCHEN_ESCALATION" | "NO_ORDER" | "STAFF_CALL" | "HANDOVER_EXPIRED" | "WAITER_OVERLOADED" | "TASK_OVERDUE";
+            type: "BILL_WAITING" | "READY_WAITING" | "ORDER_LATE" | "KITCHEN_ESCALATION" | "NO_ORDER" | "STAFF_CALL" | "HANDOVER_EXPIRED" | "WAITER_OVERLOADED" | "TASK_OVERDUE" | "GUEST_CALL" | "GUEST_BILL" | "GUEST_WISH";
             /** @enum {string} */
             severity: "WARN" | "CRITICAL";
             /** Format: int64 */
@@ -3697,6 +3783,62 @@ export interface operations {
             200: components["responses"]["KitchenTicketOk"];
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    guestVisitByTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                qrToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Посещение */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestVisit"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    guestRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "GUEST_CALL" | "GUEST_BILL" | "GUEST_WISH";
+                    text?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Посещение после обращения */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestVisit"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };

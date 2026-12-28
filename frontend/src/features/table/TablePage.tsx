@@ -7,8 +7,9 @@ import { problemText } from '../../api/problem'
 import { useLocalized } from '../../components/useLocalized'
 import { useTable } from '../../stores/table'
 import { usePublicConfig } from '../../api/config'
+import { GuestVisitPanel } from './GuestVisitPanel'
 
-/** Вход по QR стола `/t/{token}` (ТЗ С1, дизайн V2-QR): стол запоминается; заказ «За столом» — только при включённом QR-заказе (ТЗ v1.0 §3). */
+/** Вход по QR стола `/t/{token}` (ТЗ С1, дизайн V2-QR): стол запоминается; заказ «За столом» — только при включённом QR-заказе (ТЗ v1.0 §3); R7 — посещение, вызов официанта, счёт. */
 export function TablePage() {
   const { t } = useTranslation()
   const l = useLocalized()
@@ -39,6 +40,7 @@ export function TablePage() {
             <h1 className="text-6xl font-semibold tracking-tight tabular-nums text-brand">{table.data.number}</h1>
             <p className="mt-2">{t(guestQrOrdering ? 'table.hint' : 'table.hintWaiter', { hall: l(table.data.hall.name) })}</p>
           </section>
+          <GuestVisitPanel qrToken={tableToken} />
           <Link to="/" className="btn btn-primary min-h-14 text-lg">{t('table.openMenu')}</Link>
         </>
       )}

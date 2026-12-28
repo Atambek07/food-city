@@ -140,7 +140,7 @@ function Alerts({ alerts, onShow }: { alerts: Alert[]; onShow: (table: string) =
               {t(`floor.alert.${a.type}`, { table: a.tableNumber ?? '—', n: a.minutes, who: a.who ?? '—', text: a.text ?? '' })}
               <div className="mt-2 flex flex-wrap gap-2">
                 {a.tableNumber && <button type="button" onClick={() => onShow(a.tableNumber!)} className="btn btn-secondary min-h-10">{t('floor.show')}</button>}
-                {a.type === 'STAFF_CALL' && a.refId != null && (
+                {(a.type === 'STAFF_CALL' || a.type.startsWith('GUEST_')) && a.refId != null && (
                   <button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: a.refId!, action: 'done' })} className="btn btn-ok min-h-10">{t('floor.resolved')}</button>
                 )}
                 {a.type === 'TASK_OVERDUE' && a.refId != null && (

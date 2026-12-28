@@ -16,7 +16,13 @@ import java.time.OffsetDateTime;
 @Table(name = "staff_request")
 public class StaffRequest {
 
-    public enum Type { HANDOVER, HELP, CALL_ADMIN, EXTRA_STAFF, ORDER_PROBLEM, URGENT, TASK }
+    public enum Type { HANDOVER, HELP, CALL_ADMIN, EXTRA_STAFF, ORDER_PROBLEM, URGENT, TASK, GUEST_CALL, GUEST_BILL, GUEST_WISH;
+
+        /** R7: обращение гостя по QR стола — без отправителя-сотрудника. */
+        public boolean guest() {
+            return this == GUEST_CALL || this == GUEST_BILL || this == GUEST_WISH;
+        }
+    }
 
     public enum Status { OPEN, ACCEPTED, DECLINED, EXPIRED, DONE }
 

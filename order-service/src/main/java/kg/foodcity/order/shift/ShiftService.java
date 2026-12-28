@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import kg.foodcity.order.assignment.AssignmentRepository;
 import kg.foodcity.order.audit.AuditService;
@@ -151,6 +152,12 @@ public class ShiftService {
         OffsetDateTime from = date.atStartOfDay(BISHKEK).toOffsetDateTime();
         return views(shifts.findByStartedAtGreaterThanEqualAndStartedAtLessThanOrderByStartedAtDesc(from,
                 from.plusDays(1)));
+    }
+
+    /** R7: кто подменяет официанта на перерыве (если он на перерыве и назвал подменяющего). */
+    public Optional<Long> substituteFor(Long waiterId) {
+        return shifts.findOpen(waiterId).filter(s -> s.getStatus() == StaffShift.Status.ON_BREAK)
+                .flatMap(s -> breaks.findByShiftIdAndEndedAtIsNull(s.getId())).map(ShiftBreak::getSubstituteUserId);
     }
 
     public Map<Long, String> coveredWaiters(Long me) {

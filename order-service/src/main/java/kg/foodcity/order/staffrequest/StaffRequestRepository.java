@@ -31,6 +31,16 @@ public interface StaffRequestRepository extends JpaRepository<StaffRequest, Long
               and r.status = kg.foodcity.order.staffrequest.StaffRequest.Status.OPEN and r.createdAt < :before""")
     List<Long> findOverdueHandoverIds(OffsetDateTime before);
 
+    /** R7: последнее обращение гостя этого типа к визиту — для повторного нажатия и паузы. */
+    Optional<StaffRequest> findFirstByVisitIdAndTypeOrderByCreatedAtDesc(Long visitId, StaffRequest.Type type);
+
+    /** R7: обращения гостя к визиту, новые выше. */
+    @Query("""
+            select r from StaffRequest r
+            where r.visitId = :visitId and r.fromUserId is null
+            order by r.createdAt desc""")
+    List<StaffRequest> findGuestRequests(Long visitId);
+
     /** «Зал» (R6): запросы зала (и без зала) за период — живые и закрытые, новые выше. */
     @Query("""
             select r from StaffRequest r
