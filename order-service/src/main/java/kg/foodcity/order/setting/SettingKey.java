@@ -25,7 +25,9 @@ public enum SettingKey {
     ALERT_BILL_WAIT("alert.bill_wait"),
     ALERT_READY_WAIT("alert.ready_wait"),
     ALERT_NO_ORDER_WAIT("alert.no_order_wait"),
-    ALERT_WAITER_MAX_TABLES("alert.waiter_max_tables");
+    ALERT_WAITER_MAX_TABLES("alert.waiter_max_tables"),
+    GUEST_CALL_COOLDOWN("guest.call.cooldown"),
+    ALERT_GUEST_WAIT("alert.guest_wait");
 
     private final String key;
 

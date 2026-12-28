@@ -46,6 +46,9 @@ class SettingDefaultsTest {
         assertThat(settings.getDuration(ALERT_NO_ORDER_WAIT)).isEqualTo(Duration.ofMinutes(10));
         assertThat(settings.getInt(ALERT_WAITER_MAX_TABLES)).isEqualTo(8);
         assertThat(settings.getDuration(STAFF_TASK_TIMEOUT)).isEqualTo(Duration.ofMinutes(15));
-        assertThat(SettingKey.values()).hasSize(19);
+        // R7 ⚠ пауза между обращениями гостя и порог критичного вызова в «Зале»
+        assertThat(settings.getDuration(GUEST_CALL_COOLDOWN)).isEqualTo(Duration.ofMinutes(2));
+        assertThat(settings.getDuration(ALERT_GUEST_WAIT)).isEqualTo(Duration.ofMinutes(3));
+        assertThat(SettingKey.values()).hasSize(21);
     }
 }

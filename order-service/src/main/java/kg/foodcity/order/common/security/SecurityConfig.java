@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(POST, "/api/reservations/*/push-subscribe").permitAll()
                         // рукопожатие WebSocket открыто: JWT и права на топики проверяет StompAuthInterceptor
                         .requestMatchers("/ws", "/ws/**").permitAll()
+                        .requestMatchers("/api/guest/**").permitAll()
                         .requestMatchers(POST, "/api/reviews").hasRole("CUSTOMER")
                         .requestMatchers("/api/me/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/kitchen/**").hasAnyRole("COOK", "VENUE_MANAGER")

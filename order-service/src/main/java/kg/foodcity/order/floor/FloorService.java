@@ -47,7 +47,7 @@ public class FloorService {
 
     public enum AlertType {
         BILL_WAITING, READY_WAITING, ORDER_LATE, KITCHEN_ESCALATION, NO_ORDER, STAFF_CALL, HANDOVER_EXPIRED,
-        WAITER_OVERLOADED, TASK_OVERDUE
+        WAITER_OVERLOADED, TASK_OVERDUE, GUEST_CALL, GUEST_BILL, GUEST_WISH
     }
 
     public enum Severity { WARN, CRITICAL }
@@ -146,6 +146,7 @@ public class FloorService {
                 }
             }
         }
+        Duration guestWait = settings.getDuration(SettingKey.ALERT_GUEST_WAIT);
         Map<Long, VisitSummary> visitById = active.stream().collect(Collectors.toMap(VisitSummary::id, Function.identity()));
         for (StaffRequest r : hallRequests) {
             String table = r.getVisitId() == null || !visitById.containsKey(r.getVisitId()) ? null
@@ -154,6 +155,12 @@ public class FloorService {
                 alerts.add(new Alert(AlertType.STAFF_CALL,
                         r.getType() == StaffRequest.Type.URGENT ? Severity.CRITICAL : Severity.WARN, r.getVisitId(), table,
                         minutes(r.getCreatedAt(), now), r.getId(), null, r.getFromName(), r.getText()));
+            }
+            // R7: обращение гостя — сразу в ленте, критично после alert.guest_wait ⚠ без ответа
+            if (r.live() && r.getType().guest()) {
+                alerts.add(new Alert(AlertType.valueOf(r.getType().name()),
+                        overdue(r.getCreatedAt(), guestWait, now) ? Severity.CRITICAL : Severity.WARN, r.getVisitId(), table,
+                        minutes(r.getCreatedAt(), now), r.getId(), null, r.getToName(), r.getText()));
             }
             if (r.getType() == StaffRequest.Type.TASK && r.live() && r.getDueAt() != null && now.isAfter(r.getDueAt())) {
                 alerts.add(new Alert(AlertType.TASK_OVERDUE, Severity.WARN, r.getVisitId(), table,

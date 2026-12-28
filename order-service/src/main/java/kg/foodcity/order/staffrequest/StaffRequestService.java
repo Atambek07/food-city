@@ -2,8 +2,10 @@ package kg.foodcity.order.staffrequest;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
@@ -59,6 +61,10 @@ public class StaffRequestService {
         this.clock = clock;
     }
 
+    /** Состояния визита, в которых гость видит стол и может обратиться (не уборка и не закрыт). */
+    public static final Set<VisitStatus> GUEST_VISIBLE = EnumSet.of(VisitStatus.OPEN,
+            VisitStatus.SERVING, VisitStatus.BILL_REQUESTED, VisitStatus.PAID);
+
     public record CreateRequest(Type type, Long toUserId, Long visitId, String text) {
     }
 
@@ -101,6 +107,9 @@ public class StaffRequestService {
         String text = body.text() == null || body.text().isBlank() ? null : body.text().strip();
         if (text != null && text.length() > 500) {
             throw new BadRequestException("Текст длиннее 500 символов");
+        }
+        if (body.type().guest()) {
+            throw new BadRequestException("Это обращение гостя");
         }
         if (body.type() == Type.HANDOVER && !"WAITER".equals(user.getClaimAsString("role"))) {
             throw new ForbiddenException("Передать стол может только официант");
@@ -270,6 +279,51 @@ public class StaffRequestService {
         return view(request, me);
     }
 
+    /**
+     * R7: обращение гостя к визиту по QR. Вызов или счёт уже открыт — возвращается тот же запрос (повторное нажатие);
+     * новое обращение того же типа — не раньше {@code guest.call.cooldown} ⚠ после прошлого. Адресат — официант стола,
+     * на перерыве — его подменяющий, не на смене — все официанты зала.
+     */
+    @Transactional
+    public StaffRequest guestRequest(Long visitId, Type type, String rawText) {
+        if (type == null || !type.guest()) {
+            throw new BadRequestException("Неизвестное обращение");
+        }
+        String text = type != Type.GUEST_WISH || rawText == null || rawText.isBlank() ? null : rawText.strip();
+        if (type == Type.GUEST_WISH && (text == null || text.length() > 300)) {
+            throw new BadRequestException("Напишите пожелание (до 300 символов)");
+        }
+        // строка визита сериализует нажатия гостей одного стола
+        TableVisit visit = visits.findForUpdate(visitId).orElseThrow(() -> new NotFoundException("Посещение не найдено"));
+        if (!GUEST_VISIBLE.contains(visit.getStatus())) {
+            throw new ConflictException("Посещение завершено");
+        }
+        if (type == Type.GUEST_BILL && visit.getStatus() == VisitStatus.PAID) {
+            throw new ConflictException("Счёт уже оплачен");
+        }
+        StaffRequest last = requests.findFirstByVisitIdAndTypeOrderByCreatedAtDesc(visitId, type).orElse(null);
+        if (last != null && last.getStatus() == Status.OPEN && type != Type.GUEST_WISH) {
+            return last;
+        }
+        if (last != null && now().isBefore(last.getCreatedAt().plus(settings.getDuration(SettingKey.GUEST_CALL_COOLDOWN)))) {
+            throw new ConflictException("Только что отправили — повторить можно чуть позже");
+        }
+        Long to = shiftService.substituteFor(visit.getWaiterId()).orElse(visit.getWaiterId());
+        StaffShift target = shifts.findOpen(to).orElse(null);
+        StaffRequest request = new StaffRequest(type, null, "Гость", target == null ? null : to,
+                target == null ? null : nameOrId(target.getUserName(), to), visit.getHallId(), visitId, text, now());
+        requests.saveAndFlush(request);
+        audit.record("GUEST_REQUEST", "staff_request", request.getId(), Map.of("type", type.name(), "visit", visitId));
+        notify(request);
+        return request;
+    }
+
+    /** R7: обращения гостя к визиту — для его экрана. */
+    @Transactional(readOnly = true)
+    public List<StaffRequest> guestRequests(Long visitId) {
+        return requests.findGuestRequests(visitId);
+    }
+
     /** Планировщик: передачи, которые не подтвердили вовремя, — просрочены. */
     @Transactional
     public void expire(Long id) {
@@ -316,9 +370,12 @@ public class StaffRequestService {
         } else if (request.getHallId() != null) {
             events.publishEvent(new WsEvent("/topic/staff-hall/" + request.getHallId(), payload));
         }
-        events.publishEvent(new WsEvent("/topic/staff/" + request.getFromUserId(), payload));
+        if (request.getFromUserId() != null) {
+            events.publishEvent(new WsEvent("/topic/staff/" + request.getFromUserId(), payload));
+        }
         // R6: «Зал» администратора узнаёт о вызовах сразу, остальное — опросом
-        if (request.getType() == Type.CALL_ADMIN || request.getType() == Type.URGENT || request.getType() == Type.TASK) {
+        if (request.getType() == Type.CALL_ADMIN || request.getType() == Type.URGENT || request.getType() == Type.TASK
+                || request.getType().guest()) {
             events.publishEvent(new WsEvent("/topic/admin", payload));
         }
     }

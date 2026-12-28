@@ -13,6 +13,10 @@ public interface TableVisitRepository extends JpaRepository<TableVisit, Long> {
             + " and v.status <> kg.foodcity.order.visit.VisitStatus.CLOSED")
     Optional<TableVisit> findActive(Long hallId, String tableNumber);
 
+    /** R7: id визита по токену гостевой QR-сессии — сущность затем читается с блокировкой, со свежим состоянием. */
+    @Query("select v.id from TableVisit v where v.publicToken = :publicToken")
+    Optional<Long> findIdByPublicToken(String publicToken);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from TableVisit v where v.id = :id")
     Optional<TableVisit> findForUpdate(Long id);

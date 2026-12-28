@@ -21,6 +21,7 @@ const FLOOR = {
   alerts: [
     { type: 'STAFF_CALL', severity: 'CRITICAL', visitId: null, tableNumber: null, minutes: 2, refId: 31, who: 'Бек', text: 'гость недоволен' },
     { type: 'BILL_WAITING', severity: 'WARN', visitId: 5, tableNumber: '1-07', minutes: 7, who: 'Айгуль' },
+    { type: 'GUEST_CALL', severity: 'WARN', visitId: 5, tableNumber: '1-07', minutes: 1, refId: 32, who: 'Айгуль', text: null },
   ],
   requests: [{ id: 40, type: 'TASK', fromUserId: 1, fromName: 'Админ', toUserId: 60, toName: 'Бек', status: 'ACCEPTED', createdAt: new Date().toISOString(), mine: true, forMe: false, text: 'протереть меню', dueAt: new Date(Date.now() + 600_000).toISOString() }],
 }
@@ -47,9 +48,12 @@ describe('«Зал» администратора (R6)', () => {
     const items = await alerts.findAllByRole('listitem')
     expect(items[0]).toHaveTextContent('Срочно: Бек зовёт администратора: «гость недоволен»')
     expect(items[1]).toHaveTextContent('Стол 1-07 ждёт счёт 7 мин · Айгуль')
+    // R7: вызов гостя по QR — тоже закрывается из «Зала»
+    expect(items[2]).toHaveTextContent('Стол 1-07 зовёт официанта 1 мин · Айгуль')
+    expect(within(items[2]).getByRole('button', { name: 'Решено' })).toBeInTheDocument()
     // стол брони 1-07 ещё занят, гость через ~20 мин
     expect(await screen.findByText('Стол ещё занят — подготовьте к брони')).toBeInTheDocument()
-    await user.click(alerts.getByRole('button', { name: 'Решено' }))
+    await user.click(within(items[0]).getByRole('button', { name: 'Решено' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/admin/requests/31/done' && init?.method === 'POST')).toBe(true))
   })
 
