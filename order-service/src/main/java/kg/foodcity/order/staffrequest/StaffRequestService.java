@@ -77,7 +77,8 @@ public class StaffRequestService {
     }
 
     /** R6: поручение администратора сотруднику на смене; срок по умолчанию — {@code staff.task.timeout} ⚠. */
-    public record AssignTask(Long toUserId, Long visitId, String text, Integer dueMinutes) {
+    /** {@code hallId} — зал «Зала», откуда дано поручение: нужен для кассира и повара, у их смены зала нет. */
+    public record AssignTask(Long toUserId, Long visitId, String text, Integer dueMinutes, Long hallId) {
     }
 
     @Transactional(readOnly = true)
@@ -236,16 +237,20 @@ public class StaffRequestService {
         }
         StaffShift target = shifts.findOpen(body.toUserId())
                 .orElseThrow(() -> new ConflictException("Этот сотрудник не на смене"));
+        Long hall = target.getHallId() != null ? target.getHallId() : body.hallId();
         if (body.visitId() != null) {
             TableVisit visit = visits.findById(body.visitId()).orElseThrow(() -> new NotFoundException("Стол не найден"));
             if (visit.getStatus() == VisitStatus.CLOSED) {
                 throw new ConflictException("Стол уже закрыт");
             }
+            if (target.getHallId() == null) {
+                hall = visit.getHallId();
+            }
         }
         OffsetDateTime due = body.dueMinutes() == null ? now().plus(settings.getDuration(SettingKey.STAFF_TASK_TIMEOUT))
                 : now().plusMinutes(body.dueMinutes());
         StaffRequest task = requests.saveAndFlush(StaffRequest.task(ShiftService.userId(admin), admin.getClaimAsString("name"),
-                target.getUserId(), nameOrId(target.getUserName(), target.getUserId()), target.getHallId(), body.visitId(),
+                target.getUserId(), nameOrId(target.getUserName(), target.getUserId()), hall, body.visitId(),
                 text, now(), due));
         audit.record("TASK_ASSIGNED", "staff_request", task.getId(), Map.of("to", target.getUserId()));
         notify(task);

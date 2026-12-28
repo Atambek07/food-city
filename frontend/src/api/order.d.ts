@@ -2638,6 +2638,18 @@ export interface components {
             status: "ON_SHIFT" | "ON_BREAK" | "CLOSED";
             /** Format: int64 */
             tables: number;
+            /** @description Кто подменяет официанта на перерыве */
+            coverName?: string | null;
+        };
+        /** @description Кассир или повар на смене — можно дать поручение */
+        FloorStaff: {
+            /** Format: int64 */
+            userId: number;
+            name: string;
+            /** @enum {string} */
+            role: "CASHIER" | "COOK";
+            /** @enum {string} */
+            status: "ON_SHIFT" | "ON_BREAK" | "CLOSED";
         };
         /** @description Операционный центр «Зал» (R6, ТЗ v1.0 §6.7) */
         FloorView: {
@@ -2647,6 +2659,7 @@ export interface components {
             at: string;
             tables: components["schemas"]["FloorTable"][];
             waiters: components["schemas"]["FloorWaiter"][];
+            staff: components["schemas"]["FloorStaff"][];
             alerts: components["schemas"]["FloorAlert"][];
             /** @description Запросы и поручения зала за сутки */
             requests: components["schemas"]["StaffRequestView"][];
@@ -4153,6 +4166,11 @@ export interface operations {
                     visitId?: number | null;
                     text: string;
                     dueMinutes?: number | null;
+                    /**
+                     * Format: int64
+                     * @description Зал «Зала»; нужен для кассира и повара — у их смены зала нет
+                     */
+                    hallId?: number | null;
                 };
             };
         };

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { TFunction } from 'i18next'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -20,6 +21,14 @@ type Table = Schemas['Table']
 type Reservation = Schemas['Reservation']
 type VisitStatus = FloorTable['visit']['status']
 type Draft = { text: string; visitId?: number }
+type Waiter = Floor['waiters'][number]
+
+/** «Айгуль · на перерыве, подменяет Бек»: админ сразу видит, к кому идти по столу. */
+function waiterLabel(t: TFunction, name: string | null | undefined, w?: Waiter): string {
+  if (!name) return t('floor.noWaiter')
+  if (w?.status !== 'ON_BREAK') return name
+  return `${name} · ${w.coverName ? t('floor.coveredBy', { name: w.coverName }) : t('floor.onBreak')}`
+}
 
 // Цвет — дополнительная подсказка: статус всегда есть и текстом (легенда, список столов)
 const COLORS: Record<VisitStatus | 'FREE' | 'ALERT', string> = {
@@ -60,6 +69,7 @@ export function FloorPage() {
   useStomp('/topic/admin', refresh)
   useStomp(sub ? `/topic/staff/${sub}` : null, refresh)
 
+  const waiterById = new Map((floor.data?.waiters ?? []).map((w) => [w.userId, w]))
   const visitByTable = new Map((floor.data?.tables ?? []).map((x) => [x.visit.tableNumber, x]))
   const alertTables = new Set((floor.data?.alerts ?? []).map((a) => a.tableNumber).filter(Boolean))
   const placed = (tables.data ?? []).filter((x) => x.active)
@@ -85,24 +95,25 @@ export function FloorPage() {
               <li key={k} className="flex items-center gap-1"><span aria-hidden className="inline-block size-4 rounded border" style={{ backgroundColor: COLORS[k] }} />{t(`floor.status.${k}`)}</li>
             ))}
           </ul>
-          <TableList tables={floor.data?.tables ?? []} alerts={alertTables} selected={selected} onSelect={setSelected} />
+          <TableList tables={floor.data?.tables ?? []} waiters={waiterById} alerts={alertTables} selected={selected} onSelect={setSelected} />
         </section>
         <aside className="grid content-start gap-4">
           <Alerts alerts={floor.data?.alerts ?? []} onShow={setSelected} />
           {selected && (
-            <TablePanel number={selected} entry={visitByTable.get(selected)} waiters={floor.data?.waiters ?? []}
+            <TablePanel number={selected} entry={visitByTable.get(selected)} waiters={floor.data?.waiters ?? []} waiterById={waiterById}
               onTask={(visitId) => setDraft({ text: '', visitId })} />
           )}
           <Bookings list={(bookings.data ?? []).filter((r) => r.hallId === hallId)} tables={tables.data ?? []}
             busy={(number) => visitByTable.has(number)} onPrepare={(text) => setDraft({ text })} />
-          <Tasks key={JSON.stringify(draft ?? null)} draft={draft} requests={floor.data?.requests ?? []} waiters={floor.data?.waiters ?? []} />
+          <Tasks key={JSON.stringify(draft ?? null)} draft={draft} hallId={hallId} requests={floor.data?.requests ?? []}
+            waiters={floor.data?.waiters ?? []} staff={floor.data?.staff ?? []} />
         </aside>
       </main>
     </StaffShell>
   )
 }
 
-function TableList({ tables, alerts, selected, onSelect }: { tables: FloorTable[]; alerts: Set<string | null | undefined>; selected?: string; onSelect: (n: string) => void }) {
+function TableList({ tables, waiters, alerts, selected, onSelect }: { tables: FloorTable[]; waiters: Map<number, Waiter>; alerts: Set<string | null | undefined>; selected?: string; onSelect: (n: string) => void }) {
   const { t } = useTranslation()
   const money = useMoney()
   if (tables.length === 0) return <p className="text-muted">{t('floor.noTables')}</p>
@@ -113,7 +124,7 @@ function TableList({ tables, alerts, selected, onSelect }: { tables: FloorTable[
           <button type="button" aria-pressed={selected === v.tableNumber} onClick={() => onSelect(v.tableNumber)}
             className={`w-full rounded-xl bg-white p-3 text-left aria-pressed:ring-4 aria-pressed:ring-brand ${alerts.has(v.tableNumber) ? 'border-2 border-st-cancel' : ''}`}>
             <span className="font-semibold">{t('staff.table', { n: v.tableNumber })}</span> · {t(`floor.status.${v.status}`)}
-            <span className="block text-sm text-muted">{waiterName ?? t('floor.noWaiter')} · {t('floor.guests', { n: v.guests ?? 0 })} · {money(v.amountDue)}</span>
+            <span className="block text-sm text-muted">{waiterLabel(t, waiterName, v.waiterId == null ? undefined : waiters.get(v.waiterId))} · {t('floor.guests', { n: v.guests ?? 0 })} · {money(v.amountDue)}</span>
           </button>
         </li>
       ))}
@@ -155,7 +166,7 @@ function Alerts({ alerts, onShow }: { alerts: Alert[]; onShow: (table: string) =
   )
 }
 
-function TablePanel({ number, entry, waiters, onTask }: { number: string; entry?: FloorTable; waiters: Floor['waiters']; onTask: (visitId: number) => void }) {
+function TablePanel({ number, entry, waiters, waiterById, onTask }: { number: string; entry?: FloorTable; waiters: Floor['waiters']; waiterById: Map<number, Waiter>; onTask: (visitId: number) => void }) {
   const { t } = useTranslation()
   const money = useMoney()
   const queryClient = useQueryClient()
@@ -172,7 +183,7 @@ function TablePanel({ number, entry, waiters, onTask }: { number: string; entry?
         <>
           <dl className="grid grid-cols-2 gap-1 text-sm">
             <dt className="text-muted">{t('floor.statusLabel')}</dt><dd>{t(`floor.status.${v.status}`)}</dd>
-            <dt className="text-muted">{t('floor.waiter')}</dt><dd>{entry.waiterName ?? t('floor.noWaiter')}</dd>
+            <dt className="text-muted">{t('floor.waiter')}</dt><dd>{waiterLabel(t, entry.waiterName, v.waiterId == null ? undefined : waiterById.get(v.waiterId))}</dd>
             <dt className="text-muted">{t('floor.guestsLabel')}</dt><dd>{v.guests ?? '—'}</dd>
             <dt className="text-muted">{t('floor.opened')}</dt><dd>{hhmm(bishkekParts(Date.parse(v.openedAt)).minutes)}</dd>
             <dt className="text-muted">{t('floor.orders')}</dt><dd>{v.ordersCount}</dd>
@@ -235,13 +246,13 @@ function Bookings({ list, tables, busy, onPrepare }: { list: Reservation[]; tabl
 }
 
 /** Поручения и прочие запросы зала. Черновик из панели стола или брони задаёт начальные значения (форма пересоздаётся по key). */
-function Tasks({ requests, waiters, draft }: { requests: Request[]; waiters: Floor['waiters']; draft?: Draft }) {
+function Tasks({ requests, waiters, staff, hallId, draft }: { requests: Request[]; waiters: Floor['waiters']; staff: Floor['staff']; hallId?: number; draft?: Draft }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [form, setForm] = useState({ to: '', text: draft?.text ?? '', due: '15', visitId: draft?.visitId })
   const create = useMutation({
     mutationFn: () => api<Request>('order', '/api/admin/tasks', {
-      method: 'POST', body: JSON.stringify({ toUserId: Number(form.to), text: form.text, dueMinutes: Number(form.due), visitId: form.visitId ?? null }),
+      method: 'POST', body: JSON.stringify({ toUserId: Number(form.to), text: form.text, dueMinutes: Number(form.due), visitId: form.visitId ?? null, hallId: hallId ?? null }),
     }),
     onSuccess: () => { setForm({ to: '', text: '', due: '15', visitId: undefined }); return queryClient.invalidateQueries({ queryKey: ['floor'] }) },
   })
@@ -259,7 +270,14 @@ function Tasks({ requests, waiters, draft }: { requests: Request[]; waiters: Flo
         <label className="font-medium">{t('floor.taskTo')}
           <select required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} className="field mt-1">
             <option value="">{t('visit.mergeChoose')}</option>
-            {waiters.map((w) => <option key={w.userId} value={w.userId}>{w.name}</option>)}
+            <optgroup label={t('floor.groupWaiters')}>
+              {waiters.map((w) => <option key={w.userId} value={w.userId}>{w.name}{w.status === 'ON_BREAK' ? ` · ${t('floor.onBreak')}` : ''}</option>)}
+            </optgroup>
+            {staff.length > 0 && (
+              <optgroup label={t('floor.groupStaff')}>
+                {staff.map((s) => <option key={s.userId} value={s.userId}>{s.name} · {t(`role.${s.role}`)}{s.status === 'ON_BREAK' ? ` · ${t('floor.onBreak')}` : ''}</option>)}
+              </optgroup>
+            )}
           </select>
         </label>
         <label className="font-medium">{t('floor.taskText')}

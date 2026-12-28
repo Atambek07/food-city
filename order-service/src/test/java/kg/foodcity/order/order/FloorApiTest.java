@@ -162,6 +162,36 @@ class FloorApiTest extends OrderApiTestBase {
         as(BEK, json(post("/api/admin/tasks"), "{\"toUserId\":7,\"text\":\"x\"}")).andExpect(status().isForbidden());
     }
 
+    @Test
+    void cookAndCashierGetTasksAndBreakCoverIsShown() throws Exception {
+        String cook = TestJwt.access("80", "COOK", Map.of("venueId", 3L, "name", "Повар Нурлан"));
+        String cashier = TestJwt.access("81", "CASHIER", Map.of("name", "Кассир Жылдыз"));
+        as(cook, post("/api/staff/shifts/start")).andExpect(status().isOk());
+        as(cashier, post("/api/staff/shifts/start")).andExpect(status().isOk());
+        as(ADMIN, get(FLOOR)).andExpect(jsonPath("$.staff", hasSize(2)))
+                .andExpect(jsonPath("$.staff[?(@.userId == 80)].role").value("COOK"))
+                .andExpect(jsonPath("$.staff[?(@.userId == 81)].name").value("Кассир Жылдыз"));
+
+        // у смены повара нет зала: поручение берёт зал «Зала», иначе админ его не увидит
+        long task = idOf(as(ADMIN, json(post("/api/admin/tasks"), "{\"toUserId\":80,\"text\":\"плов на 1-07 первым\",\"hallId\":1}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.toName").value("Повар Нурлан")));
+        as(cook, get("/api/staff/requests")).andExpect(jsonPath("$[0].id").value(task))
+                .andExpect(jsonPath("$[0].forMe").value(true));
+        as(cook, post("/api/staff/requests/" + task + "/accept")).andExpect(jsonPath("$.status").value("ACCEPTED"));
+        as(ADMIN, get(FLOOR)).andExpect(jsonPath("$.requests[?(@.id == " + task + ")].status").value("ACCEPTED"));
+        // поручение по столу — зал стола
+        long visit = openTable();
+        long byTable = idOf(as(ADMIN, json(post("/api/admin/tasks"), "{\"toUserId\":81,\"visitId\":" + visit + ",\"text\":\"чек\"}"))
+                .andExpect(status().isCreated()));
+        assertThat(jdbc.queryForObject("SELECT hall_id FROM staff_request WHERE id = ?", Long.class, byTable)).isEqualTo(1L);
+
+        // Айгуль на перерыве, подменяет Бек — админ видит, к кому идти
+        as(AIGUL, json(post("/api/staff/shifts/break/start"), "{\"substituteUserId\":60}")).andExpect(status().isOk());
+        as(ADMIN, get(FLOOR)).andExpect(jsonPath("$.waiters[?(@.userId == 7)].status").value("ON_BREAK"))
+                .andExpect(jsonPath("$.waiters[?(@.userId == 7)].coverName").value("Бек"))
+                .andExpect(jsonPath("$.waiters[?(@.userId == 60)].coverName").value(org.hamcrest.Matchers.contains((Object) null)));
+    }
+
     private long openTable() throws Exception {
         return idOf(as(AIGUL, json(post("/api/visits"), "{\"tableQrToken\":\"qr-1-07\",\"guests\":2}"))
                 .andExpect(status().isCreated()), "$.visit.id");
