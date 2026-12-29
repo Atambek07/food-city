@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas, type Schemas } from '../../api/client'
@@ -57,6 +57,16 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
   // R3b: курс подачи по строке корзины (0 — сразу); только заказ за столом
   const [courses, setCourses] = useState<Record<string, number>>({})
   const [search, setSearch] = useState('')
+  // плашка «К заказу» нужна, пока сама корзина не на экране
+  const cartRef = useRef<HTMLFormElement>(null)
+  const [cartVisible, setCartVisible] = useState(false)
+  useEffect(() => {
+    const el = cartRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setCartVisible(e.isIntersecting))
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   const cashAccepted = useCashAccepted()
   // за столом имя гостя не нужно: без него заказ подписываем столом (сервер требует имя)
   const nameOptional = type === 'DINE_IN' || external
@@ -112,7 +122,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
 
   return (
     <div className="grid gap-4 pb-20 lg:grid-cols-[3fr_2fr] lg:items-start lg:pb-0">
-      <section aria-label={t('staffOrder.venue')}>
+      <section aria-label={t('staffOrder.venue')} className="min-w-0">
         <QueryState isLoading={venues.isLoading} error={venues.error} onRetry={() => void venues.refetch()} />
         <div role="group" aria-label={t('staffOrder.venue')} className="flex flex-wrap gap-2">
           {venues.data?.map((v) => (
@@ -146,7 +156,8 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
       <form
         id="staff-cart"
         aria-label={t('staffOrder.cart')}
-        className="grid scroll-mt-4 content-start gap-3 rounded-2xl bg-white p-4 lg:sticky lg:top-4"
+        ref={cartRef}
+        className="grid min-w-0 scroll-mt-4 content-start gap-3 rounded-2xl bg-white p-4 lg:sticky lg:top-4"
         onSubmit={(e) => {
           e.preventDefault()
           submit.mutate()
@@ -156,8 +167,10 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
         {lines.length === 0 && <p className="text-muted">{t('staffOrder.emptyCart')}</p>}
         <ul className="grid gap-1">
           {lines.map((line) => (
-            <li key={line.key} className="flex items-center gap-2">
-              <span className="flex-1">{l(line.name)}{line.optionNames.length > 0 && <span className="block text-sm text-muted">{line.optionNames.map((n) => l(n)).join(', ')}</span>}</span>
+            <li key={line.key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="min-w-[8rem] flex-1">{l(line.name)}{line.optionNames.length > 0 && <span className="block text-sm text-muted">{line.optionNames.map((n) => l(n)).join(', ')}</span>}</span>
+              {/* курс, −, количество, + — одной группой: на узком экране переносится целиком, а не по одной кнопке */}
+              <span className="ml-auto flex items-center gap-2">
               {type === 'DINE_IN' && (
                 <select aria-label={`${t('course.label')} · ${l(line.name)}`} value={courses[line.key] ?? 0} onChange={(e) => setCourses((c) => ({ ...c, [line.key]: Number(e.target.value) }))} className="field w-auto py-1">
                   {[0, 1, 2, 3].map((n) => <option key={n} value={n}>{t(`course.c${n}`)}</option>)}
@@ -166,6 +179,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
               <button type="button" aria-label={`− ${l(line.name)}`} onClick={() => setQty(line.key, line.qty - 1)} className="btn btn-secondary w-11 px-0">−</button>
               <span className="w-6 text-center tabular-nums">{line.qty}</span>
               <button type="button" aria-label={`+ ${l(line.name)}`} onClick={() => setQty(line.key, line.qty + 1)} className="btn btn-secondary w-11 px-0">+</button>
+              </span>
             </li>
           ))}
         </ul>
@@ -201,7 +215,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
         <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
       </form>
       {/* на телефоне корзина под всем меню: плашка внизу ведёт к ней */}
-      {lines.length > 0 && (
+      {lines.length > 0 && !cartVisible && (
         <a href="#staff-cart" className="btn btn-primary fixed inset-x-4 bottom-4 z-10 min-h-13 justify-between shadow-lg lg:hidden">
           <span>{t('staffOrder.toCart', { count: lines.reduce((n, x) => n + x.qty, 0) })}</span>
           <span className="tabular-nums">{t('money', { value: fromCents(cartTotalCents(lines)) })}</span>
