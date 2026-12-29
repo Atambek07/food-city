@@ -13,7 +13,7 @@ export const ROLE_PATHS: Record<string, string[]> = {
   VENUE_MANAGER: ['/kitchen', '/stop-list', '/manage'],
   WAITER: ['/waiter'],
   CASHIER: ['/cashier'],
-  ADMIN: ['/admin', '/cashier/bookings'],
+  ADMIN: ['/admin', '/floor', '/cashier/bookings'],
 }
 
 export function nextForRole(next: string | null, role: string): string | null {
