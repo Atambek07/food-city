@@ -81,6 +81,22 @@ describe('StatusPage', () => {
     expect(screen.queryByRole('link', { name: 'Уведомления в Telegram' })).not.toBeInTheDocument()
   })
 
+  it('доставка: шаги «принят → готовим ≈ N мин → …», наличные — «Оплата при получении», в «Готово» — курьеру, а не на выдачу', async () => {
+    mockFetch({
+      'GET /order/api/orders/tok': order({ type: 'DELIVERY', tableNumber: null, serveToTable: false, paymentMethod: 'CASH', paymentStatus: 'UNPAID',
+        venueOrders: [vo(1, 'KESE', 'COOKING', { etaMinutes: 25 }), vo(2, 'Tez Tez', 'READY')] }),
+    })
+    renderStatus()
+    const stages = within(await screen.findByRole('region', { name: 'Этапы' }))
+    expect(stages.getByText('Заказ принят')).toBeInTheDocument()
+    expect(stages.getByText('Готовим').closest('li')).toHaveTextContent('~25 мин')
+    expect(stages.getByText('Готовим')).toHaveTextContent('сейчас')
+    expect(screen.getByText(/Оплата при получении · Наличные/)).toBeInTheDocument()
+    expect(screen.queryByText('Не оплачен', { exact: false })).not.toBeInTheDocument()
+    expect(screen.getByText('Готово — передаём курьеру')).toBeInTheDocument()
+    expect(screen.queryByText(/на выдаче/)).not.toBeInTheDocument()
+  })
+
   it('404 — ошибка, без подписки на топик', async () => {
     mockFetch({})
     renderStatus()

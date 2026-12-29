@@ -28,6 +28,10 @@ describe('переводы KG/RU', () => {
     expect(Object.entries(kgKeys).filter(([, value]) => !value.trim()).map(([key]) => key)).toEqual([])
   })
 
+  it('в KG нет заглушек «⚠ русский текст»: KG — основной язык гостя', () => {
+    expect(Object.keys(kgKeys).filter((key) => kgKeys[key].includes('⚠') && !ruKeys[key]?.includes('⚠'))).toEqual([])
+  })
+
   it('подстановки {{…}} в KG те же, что в RU', () => {
     expect(Object.keys(kgKeys).filter((key) => vars(kgKeys[key]) !== vars(ruKeys[key]))).toEqual([])
   })

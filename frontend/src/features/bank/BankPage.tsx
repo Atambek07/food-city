@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { problemText } from '../../api/problem'
@@ -36,7 +36,13 @@ export function BankPage() {
       <main className="mx-auto mt-4 max-w-md rounded-2xl bg-white p-6 shadow">
         <h1 className="text-xl font-semibold">{t('bank.title')}</h1>
         {payment.isLoading && <p role="status" className="mt-4 text-slate-600">{t('app.loading')}</p>}
-        {payment.error && <p role="alert" className="mt-4">{problemText(payment.error, t)}</p>}
+        {payment.error && (
+          <div role="alert" className="mt-4">
+            <p>{problemText(payment.error, t)}</p>
+            {/* банк «чужой», но тупика быть не должно: устаревшая ссылка ведёт обратно в Food City */}
+            <Link to="/" className="mt-3 inline-flex min-h-11 items-center font-semibold underline">{t('app.home')}</Link>
+          </div>
+        )}
         {p && (
           <>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">

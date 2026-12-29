@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { Stages, type Stage } from '../../components/Stages'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
@@ -12,7 +13,7 @@ import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
 import { CANCELLABLE, FINAL, formatDate, icsFile, minutesOf, NO_SHOW_AFTER_MIN, refundDeadline, REFUND_BEFORE_H, type Reservation } from './rules'
 
-type Step = { key: string; title: string; sub: string; state: 'done' | 'now' | 'next' }
+type Step = Stage
 
 /**
  * Бронь по секретной ссылке `/b/{token}` (эталоны V2-Book5, V2-BookEnded): этапы, оплата депозита, .ics, Telegram,
@@ -86,24 +87,7 @@ export function ReservationPage() {
         <Link to={`/o/${encodeURIComponent(r.preorderToken)}`} className="btn btn-secondary">{t('booking.preorderLink')}</Link>
       )}
 
-      <section aria-label={t('booking.stages')} className="grid gap-3 rounded-2xl bg-white p-4">
-        <ol className="grid gap-3">
-          {steps(r, t, money, lang).map((s) => (
-            <li key={s.key} className="flex items-start gap-3">
-              <span aria-hidden="true" className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${
-                s.state === 'done' ? 'bg-st-ready-ink' : s.state === 'now' ? 'border-[3px] border-brand bg-white' : 'border-2 border-st-new bg-white'}`}>
-                {s.state === 'done' ? '✓' : ''}
-              </span>
-              <span className="flex flex-col">
-                <span className={`font-semibold ${s.state === 'now' ? 'text-brand' : s.state === 'next' ? 'text-muted' : ''}`}>
-                  {s.title}<span className="sr-only"> — {t(`booking.stage.${s.state}`)}</span>
-                </span>
-                <span className="text-sm text-muted">{s.sub}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <Stages label={t('booking.stages')} stages={steps(r, t, money, lang)} />
 
       {/* ⚠ «Как пройти» и «Позвонить» из эталона — нет адреса и телефона заведения в API */}
       <a href={ics} download="food-city-booking.ics" className="btn btn-secondary min-h-14">{t('booking.calendar')}</a>

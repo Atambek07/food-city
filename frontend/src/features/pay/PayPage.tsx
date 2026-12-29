@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { problemText } from '../../api/problem'
+import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
 import { StaleBanner } from '../../components/StaleBanner'
 import { restoreLines } from '../../stores/cart'
@@ -83,12 +84,8 @@ export function PayPage() {
       <p className="text-sm font-medium text-muted">{order.data ? t('pay.order', { number: order.data.number }) : t('pay.title')}</p>
       {payment.data && <h1 className="text-5xl font-semibold tracking-tight tabular-nums">{money(payment.data.amount)}</h1>}
       {payment.isLoading && <p role="status" className="text-muted">{t('app.loading')}</p>}
-      {payment.error && (
-        <div role="alert">
-          <p>{problemText(payment.error, t)}</p>
-          <button type="button" onClick={() => void payment.refetch()} className="btn btn-primary mt-3">{t('app.retry')}</button>
-        </div>
-      )}
+      {/* 404 — ссылка устарела: повтор не поможет, QueryState уводит на главную */}
+      <QueryState isLoading={false} error={payment.error} onRetry={() => void payment.refetch()} />
 
       {status === 'PENDING' && (
         <>

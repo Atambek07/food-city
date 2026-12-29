@@ -33,4 +33,9 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 })
 
+// <html lang> по языку интерфейса (BCP 47: кыргызский — ky): скринридер читает KG кыргызским голосом, переносы и поиск — тоже
+const syncHtmlLang = (lng: string) => { document.documentElement.lang = lng === 'kg' ? 'ky' : 'ru' }
+syncHtmlLang(i18n.language)
+i18n.on('languageChanged', syncHtmlLang)
+
 export default i18n

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
@@ -9,6 +10,7 @@ import { Dialog } from '../../components/Dialog'
 import { PushButton } from '../../components/PushButton'
 import { QueryState } from '../../components/QueryState'
 import { StaleBanner } from '../../components/StaleBanner'
+import { Stages, type Stage } from '../../components/Stages'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
@@ -87,7 +89,8 @@ export function StatusPage() {
   return (
     <main className="grid gap-4 p-4 pb-10">
       <header className="text-center">
-        <p className="text-sm font-medium text-muted">{t(`payStatus.${o.paymentStatus}`)} · {where}</p>
+        {/* «Не оплачен» при наличных читалось как проблема: гость платит при получении — так и пишем */}
+        <p className="text-sm font-medium text-muted">{o.paymentStatus === 'UNPAID' && o.paymentMethod !== 'ONLINE' ? t('status.payOnReceipt', { method: t(`payMethod.${o.paymentMethod}`) }) : t(`payStatus.${o.paymentStatus}`)} · {where}</p>
         <h1 className="ticket mt-2 text-5xl font-semibold tracking-tight tabular-nums text-brand">{o.number}</h1>
         <p className="mt-3 font-medium">{cancelled ? t('status.cancelled') : <HowToGet order={o} />}</p>
         {cancelled && o.cancelReason && <p className="mt-1">{t('staff.reason')}: {o.cancelReason}</p>}
@@ -96,6 +99,8 @@ export function StatusPage() {
       {o.status === 'AWAITING_PAYMENT' && o.paymentMethod === 'ONLINE' && o.paymentId && (
         <Link to={`/pay/${o.paymentId}?token=${encodeURIComponent(token)}`} className="btn btn-primary min-h-14 text-lg">{t('status.payNow', { total: money(o.total) })}</Link>
       )}
+
+      {o.type === 'DELIVERY' && !cancelled && <Stages label={t('booking.stages')} stages={deliveryStages(o, t)} />}
 
       {live.failed && <StaleBanner onCheck={() => { live.reconnect(); void order.refetch() }} />}
 
@@ -117,7 +122,7 @@ export function StatusPage() {
               </span>
             </p>
             <p className="mt-1 text-sm">{v.items.map((i) => (i.qty > 1 ? `${l(i.name)} ×${i.qty}` : l(i.name))).join(', ')}</p>
-            {v.status === 'READY' && <p className="mt-1 text-sm font-semibold">{o.type === 'DINE_IN' && o.serveToTable ? t('status.readyServe') : t('status.readyPickup')}</p>}
+            {v.status === 'READY' && <p className="mt-1 text-sm font-semibold">{o.type === 'DELIVERY' ? t('status.readyCourier') : o.type === 'DINE_IN' && o.serveToTable ? t('status.readyServe') : t('status.readyPickup')}</p>}
             {v.status === 'CANCELLED' && !cancelled && <p className="mt-1 text-sm font-semibold">{t('status.venueCancelled')}</p>}
             {v.status === 'CANCELLED' && v.cancelReason && v.cancelReason !== o.cancelReason && <p className="mt-1 text-sm">{t('staff.reason')}: {v.cancelReason}</p>}
           </li>
@@ -145,7 +150,8 @@ export function StatusPage() {
 
       {canCancel && (
         <>
-          <button type="button" onClick={() => setConfirmCancel(true)} className="btn border border-st-cancel-ink text-st-cancel-ink">{t('status.cancel')}</button>
+          {/* экран ожидания успокаивает, а не зовёт отменить: отмена — тихая ссылка, как у брони */}
+          <button type="button" onClick={() => setConfirmCancel(true)} className="mx-auto inline-flex min-h-11 items-center font-semibold text-st-cancel-ink underline underline-offset-4">{t('status.cancel')}</button>
           <p className="-mt-2 text-center text-sm text-muted">{t('status.cancelHint')}</p>
         </>
       )}
@@ -171,8 +177,25 @@ function HowToGet({ order }: { order: Order }) {
     const at = bishkekParts(Date.parse(order.scheduledAt))
     return <>{t('status.scheduled', { time: hhmm(at.minutes), date: at.date.split('-').reverse().slice(0, 2).join('.') })}</>
   }
-  if (order.type === 'DELIVERY') return <>{t(`orderStatus.${order.status}`)}</>
+  if (order.type === 'DELIVERY') return <>{t('status.deliveryHow')}</>
   return <>{t('status.pickup')}</>
+}
+
+const DELIVERY_FLOW = ['AWAITING_PAYMENT', 'ACTIVE', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'COMPLETED'] as const
+
+/** Доставка по шагам: принят → готовим (≈ N мин) → передаём курьеру → в пути → доставлен. */
+export function deliveryStages(order: Order, t: TFunction): Stage[] {
+  const at = Math.max(0, DELIVERY_FLOW.indexOf(order.status as (typeof DELIVERY_FLOW)[number]))
+  const eta = Math.max(0, ...order.venueOrders.filter((v) => v.status === 'COOKING').map((v) => v.etaMinutes ?? 0))
+  const rows: Omit<Stage, 'state'>[] = [
+    { key: 'accepted', title: t('status.stAccepted'), sub: order.status === 'AWAITING_PAYMENT' ? t('status.stAwaitingPay') : undefined },
+    { key: 'cooking', title: t('status.stCooking'), sub: eta ? t('status.eta', { minutes: eta }) : undefined },
+    { key: 'courier', title: t('status.stCourier') },
+    { key: 'onWay', title: t('status.stOnWay'), sub: order.delivery?.courier ? t('status.courierName', { name: order.delivery.courier.name }) : undefined },
+    { key: 'delivered', title: t('status.stDelivered') },
+  ]
+  // этап i: 0 — принят, далее по статусу заказа; COMPLETED — все готово
+  return rows.map((r, i) => ({ ...r, state: order.status === 'COMPLETED' || i < at ? 'done' : i === at ? 'now' : 'next' }))
 }
 
 /** Вибрация, когда точка перешла в «Готово» (дизайн V2-Status ②). */
