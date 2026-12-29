@@ -192,7 +192,7 @@ function TablePanel({ number, entry, waiters, waiterById, onTask }: { number: st
           <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); reassign.mutate() }}>
             <label className="font-medium">{t('floor.reassignTo')}
               <select required value={to} onChange={(e) => setTo(e.target.value)} className="field mt-1">
-                <option value="">{t('visit.mergeChoose')}</option>
+                <option value="">{t('floor.chooseStaff')}</option>
                 {waiters.filter((w) => w.userId !== v.waiterId).map((w) => (
                   <option key={w.userId} value={w.userId}>{w.name} · {t('floor.tablesCount', { n: w.tables })}{w.status === 'ON_BREAK' ? ` · ${t('floor.onBreak')}` : ''}</option>
                 ))}
@@ -269,7 +269,7 @@ function Tasks({ requests, waiters, staff, hallId, draft }: { requests: Request[
       <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
         <label className="font-medium">{t('floor.taskTo')}
           <select required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} className="field mt-1">
-            <option value="">{t('visit.mergeChoose')}</option>
+            <option value="">{t('floor.chooseStaff')}</option>
             <optgroup label={t('floor.groupWaiters')}>
               {waiters.map((w) => <option key={w.userId} value={w.userId}>{w.name}{w.status === 'ON_BREAK' ? ` · ${t('floor.onBreak')}` : ''}</option>)}
             </optgroup>

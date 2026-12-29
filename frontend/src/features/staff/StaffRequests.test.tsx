@@ -28,7 +28,7 @@ describe('Запросы сотрудников (R5a)', () => {
     expect(await screen.findByText('Передача стола · Стол 1-07')).toBeInTheDocument()
     expect(screen.getByText('От: Айгуль')).toBeInTheDocument()
     expect(screen.getByText('«ухожу на обед»')).toBeInTheDocument()
-    expect(screen.getByText(/Нужна помощь — выполнен/)).toBeInTheDocument()
+    expect(screen.getByText(/Нужна помощь — выполнено/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Принять стол' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/requests/3/accept' && init?.method === 'POST')).toBe(true))
   })

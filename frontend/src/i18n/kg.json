@@ -1064,7 +1064,8 @@
     },
     "coveredBy": "тыныгууда, ордуна {{name}}",
     "groupWaiters": "Официанттар",
-    "groupStaff": "Касса жана ашкана"
+    "groupStaff": "Касса жана ашкана",
+    "chooseStaff": "Кызматкерди тандаңыз"
   },
   "guestVisit": {
     "title": "Сиздин буйрутма",
