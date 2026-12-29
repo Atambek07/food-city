@@ -31,11 +31,16 @@ class ErrorTextsCoverageTest {
     private static final Pattern THROW = Pattern.compile(
             "new\\s+((?:BadRequest|Conflict|Forbidden|NotFound|PayloadTooLarge|ServiceUnavailable|TooManyRequests"
                     + "|Unauthorized)Exception|FieldError)\\s*\\(");
-    private static final Pattern MESSAGE = Pattern.compile("message\\s*=\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*\\+?\\s*)+)");
+    private static final Pattern MESSAGE = Pattern.compile("message(?:\\s*=|\\(\\)\\s*default)\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*\\+?\\s*)+)");
     private static final Pattern PROBLEM = Pattern.compile("problem\\(");
     private static final Pattern RETURN = Pattern.compile("return\\s+([^;]*\"[^;]*);");
     private static final Pattern STRING = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern CYRILLIC = Pattern.compile("[А-Яа-яЁё]");
+    /** Объявление метода: имя и начало тела. */
+    private static final Pattern METHOD = Pattern.compile(
+            "(?:private|public|protected|static)[^;{}=]*?\\s(\\w+)\\s*\\(([^)]*)\\)\\s*(?:throws [\\w, .]+)?\\s*\\{");
+    /** Вызов метода с аргументами: {@code detail(e, "запасной текст")}. */
+    private static final Pattern CALL = Pattern.compile("^\\w+\\s*\\(");
 
     private final ErrorTexts texts = new ErrorTexts(new ObjectMapper());
 
@@ -75,7 +80,33 @@ class ErrorTextsCoverageTest {
         while (m.find()) {
             List<String> args = args(src, m.end());
             String expr = m.group(1).equals("FieldError") ? (args.size() > 1 ? args.get(1) : "") : first(args);
-            out.addAll(variants(expr));
+            out.addAll(variants(resolve(src, expr)));
+            // текст из вызова: new NotFoundException(detail(e, "Стол или блюдо не найдены")) — запасной текст
+            if (CALL.matcher(expr.strip()).find()) {
+                for (String arg : args(expr.strip(), expr.strip().indexOf('(') + 1)) {
+                    out.addAll(variants(arg));
+                }
+            }
+        }
+        // свои помощники: missing("delivery", "Укажите адрес доставки"), fieldError(ctx, i, "closeTime", "…")
+        Matcher decl = METHOD.matcher(src);
+        while (decl.find()) {
+            String name = decl.group(1);
+            String body = body(src, decl.end());
+            boolean buildsError = decl.group(2).contains("String") && (body.contains("Exception(")
+                    || body.contains("FieldError(") || body.contains("buildConstraintViolationWithTemplate"));
+            if (!buildsError) {
+                continue;
+            }
+            Matcher call = Pattern.compile("(?<![\\w.])" + name + "\\s*\\(").matcher(src);
+            while (call.find()) {
+                if (call.start() == decl.start(1)) {
+                    continue;
+                }
+                for (String arg : args(src, call.end())) {
+                    out.addAll(variants(resolve(src, arg)));
+                }
+            }
         }
         Matcher msg = MESSAGE.matcher(src);
         while (msg.find()) {
@@ -159,6 +190,48 @@ class ErrorTextsCoverageTest {
             i++;
         }
         return splitTop(src.substring(from, i - 1), ',');
+    }
+
+    /**
+     * Константа или переменная вместо текста ({@code new BadRequestException(TOO_BIG)}) — её значение из того же
+     * файла: {@code String TOO_BIG = "…"}. Несколько присваиваний — все варианты через тернарный оператор.
+     */
+    private static String resolve(String src, String expr) {
+        String name = expr.strip();
+        if (!name.matches("[A-Za-z_]\\w*")) {
+            return expr;
+        }
+        Matcher def = Pattern.compile("(?<![\\w.])" + name + "\\s*=\\s*([^;]*\"[^;]*);").matcher(src);
+        List<String> values = new ArrayList<>();
+        while (def.find()) {
+            values.add(def.group(1));
+        }
+        return values.isEmpty() ? expr : "x ? " + String.join(" : x ? ", values) + " : 7";
+    }
+
+    /** Тело метода от позиции после {@code {} до парной {@code }}. */
+    private static String body(String src, int from) {
+        int depth = 1;
+        int i = from;
+        boolean inString = false;
+        while (i < src.length() && depth > 0) {
+            char c = src.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            }
+            i++;
+        }
+        return src.substring(from, Math.min(i, src.length()));
     }
 
     private static String first(List<String> args) {
