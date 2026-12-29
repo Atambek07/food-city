@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '../../i18n'
 import { useCart, useStaffCart } from '../../stores/cart'
@@ -69,6 +69,21 @@ describe('CashierPage', () => {
     expect(within(detail).getByText(/Айгуль/)).toBeInTheDocument()
     await user.click(within(detail).getByRole('button', { name: 'Наличные' }))
     expect(bodyOf(fetchMock, 'POST /order/api/cashier/orders/42/mark-paid')).toEqual({ method: 'CASH' })
+  })
+
+  it('смена не открыта — «Наличные» недоступны, карта и QR работают', async () => {
+    const fetchMock = mockFetch({
+      'GET /order/api/cashier/orders': [order(41, 'UNPAID')],
+      'GET /order/api/cashier/shift': { current: null },
+      'POST /order/api/cashier/orders/41/mark-paid': order(41, 'PAID'),
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<CashierPage />)
+    await user.click(await screen.findByRole('button', { name: /F-0141/ }))
+    const detail = screen.getByRole('region', { name: 'F-0141' })
+    await waitFor(() => expect(within(detail).getByRole('button', { name: 'Наличные' })).toBeDisabled())
+    await user.click(within(detail).getByRole('button', { name: 'Карта' }))
+    expect(bodyOf(fetchMock, 'POST /order/api/cashier/orders/41/mark-paid')).toEqual({ method: 'CARD' })
   })
 
   it('отмена неоплаченного требует причину', async () => {

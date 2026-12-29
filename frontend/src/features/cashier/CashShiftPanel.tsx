@@ -12,6 +12,18 @@ type Mode = 'move' | 'close' | null
  * Кассовая смена (R4b, ТЗ §6.7): без открытой смены наличные не принимаются. Открыть с остатком, внести/изъять
  * с причиной, закрыть с пересчитанной суммой — сервер считает «ожидается» и расхождение.
  */
+const useShift = () => useQuery({
+  queryKey: ['cashShift'],
+  queryFn: () => api<{ current: Report | null }>('order', '/api/cashier/shift'),
+  refetchInterval: 60_000,
+})
+
+/** Своя кассовая смена открыта? Пока не знаем — не блокируем (решит сервер). Наличные без смены принять некуда. */
+export function useCashierShiftOpen(): boolean {
+  const shift = useShift()
+  return !shift.data || shift.data.current !== null
+}
+
 export function CashShiftPanel() {
   const { t } = useTranslation()
   const money = useMoney()
@@ -22,11 +34,7 @@ export function CashShiftPanel() {
   const [type, setType] = useState<'IN' | 'OUT'>('IN')
   const [closed, setClosed] = useState<Report | null>(null)
 
-  const shift = useQuery({
-    queryKey: ['cashShift'],
-    queryFn: () => api<{ current: Report | null }>('order', '/api/cashier/shift'),
-    refetchInterval: 60_000,
-  })
+  const shift = useShift()
   const send = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
       api<Report>('order', `/api/cashier/shift/${path}`, { method: 'POST', body: JSON.stringify(body) }),

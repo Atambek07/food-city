@@ -13,7 +13,7 @@ import { StaffShell } from '../staff/StaffShell'
 import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { PAY_METHODS } from '../staff/roles'
 import { CashierTabs } from './CashierBookingsPage'
-import { CashShiftPanel } from './CashShiftPanel'
+import { CashShiftPanel, useCashierShiftOpen } from './CashShiftPanel'
 
 type Order = OrderSchemas['Order']
 type Action = { path: string; body?: unknown }
@@ -146,6 +146,7 @@ function OrderDetail({ order }: { order: Order }) {
     setDialog(next)
   }
   const closed = order.status === 'CANCELLED' || order.status === 'COMPLETED'
+  const shiftOpen = useCashierShiftOpen()
   const unpaid = order.paymentStatus === 'UNPAID' || order.paymentStatus === 'PENDING'
   const base = `/api/cashier/orders/${order.id}`
 
@@ -181,7 +182,8 @@ function OrderDetail({ order }: { order: Order }) {
       {!closed && unpaid && (
         <div role="group" aria-label={t('staff.paid')} className="mt-4 grid grid-cols-3 gap-2">
           {PAY_METHODS.map((method) => (
-            <button key={method} type="button" disabled={action.isPending} onClick={() => action.mutate({ path: `${base}/mark-paid`, body: { method } })} className="btn btn-primary min-h-13">
+            // три равных способа — контурные, не три «главных»; наличные без открытой смены принять некуда
+            <button key={method} type="button" disabled={action.isPending || (method === 'CASH' && !shiftOpen)} onClick={() => action.mutate({ path: `${base}/mark-paid`, body: { method } })} className="btn min-h-13 bg-white text-brand ring-2 ring-brand disabled:text-muted disabled:ring-ink/20">
               {t(`payMethod.${method}`)}
             </button>
           ))}
