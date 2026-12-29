@@ -33,7 +33,7 @@ export function BoardPage() {
         <p className="text-5xl font-semibold tabular-nums" aria-label={t('board.time')}>{clock}</p>
       </header>
       {board.error && !board.data ? (
-        <p role="alert" className="p-10 text-4xl">{ru('app.error')}</p>
+        <p role="alert" className="p-10 text-4xl">{kg('app.error')}<br /><span className="text-muted">{ru('app.error')}</span></p>
       ) : (
         <main className="grid grid-cols-2">
           <Column id="preparing" items={board.data?.preparing ?? []} numberClass="text-6xl" className="p-10" fresh={new Set()} />
@@ -51,6 +51,10 @@ function Column({ id, items, numberClass, className, fresh }: { id: 'preparing' 
         <span className="block text-6xl font-semibold leading-tight">{kg(`board.${id}`)}</span>{' '}
         <span className="block text-4xl font-medium leading-tight text-muted">{ru(`board.${id}`)}</span>
       </h2>
+      {/* пустое «Готово» гостю ничего не говорит: подсказываем, куда смотреть */}
+      {id === 'ready' && items.length === 0 && (
+        <p className="text-4xl leading-snug">{kg('board.readyEmpty')}<span className="mt-2 block text-3xl text-muted">{ru('board.readyEmpty')}</span></p>
+      )}
       <ul className="grid grid-cols-3 gap-6" aria-live={id === 'ready' ? 'polite' : undefined}>
         {items.map((item) => (
           <li key={keyOf(item)} className={`whitespace-nowrap rounded-2xl px-4 py-3 text-center font-bold tabular-nums ${numberClass} ${fresh.has(keyOf(item)) ? 'bg-brand text-cream' : ''}`}>

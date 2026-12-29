@@ -117,4 +117,19 @@ describe('StopListPage (AT-13b)', () => {
     expect(bodyOf(fetchMock, 'PATCH /core/api/manage/dishes/201/availability')).toEqual({ available: false })
     expect(bodyOf(fetchMock, 'PATCH /core/api/manage/modifier-options/51/availability')).toEqual({ available: false })
   })
+  it('что на стопе — сверху, возвращается одной кнопкой; поиск сужает список', async () => {
+    const fetchMock = mockFetch({
+      'GET /core/api/venues': [{ id: 1, slug: 'kese' }, { id: 2, slug: 'tez-tez' }],
+      'GET /core/api/venues/tez-tez/menu': { venue: { id: 2 }, categories: [{ ...categories[0], dishes: [dish(201, 'Пепперони', { available: false }), dish(202, 'Маргарита')] }], combos: [] },
+      'PATCH /core/api/manage/dishes/201/availability': {},
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<StopListPage />, '/stop-list')
+    const now = await screen.findByRole('region', { name: 'Сейчас на стопе · 1' })
+    await user.click(within(now).getByRole('button', { name: /Пепперони/ }))
+    expect(bodyOf(fetchMock, 'PATCH /core/api/manage/dishes/201/availability')).toEqual({ available: true })
+    await user.type(screen.getByRole('searchbox', { name: 'Найти блюдо' }), 'марг')
+    expect(screen.getByText('Маргарита')).toBeInTheDocument()
+    expect(screen.getAllByText('Пепперони')).toHaveLength(1) // осталась только строка в «Сейчас на стопе»
+  })
 })
