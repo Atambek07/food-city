@@ -10,6 +10,9 @@ for name, dishes in A.items():
     for k in dishes:
         assert k in keys, f'нет в меню: {k}'
         index[k] = name + '.webp'
-    shutil.copy(out / (name + '.webp'), dst / (name + '.webp'))
+    # фото прошлых партий уже лежат в seed/photos; из out копируем только новые
+    if (out / (name + '.webp')).exists():
+        shutil.copy(out / (name + '.webp'), dst / (name + '.webp'))
+    assert (dst / (name + '.webp')).exists(), f'нет файла: {name}.webp'
 json.dump(dict(sorted(index.items())), open(dst / 'index.json', 'w'), ensure_ascii=False, indent=1)
 print(len(A), 'фото,', len(index), 'названий из', len(keys))
