@@ -1832,6 +1832,10 @@ export interface components {
             tableId?: number | null;
             /** Format: int64 */
             zoneId?: number | null;
+            /** @description Номер стола, как на табличке (`dining_table.number`); null — бронь зоны или стол удалён. */
+            tableNumber?: string | null;
+            /** @description Название зоны; null — бронь стола или зона удалена. */
+            zoneName?: components["schemas"]["LocalizedText"] | null;
             /** Format: date-time */
             startsAt: string;
             /** Format: date-time */

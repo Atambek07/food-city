@@ -29,8 +29,8 @@ describe('CashierBookingsPage', () => {
     const fetchMock = mockFetch({
       [LIST]: [
         res(17, 'PENDING', '16:00', { occasion: 'день рождения', comment: 'Нужен детский стульчик', preorderToken: 'pre' }),
-        res(42, 'CONFIRMED', '14:52'),
-        res(64, 'AWAITING_DEPOSIT', '18:00', { zoneId: 7, tableId: null, deposit: { amount: '4000.00', paymentId: 9, status: 'UNPAID' } }),
+        res(42, 'CONFIRMED', '14:52', { tableNumber: '1-05' }),
+        res(64, 'AWAITING_DEPOSIT', '18:00', { zoneId: 7, tableId: null, zoneName: { kg: 'Банкет', ru: 'Банкет' }, deposit: { amount: '4000.00', paymentId: 9, status: 'UNPAID' } }),
       ],
       'POST /core/api/cashier/reservations/17/confirm': res(17, 'CONFIRMED', '16:00'),
       'POST /core/api/cashier/reservations/42/seat': res(42, 'SEATED', '14:52'),
@@ -40,8 +40,10 @@ describe('CashierBookingsPage', () => {
     expect(await screen.findByRole('link', { name: 'Брони · 1' })).toHaveAttribute('href', '/cashier/bookings')
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Опаздывают 18 мин')
+    expect(rows[0]).toHaveTextContent('Стол 1-05') // номер с таблички, а не id
+    expect(rows[1]).toHaveTextContent('стол #17') // стол удалён — остаётся id
     expect(rows[1]).toHaveTextContent('Гость17, +996 *** 17')
-    expect(rows[2]).toHaveTextContent('зона #7')
+    expect(rows[2]).toHaveTextContent('зона «Банкет»')
     expect(rows[2]).toHaveTextContent('Ждёт депозит')
 
     await user.click(within(rows[1]).getByRole('button'))

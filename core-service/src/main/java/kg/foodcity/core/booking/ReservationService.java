@@ -4,14 +4,21 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import kg.foodcity.core.booking.Reservation.DepositAction;
 import kg.foodcity.core.booking.client.OrderClient;
 import kg.foodcity.core.booking.dto.ReservationRequest;
 import kg.foodcity.core.booking.dto.ReservationResponse;
+import kg.foodcity.core.booking.dto.ReservationResponse.Place;
 import kg.foodcity.core.common.error.ApiException;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.NotFoundException;
 import kg.foodcity.core.common.error.ServiceUnavailableException;
+import kg.foodcity.core.common.i18n.LocalizedText;
+import kg.foodcity.core.table.DiningTable;
+import kg.foodcity.core.table.DiningTableRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,13 +43,18 @@ public class ReservationService {
     private final ReservationTx tx;
     private final ReservationRepository reservationRepository;
     private final OrderClient orderClient;
+    private final DiningTableRepository tableRepository;
+    private final ZoneRepository zoneRepository;
     private final Clock clock;
     private final String telegramBot;
 
-    public ReservationService(ReservationTx tx, ReservationRepository reservationRepository, OrderClient orderClient,
+    public ReservationService(ReservationTx tx, ReservationRepository reservationRepository,
+            DiningTableRepository tableRepository, ZoneRepository zoneRepository, OrderClient orderClient,
             Clock clock, @Value("${app.telegram-bot-username:}") String telegramBot) {
         this.tx = tx;
         this.reservationRepository = reservationRepository;
+        this.tableRepository = tableRepository;
+        this.zoneRepository = zoneRepository;
         this.orderClient = orderClient;
         this.clock = clock;
         this.telegramBot = telegramBot;
@@ -76,12 +88,12 @@ public class ReservationService {
         }
         Reservation r = tx.attachPreorder(created.id(), preorder);
         runDepositAction(r.getId());
-        return ReservationResponse.forGuest(reload(r.getId()), clock.getZone());
+        return guest(reload(r.getId()));
     }
 
     /** Страница брони по секретной ссылке {@code /b/{token}}: телефон маскируется. */
     public ReservationResponse getByToken(String token) {
-        return ReservationResponse.forGuest(byToken(token), clock.getZone());
+        return guest(byToken(token));
     }
 
     /** {@code https://t.me/<бот>?start=r_<токен>} — формат бота order-service (AT-11). */
@@ -94,27 +106,22 @@ public class ReservationService {
     }
 
     public List<ReservationResponse> findMine(Long customerId) {
-        return reservationRepository.findAllByCustomerIdOrderByStartsAtDesc(customerId).stream()
-                .map(r -> ReservationResponse.forStaff(r, clock.getZone()))
-                .toList();
+        return staffList(reservationRepository.findAllByCustomerIdOrderByStartsAtDesc(customerId));
     }
 
     /** Гость отменяет сам: депозит вернётся, если до начала больше срока возврата ⚠. */
     public ReservationResponse cancelByGuest(String token) {
         Long id = tx.cancelByToken(token, "Отменена гостем").getId();
         runDepositAction(id);
-        return ReservationResponse.forGuest(reload(id), clock.getZone());
+        return guest(reload(id));
     }
 
     // ───────────── касса ─────────────
 
     public List<ReservationResponse> findForDay(LocalDate date) {
         OffsetDateTime from = date.atStartOfDay(clock.getZone()).toOffsetDateTime();
-        return reservationRepository
-                .findAllByStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAsc(from, from.plusDays(1))
-                .stream()
-                .map(r -> ReservationResponse.forStaff(r, clock.getZone()))
-                .toList();
+        return staffList(reservationRepository
+                .findAllByStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAsc(from, from.plusDays(1)));
     }
 
     public ReservationResponse confirm(Long id) {
@@ -203,7 +210,37 @@ public class ReservationService {
     // ───────────── общее ─────────────
 
     private ReservationResponse staff(Reservation r) {
-        return ReservationResponse.forStaff(r, clock.getZone());
+        return ReservationResponse.forStaff(r, place(r), clock.getZone());
+    }
+
+    private ReservationResponse guest(Reservation r) {
+        return ReservationResponse.forGuest(r, place(r), clock.getZone());
+    }
+
+    private Place place(Reservation r) {
+        String number = r.getTableId() == null ? null
+                : tableRepository.findById(r.getTableId()).map(DiningTable::getNumber).orElse(null);
+        LocalizedText zoneName = r.getZoneId() == null ? null
+                : zoneRepository.findById(r.getZoneId()).map(ReservationService::zoneName).orElse(null);
+        return new Place(number, zoneName);
+    }
+
+    /** Список дня — столы и зоны двумя запросами, а не по запросу на бронь. */
+    private List<ReservationResponse> staffList(List<Reservation> list) {
+        Map<Long, String> numbers = tableRepository
+                .findAllById(list.stream().map(Reservation::getTableId).filter(Objects::nonNull).distinct().toList())
+                .stream().collect(Collectors.toMap(DiningTable::getId, DiningTable::getNumber));
+        Map<Long, LocalizedText> zones = zoneRepository
+                .findAllById(list.stream().map(Reservation::getZoneId).filter(Objects::nonNull).distinct().toList())
+                .stream().collect(Collectors.toMap(Zone::getId, ReservationService::zoneName));
+        return list.stream()
+                .map(r -> ReservationResponse.forStaff(r, new Place(numbers.get(r.getTableId()), zones.get(r.getZoneId())),
+                        clock.getZone()))
+                .toList();
+    }
+
+    private static LocalizedText zoneName(Zone z) {
+        return new LocalizedText(z.getNameKg(), z.getNameRu());
     }
 
     private Reservation reload(Long id) {
