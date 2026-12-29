@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,12 +6,15 @@ import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas, type Schemas } from '../../api/client'
 import { useClaims } from '../../auth/RequireRole'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
+import { Icon } from '../../components/Icon'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
 import { FloorCanvas } from '../admin/layout/FloorCanvas'
 import { StaffShell } from '../staff/StaffShell'
+import { beep, useSound } from '../staff/sound'
+import { SoundUnlock } from '../staff/SoundUnlock'
 
 type Floor = OrderSchemas['FloorView']
 type FloorTable = OrderSchemas['FloorTable']
@@ -30,11 +33,13 @@ function waiterLabel(t: TFunction, name: string | null | undefined, w?: Waiter):
   return `${name} · ${w.coverName ? t('floor.coveredBy', { name: w.coverName }) : t('floor.onBreak')}`
 }
 
-// Цвет — дополнительная подсказка: статус всегда есть и текстом (легенда, список столов)
-const COLORS: Record<VisitStatus | 'FREE' | 'ALERT', string> = {
-  FREE: '#e7e5e4', OPEN: '#bfdbfe', SERVING: '#bbf7d0', BILL_REQUESTED: '#fde68a', PAID: '#ddd6fe',
-  CLEANING: '#d6d3d1', CLOSED: '#e7e5e4', ALERT: '#fca5a5',
+type Tone = VisitStatus | 'FREE' | 'ALERT'
+// Цвет — подсказка, статус всегда есть текстом и на самой плитке. Фоны — статусы бренда (st-*); проблема — тёмная, её видно первой.
+const COLORS: Record<Tone, string> = {
+  FREE: '#ffffff', OPEN: '#ede4e0', SERVING: '#d8f0e0', BILL_REQUESTED: '#fcebc7', PAID: '#fcddc8',
+  CLEANING: '#d6d3d1', CLOSED: '#ffffff', ALERT: '#8e1f17',
 }
+const alertKey = (a: Alert) => `${a.type}-${a.refId ?? a.visitId ?? a.tableNumber}`
 const SOON_MINUTES = 120
 
 /**
@@ -53,6 +58,7 @@ export function FloorPage() {
   const hallId = floorAdmin ? ownHall : picked ?? halls.data?.[0]?.id
   const [selected, setSelected] = useState<string>()
   const [draft, setDraft] = useState<Draft>()
+  const [sound, setSound, soundLocked, unlockSound] = useSound('fc-floor-sound')
 
   const floor = useQuery({
     queryKey: ['floor', hallId], enabled: !!hallId, refetchInterval: 15_000,
@@ -75,36 +81,60 @@ export function FloorPage() {
   const visitByTable = new Map((floor.data?.tables ?? []).map((x) => [x.visit.tableNumber, x]))
   const alertTables = new Set((floor.data?.alerts ?? []).map((a) => a.tableNumber).filter(Boolean))
   const placed = (tables.data ?? []).filter((x) => x.active)
-  const colorOf = (number: string) => alertTables.has(number) ? COLORS.ALERT : COLORS[visitByTable.get(number)?.visit.status ?? 'FREE']
+  const toneOf = (number: string): Tone => alertTables.has(number) ? 'ALERT' : visitByTable.get(number)?.visit.status ?? 'FREE'
+  const hallName = l(halls.data?.find((h) => h.id === hallId)?.name)
+
+  // новый вызов или проблема — звук, как у кухни; первая загрузка и смена этажа не звучат
+  const seen = useRef<{ hall?: number; keys: Set<string> }>({ keys: new Set() })
+  useEffect(() => {
+    const alerts = floor.data?.alerts
+    if (!alerts) return
+    const keys = alerts.map(alertKey)
+    if (sound && seen.current.hall === hallId && keys.some((k) => !seen.current.keys.has(k))) beep()
+    seen.current = { hall: hallId, keys: new Set(keys) }
+  }, [floor.data, hallId, sound])
+
+  const actions = (
+    <>
+      {!floorAdmin && (
+        <label className="flex items-center gap-2 font-medium">{t('floor.hall')}
+          <select value={hallId ?? ''} onChange={(e) => { setPicked(Number(e.target.value)); setSelected(undefined) }} className="field w-auto">
+            {(halls.data ?? []).map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
+          </select>
+        </label>
+      )}
+      <button type="button" aria-pressed={sound} onClick={() => setSound(!sound)} className={`btn ${sound ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
+        <Icon name={sound ? 'bell' : 'bellOff'} /> <span className="ml-2">{t('staff.sound')}</span>
+      </button>
+      {!floorAdmin && <Link to="/admin" className="btn border border-cream/60">{t('admin.title')}</Link>}
+    </>
+  )
 
   return (
-    <StaffShell title={t('floor.title')} actions={floorAdmin ? undefined : <Link to="/admin" className="btn border border-cream/60">{t('admin.title')}</Link>}>
-      <main className="grid gap-4 p-4 xl:grid-cols-[1fr_26rem]">
-        <section className="grid content-start gap-3">
-          {floorAdmin ? (
-            <h2 className="font-semibold">{l(halls.data?.find((h) => h.id === hallId)?.name) || t('floor.hall')}</h2>
-          ) : (
-            <label className="flex items-center gap-2 font-medium">{t('floor.hall')}
-              <select value={hallId ?? ''} onChange={(e) => { setPicked(Number(e.target.value)); setSelected(undefined) }} className="field w-auto">
-                {(halls.data ?? []).map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
-              </select>
-            </label>
-          )}
+    // админ этажа видит название своего этажа в заголовке, остальные выбирают этаж в шапке
+    <StaffShell title={floorAdmin && hallName ? `${t('floor.title')} · ${hallName}` : t('floor.title')} actions={actions}>
+      <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
+      {/* на планшете предупреждения идут первыми: вызов гостя не должен оказаться ниже плана */}
+      <main className="grid gap-4 p-4 xl:grid-cols-[1fr_26rem] xl:grid-rows-[auto_1fr]">
+        <div className="xl:col-start-2 xl:row-start-1">
+          <Alerts alerts={floor.data?.alerts ?? []} onShow={setSelected} />
+        </div>
+        <section className="grid content-start gap-3 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           <QueryState isLoading={halls.isLoading || floor.isLoading} error={halls.error ?? floor.error} onRetry={() => void floor.refetch()} />
           {placed.length > 0 && (
-            <FloorCanvas tables={placed} readOnly={false} selected={placed.findIndex((x) => x.number === selected)}
-              color={(x) => colorOf(x.number)} label={(x) => alertTables.has(x.number) ? `${x.number} !` : x.number}
+            <FloorCanvas tables={placed} readOnly={false} fit selected={placed.findIndex((x) => x.number === selected)}
+              color={(x) => COLORS[toneOf(x.number)]} label={(x) => <TileLabel number={x.number} tone={toneOf(x.number)} />}
               onSelect={(i) => setSelected(placed[i].number)} />
           )}
+          {placed.some((x) => x.demo) && <p className="text-sm text-muted">{t('floor.demoLayout')}</p>}
           <ul aria-label={t('floor.legend')} className="flex flex-wrap gap-3 text-sm">
             {(['FREE', 'OPEN', 'SERVING', 'BILL_REQUESTED', 'PAID', 'CLEANING', 'ALERT'] as const).map((k) => (
-              <li key={k} className="flex items-center gap-1"><span aria-hidden className="inline-block size-4 rounded border" style={{ backgroundColor: COLORS[k] }} />{t(`floor.status.${k}`)}</li>
+              <li key={k} className="flex items-center gap-1"><span aria-hidden className="inline-block size-4 rounded border border-ink/30" style={{ backgroundColor: COLORS[k] }} />{t(`floor.status.${k}`)}</li>
             ))}
           </ul>
           <TableList tables={floor.data?.tables ?? []} waiters={waiterById} alerts={alertTables} selected={selected} onSelect={setSelected} />
         </section>
-        <aside className="grid content-start gap-4">
-          <Alerts alerts={floor.data?.alerts ?? []} onShow={setSelected} />
+        <aside className="grid content-start gap-4 xl:col-start-2 xl:row-start-2">
           {selected && (
             <TablePanel number={selected} entry={visitByTable.get(selected)} waiters={floor.data?.waiters ?? []} waiterById={waiterById}
               onTask={(visitId) => setDraft({ text: '', visitId })} />
@@ -116,6 +146,17 @@ export function FloorPage() {
         </aside>
       </main>
     </StaffShell>
+  )
+}
+
+/** Номер и короткий статус на плитке плана: цвет только помогает, читается текст. */
+function TileLabel({ number, tone }: { number: string; tone: Tone }) {
+  const { t } = useTranslation()
+  return (
+    <span className={`grid ${tone === 'ALERT' ? 'text-white' : 'text-ink'}`}>
+      <span>{number}{tone === 'ALERT' && ' !'}</span>
+      {tone !== 'FREE' && tone !== 'CLOSED' && <span className="text-xs font-medium">{t(`floor.short.${tone}`)}</span>}
+    </span>
   )
 }
 
@@ -152,16 +193,16 @@ function Alerts({ alerts, onShow }: { alerts: Alert[]; onShow: (table: string) =
       {alerts.length === 0 ? <p className="text-muted">{t('floor.noAlerts')}</p> : (
         <ul className="grid gap-2">
           {alerts.map((a, i) => (
-            <li key={`${a.type}-${a.refId ?? a.visitId ?? i}`} className={`rounded-xl p-3 ${a.severity === 'CRITICAL' ? 'bg-st-cancel text-st-cancel-ink' : 'bg-st-new text-st-new-ink'}`}>
+            <li key={`${alertKey(a)}-${i}`} className={`rounded-xl p-3 ${a.severity === 'CRITICAL' ? 'bg-st-cancel text-st-cancel-ink' : 'bg-st-cooking text-st-cooking-ink'}`}>
               {a.severity === 'CRITICAL' && <><strong>{t('floor.critical')}:</strong>{' '}</>}
-              {t(`floor.alert.${a.type}`, { table: a.tableNumber ?? '—', n: a.minutes, who: a.who ?? '—', text: a.text ?? '' })}
+              {t(`floor.alert.${a.type}`, { table: a.tableNumber ?? '—', n: a.minutes, wait: a.minutes < 1 ? t('floor.justNow') : t('staff.minutes', { n: a.minutes }), who: a.who ?? '—', text: a.text ?? '' })}
               <div className="mt-2 flex flex-wrap gap-2">
-                {a.tableNumber && <button type="button" onClick={() => onShow(a.tableNumber!)} className="btn btn-secondary min-h-10">{t('floor.show')}</button>}
+                {a.tableNumber && <button type="button" onClick={() => onShow(a.tableNumber!)} className="btn min-h-10 bg-white text-ink">{t('floor.show')}</button>}
                 {(a.type === 'STAFF_CALL' || a.type.startsWith('GUEST_')) && a.refId != null && (
                   <button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: a.refId!, action: 'done' })} className="btn btn-ok min-h-10">{t('floor.resolved')}</button>
                 )}
                 {a.type === 'TASK_OVERDUE' && a.refId != null && (
-                  <button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: a.refId!, action: 'cancel' })} className="btn btn-secondary min-h-10">{t('floor.cancelTask')}</button>
+                  <button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: a.refId!, action: 'cancel' })} className="btn min-h-10 bg-white text-ink">{t('floor.cancelTask')}</button>
                 )}
               </div>
             </li>
@@ -256,23 +297,28 @@ function Tasks({ requests, waiters, staff, hallId, draft }: { requests: Request[
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [form, setForm] = useState({ to: '', text: draft?.text ?? '', due: '15', visitId: draft?.visitId })
+  // форма свёрнута, пока поручение не нужно: черновик из панели стола или брони открывает её сразу
+  const [open, setOpen] = useState(!!draft)
   const create = useMutation({
     mutationFn: () => api<Request>('order', '/api/admin/tasks', {
       method: 'POST', body: JSON.stringify({ toUserId: Number(form.to), text: form.text, dueMinutes: Number(form.due), visitId: form.visitId ?? null, hallId: hallId ?? null }),
     }),
-    onSuccess: () => { setForm({ to: '', text: '', due: '15', visitId: undefined }); return queryClient.invalidateQueries({ queryKey: ['floor'] }) },
+    onSuccess: () => { setForm({ to: '', text: '', due: '15', visitId: undefined }); setOpen(false); return queryClient.invalidateQueries({ queryKey: ['floor'] }) },
   })
   const cancel = useMutation({
     mutationFn: (r: Request) => api<Request>('order', `/api/admin/requests/${r.id}/${r.type === 'TASK' ? 'cancel' : 'done'}`, { method: 'POST' }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['floor'] }),
   })
   const live = (r: Request) => r.status === 'OPEN' || (r.type === 'TASK' && r.status === 'ACCEPTED')
-  // вызовы администратора уже в предупреждениях, передачи стола решают официанты
-  const shown = requests.filter((r) => r.type === 'TASK' || (live(r) && r.type !== 'HANDOVER' && r.type !== 'CALL_ADMIN' && r.type !== 'URGENT'))
+  // вызовы гостей и администратора уже в предупреждениях (там же «Решено»), передачи стола решают официанты
+  const shown = requests.filter((r) => r.type === 'TASK' || (live(r) && !r.type.startsWith('GUEST_') && r.type !== 'HANDOVER' && r.type !== 'CALL_ADMIN' && r.type !== 'URGENT'))
   return (
     <section aria-labelledby="floor-tasks" className="grid gap-3 rounded-2xl bg-white p-4">
-      <h2 id="floor-tasks" className="font-semibold">{t('floor.tasks')}</h2>
-      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="floor-tasks" className="font-semibold">{t('floor.tasks')}</h2>
+        {!open && <button type="button" onClick={() => setOpen(true)} className="btn btn-secondary min-h-10">{t('floor.newTask')}</button>}
+      </div>
+      {open && <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
         <label className="font-medium">{t('floor.taskTo')}
           <select required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} className="field mt-1">
             <option value="">{t('floor.chooseStaff')}</option>
@@ -293,8 +339,12 @@ function Tasks({ requests, waiters, staff, hallId, draft }: { requests: Request[
           <input type="number" min={1} max={720} required value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} className="field mt-1 w-28" />
         </label>
         {create.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{create.error.message}</p>}
-        <button type="submit" disabled={create.isPending} className="btn btn-primary min-h-11">{t('floor.assign')}</button>
-      </form>
+        <div className="flex gap-2">
+          <button type="submit" disabled={create.isPending} className="btn btn-primary min-h-11 flex-1">{t('floor.assign')}</button>
+          <button type="button" onClick={() => { setOpen(false); create.reset() }} className="btn btn-secondary min-h-11">{t('guestVisit.cancel')}</button>
+        </div>
+      </form>}
+      {!open && shown.length === 0 && <p className="text-muted">{t('floor.noTasks')}</p>}
       {cancel.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{cancel.error.message}</p>}
       {shown.length > 0 && (
         <ul className="grid gap-2 text-sm">

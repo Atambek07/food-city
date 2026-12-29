@@ -24,7 +24,8 @@ const FLOOR = {
     { type: 'BILL_WAITING', severity: 'WARN', visitId: 5, tableNumber: '1-07', minutes: 7, who: 'Айгуль' },
     { type: 'GUEST_CALL', severity: 'WARN', visitId: 5, tableNumber: '1-07', minutes: 1, refId: 32, who: 'Айгуль', text: null },
   ],
-  requests: [{ id: 40, type: 'TASK', fromUserId: 1, fromName: 'Админ', toUserId: 60, toName: 'Бек', status: 'ACCEPTED', createdAt: new Date().toISOString(), mine: true, forMe: false, text: 'протереть меню', dueAt: new Date(Date.now() + 600_000).toISOString() }],
+  requests: [{ id: 40, type: 'TASK', fromUserId: 1, fromName: 'Админ', toUserId: 60, toName: 'Бек', status: 'ACCEPTED', createdAt: new Date().toISOString(), mine: true, forMe: false, text: 'протереть меню', dueAt: new Date(Date.now() + 600_000).toISOString() },
+    { id: 32, type: 'GUEST_CALL', fromUserId: null, fromName: 'Гость', toUserId: 60, toName: 'Бек', status: 'OPEN', createdAt: new Date().toISOString(), mine: false, forMe: false, text: null, tableNumber: '1-07', visitId: 5, dueAt: null }],
 }
 
 function routes(extra: Record<string, unknown> = {}) {
@@ -50,7 +51,7 @@ describe('«Зал» администратора (R6)', () => {
     expect(items[0]).toHaveTextContent('Срочно: Бек зовёт администратора: «гость недоволен»')
     expect(items[1]).toHaveTextContent('Стол 1-07 ждёт счёт 7 мин · Айгуль')
     // R7: вызов гостя по QR — тоже закрывается из «Зала»
-    expect(items[2]).toHaveTextContent('Стол 1-07 зовёт официанта 1 мин · Айгуль')
+    expect(items[2]).toHaveTextContent('Стол 1-07 зовёт официанта · 1 мин · Айгуль')
     expect(within(items[2]).getByRole('button', { name: 'Решено' })).toBeInTheDocument()
     // стол брони 1-07 ещё занят, гость через ~20 мин
     expect(await screen.findByText('Стол ещё занят — подготовьте к брони')).toBeInTheDocument()
@@ -74,7 +75,12 @@ describe('«Зал» администратора (R6)', () => {
     await user.click(panel.getByRole('button', { name: 'Переназначить' }))
     await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/admin/visits/5/waiter')).toEqual({ waiterId: 60 }))
 
+    const collapsed = within(screen.getByRole('region', { name: 'Поручения и запросы' }))
+    // форма свёрнута, пока поручение не нужно; вызов гостя — только в предупреждениях, без дубля здесь
+    expect(collapsed.queryByLabelText('Кому')).not.toBeInTheDocument()
+    expect(collapsed.queryByText(/зовёт официанта/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Поручить подготовить' }))
+    // черновик пересоздаёт блок с открытой формой
     const tasks = within(screen.getByRole('region', { name: 'Поручения и запросы' }))
     expect((tasks.getByLabelText('Что сделать') as HTMLInputElement).value).toMatch(/^Подготовить стол 1-07 к брони \d\d:\d\d$/)
     // поручение повару: у его смены нет зала, зал берётся из «Зала»
@@ -89,7 +95,7 @@ describe('«Зал» администратора (R6)', () => {
     loginAs({ sub: '90', role: 'FLOOR_ADMIN', hallId: 1 })
     const fetchMock = mockFetch(routes())
     renderWithProviders(<FloorPage />)
-    expect(await screen.findByRole('heading', { name: '1 этаж' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Food City · Зал · 1 этаж' })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Стол 1-07 · просят счёт/ })).toBeInTheDocument()
     expect(screen.queryByLabelText('Этаж')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Админка' })).not.toBeInTheDocument()

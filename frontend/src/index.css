@@ -53,6 +53,8 @@ body {
   }
   :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
   .theme-night :focus-visible { @apply outline-cream; }
+  /* окно на кухне белое: кремовая рамка фокуса на нём не видна */
+  .theme-night [role="dialog"] :focus-visible { @apply outline-brand; }
 }
 
 /* Шторка снизу на телефоне, на широком экране — короткое появление окна; фон затемняется отдельно */
