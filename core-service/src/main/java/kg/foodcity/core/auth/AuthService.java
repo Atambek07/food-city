@@ -25,13 +25,16 @@ public class AuthService {
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final LoginAttempts loginAttempts;
     // Хэш-пустышка: для несуществующего телефона BCrypt тоже считается, и по времени ответа номера не перебрать
     private final String dummyHash;
 
-    public AuthService(AppUserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
+    public AuthService(AppUserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
+            LoginAttempts loginAttempts) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.loginAttempts = loginAttempts;
         this.dummyHash = passwordEncoder.encode("dummy-password");
     }
 
@@ -59,11 +62,14 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest request) {
+        loginAttempts.checkAllowed(request.phone());
         AppUser user = userRepository.findByPhone(request.phone()).orElse(null);
         String hash = user == null ? dummyHash : user.getPasswordHash();
         if (!passwordEncoder.matches(request.password(), hash) || user == null) {
+            loginAttempts.failed(request.phone());
             throw new UnauthorizedException(BAD_CREDENTIALS);
         }
+        loginAttempts.succeeded(request.phone());
         return tokens(activeOrThrow(user));
     }
 

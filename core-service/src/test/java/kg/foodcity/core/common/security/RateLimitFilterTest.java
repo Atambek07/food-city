@@ -19,7 +19,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /** M5: 10 заявок в минуту на IP (здесь 2), X-Forwarded-For только от прокси в частной сети. */
-class ReservationRateLimitFilterTest {
+class RateLimitFilterTest {
 
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-24T10:00:00Z"));
     private final Clock clock = new Clock() {
@@ -39,7 +39,7 @@ class ReservationRateLimitFilterTest {
         }
     };
     private final HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
-    private final ReservationRateLimitFilter filter = new ReservationRateLimitFilter(2, clock, resolver);
+    private final RateLimitFilter filter = new RateLimitFilter(2, 2, 2, clock, resolver);
 
     @Test
     void limitsPerIpPerMinute() throws Exception {
@@ -60,18 +60,37 @@ class ReservationRateLimitFilterTest {
     }
 
     @Test
+    void loginHasItsOwnCounter() throws Exception {
+        // две заявки на бронь не съедают лимит входа с того же адреса
+        post("203.0.113.5", null, mock(FilterChain.class));
+        post("203.0.113.5", null, mock(FilterChain.class));
+        FilterChain chain = mock(FilterChain.class);
+        login("203.0.113.5", chain);
+        login("203.0.113.5", chain);
+        verify(resolver, never()).resolveException(any(), any(), isNull(), any());
+        login("203.0.113.5", chain);
+        verify(resolver).resolveException(any(), any(), isNull(), any(TooManyRequestsException.class));
+    }
+
+    private void login(String ip, FilterChain chain) throws Exception {
+        MockHttpServletRequest r = new MockHttpServletRequest("POST", "/api/auth/login");
+        r.setRemoteAddr(ip);
+        filter.doFilter(r, new MockHttpServletResponse(), chain);
+    }
+
+    @Test
     void forwardedForTrustedOnlyFromPrivateProxy() {
         // Caddy в Docker-сети: правый публичный адрес — клиент; левый (подделка клиента) не берём
-        assertThat(ReservationRateLimitFilter.clientIp(request("172.18.0.5", "1.2.3.4, 203.0.113.5")))
+        assertThat(RateLimitFilter.clientIp(request("172.18.0.5", "1.2.3.4, 203.0.113.5")))
                 .isEqualTo("203.0.113.5");
         // прямой запрос из интернета: заголовок клиента игнорируем
-        assertThat(ReservationRateLimitFilter.clientIp(request("198.51.100.7", "1.2.3.4"))).isEqualTo("198.51.100.7");
+        assertThat(RateLimitFilter.clientIp(request("198.51.100.7", "1.2.3.4"))).isEqualTo("198.51.100.7");
         // L7: хопы-не-IP пропускаются
-        assertThat(ReservationRateLimitFilter.clientIp(request("172.18.0.5", "203.0.113.5, unknown, garbage")))
+        assertThat(RateLimitFilter.clientIp(request("172.18.0.5", "203.0.113.5, unknown, garbage")))
                 .isEqualTo("203.0.113.5");
-        assertThat(ReservationRateLimitFilter.clientIp(request("172.18.0.5", "unknown"))).isEqualTo("172.18.0.5");
+        assertThat(RateLimitFilter.clientIp(request("172.18.0.5", "unknown"))).isEqualTo("172.18.0.5");
         // локальная разработка без заголовка
-        assertThat(ReservationRateLimitFilter.clientIp(request("127.0.0.1", null))).isEqualTo("127.0.0.1");
+        assertThat(RateLimitFilter.clientIp(request("127.0.0.1", null))).isEqualTo("127.0.0.1");
     }
 
     @Test

@@ -47,6 +47,9 @@ app:
   # Заявки на бронь с одного IP в минуту (решение по критике дизайна v2) → больше — 429
   rate-limit:
     reservations-per-minute: 10
+    # вход и регистрация с одного IP в минуту (в ресторане весь персонал за одним адресом — запас на смену)
+    logins-per-minute: 20
+    registrations-per-minute: 5
   # Планировщик броней (NO_SHOW, снятие PENDING, истёкший депозит); в тестах выключен
   scheduling:
     enabled: true

@@ -19,21 +19,22 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Не больше N заявок {@code POST /api/reservations} в минуту с одного IP → 429 (решение по критике дизайна v2,
- * ревью PR #16 M5). Окно фиксированное, счётчики в памяти: core — один экземпляр.
+ * Лимит запросов в минуту с одного IP → 429: заявки на бронь (решение по критике дизайна v2, ревью PR #16 M5),
+ * вход (перебор паролей и нагрузка BCrypt на CPU) и регистрация (спам аккаунтов). Окно фиксированное, у каждого
+ * адреса своё; счётчики в памяти: core — один экземпляр.
  * <p>
  * IP клиента: снаружи core доступен только через Caddy, а Caddy ставит {@code X-Forwarded-For} сам (чужой заголовок
  * от недоверенного клиента не пропускает). Заголовку верим, только если запрос пришёл с частного/локального адреса
  * (прокси в Docker-сети), и берём в нём самый правый публичный адрес — его подделать нельзя. Иначе — адрес соединения.
  */
 @Component
-public class ReservationRateLimitFilter extends OncePerRequestFilter {
+public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Duration WINDOW = Duration.ofMinutes(1);
     /** Порог очистки старых окон: защита памяти от перебора адресов. */
     private static final int MAX_KEYS = 10_000;
 
-    private final int limit;
+    private final Map<String, Rule> rules;
     private final Clock clock;
     private final HandlerExceptionResolver resolver;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
@@ -41,16 +42,24 @@ public class ReservationRateLimitFilter extends OncePerRequestFilter {
     private record Window(long start, int count) {
     }
 
-    public ReservationRateLimitFilter(@Value("${app.rate-limit.reservations-per-minute:10}") int limit, Clock clock,
+    private record Rule(int perMinute, String message) {
+    }
+
+    public RateLimitFilter(@Value("${app.rate-limit.reservations-per-minute:10}") int reservations,
+            @Value("${app.rate-limit.logins-per-minute:20}") int logins,
+            @Value("${app.rate-limit.registrations-per-minute:5}") int registrations, Clock clock,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
-        this.limit = limit;
+        this.rules = Map.of(
+                "/api/reservations", new Rule(reservations, "Слишком много заявок с вашего адреса, попробуйте через минуту"),
+                "/api/auth/login", new Rule(logins, "Слишком много попыток входа, попробуйте через минуту"),
+                "/api/auth/register", new Rule(registrations, "Слишком много регистраций с вашего адреса, попробуйте через минуту"));
         this.clock = clock;
         this.resolver = resolver;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !("POST".equals(request.getMethod()) && "/api/reservations".equals(request.getRequestURI()));
+        return !("POST".equals(request.getMethod()) && rules.containsKey(request.getRequestURI()));
     }
 
     @Override
@@ -60,12 +69,12 @@ public class ReservationRateLimitFilter extends OncePerRequestFilter {
         if (windows.size() > MAX_KEYS) {
             windows.values().removeIf(w -> now - w.start() >= WINDOW.toMillis());
         }
-        Window w = windows.compute(clientIp(request), (ip, old) ->
+        Rule rule = rules.get(request.getRequestURI());
+        Window w = windows.compute(request.getRequestURI() + "|" + clientIp(request), (key, old) ->
                 old == null || now - old.start() >= WINDOW.toMillis() ? new Window(now, 1)
                         : new Window(old.start(), old.count() + 1));
-        if (w.count() > limit) {
-            resolver.resolveException(request, response, null,
-                    new TooManyRequestsException("Слишком много заявок с вашего адреса, попробуйте через минуту"));
+        if (w.count() > rule.perMinute()) {
+            resolver.resolveException(request, response, null, new TooManyRequestsException(rule.message()));
             return;
         }
         chain.doFilter(request, response);
@@ -79,7 +88,7 @@ public class ReservationRateLimitFilter extends OncePerRequestFilter {
         }
         // хопы, которые не IP-литерал (мусор, «unknown», имя хоста), пропускаем (L7)
         java.util.List<String> hops = java.util.Arrays.stream(forwarded.split(","))
-                .map(String::strip).filter(ReservationRateLimitFilter::isIpLiteral).toList();
+                .map(String::strip).filter(RateLimitFilter::isIpLiteral).toList();
         for (int i = hops.size() - 1; i >= 0; i--) {
             if (!isPrivate(hops.get(i))) {
                 return hops.get(i);

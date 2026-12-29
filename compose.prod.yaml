@@ -14,6 +14,9 @@ services:
     restart: unless-stopped
     environment:
       FRONTEND_ORIGIN: https://${SITE_ADDRESS:?SITE_ADDRESS не задан в .env}
+      # Swagger и описание API на проде закрыты: карта всех методов не нужна посторонним
+      SPRINGDOC_APIDOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGERUI_ENABLED: "false"
     volumes:
       # Фото блюд (BK-04): core пишет в /app/files и отдаёт их по /files/** (снаружи /core/files/**)
       - core-files:/app/files
@@ -29,6 +32,8 @@ services:
     restart: unless-stopped
     environment:
       FRONTEND_ORIGIN: https://${SITE_ADDRESS}
+      SPRINGDOC_APIDOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGERUI_ENABLED: "false"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
       interval: 10s
