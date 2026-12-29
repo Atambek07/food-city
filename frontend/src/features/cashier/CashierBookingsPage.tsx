@@ -9,6 +9,7 @@ import { useClaims } from '../../auth/RequireRole'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
 import { ReasonDialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
+import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
 import { StaffChatButton } from '../staff/StaffChat'
@@ -56,9 +57,10 @@ const BADGE: Record<Reservation['status'], string> = {
   NO_SHOW: 'bg-st-cancel text-st-cancel-ink',
 }
 
-/** ⚠ В `Reservation` нет номера стола и имени зоны — только id. */
-function placeOf(r: Reservation, t: TFunction): string {
-  return r.zoneId ? t('cashier.zoneId', { id: r.zoneId }) : t('cashier.tableId', { id: r.tableId })
+/** Номер стола или название зоны из ответа брони; id — только если стол или зону уже удалили. */
+function placeOf(r: Reservation, t: TFunction, l: ReturnType<typeof useLocalized>): string {
+  if (r.zoneId) return r.zoneName ? t('cashier.zoneNamed', { name: l(r.zoneName) }) : t('cashier.zoneId', { id: r.zoneId })
+  return r.tableNumber ? t('staff.table', { n: r.tableNumber }) : t('cashier.tableId', { id: r.tableId })
 }
 
 function StatusBadge({ r }: { r: Reservation }) {
@@ -78,6 +80,7 @@ function StatusBadge({ r }: { r: Reservation }) {
  */
 export function CashierBookingsPage() {
   const { t, i18n } = useTranslation()
+  const l = useLocalized()
   const queryClient = useQueryClient()
   const [date, setDate] = useState(() => bishkekParts().date)
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -136,7 +139,7 @@ export function CashierBookingsPage() {
                           <span className="sr-only"> · {r.name}</span>
                         </button>
                       </td>
-                      <td className="p-3">{placeOf(r, t)}</td>
+                      <td className="p-3">{placeOf(r, t, l)}</td>
                       <td className="p-3">{r.name}, <span className="tabular-nums">{maskPhone(r.phone)}</span></td>
                       <td className="p-3 tabular-nums">{r.guests}</td>
                       <td className="p-3"><StatusBadge r={r} /></td>
@@ -148,7 +151,7 @@ export function CashierBookingsPage() {
           )}
           <p className="mt-2 text-sm text-muted">{t('cashier.noShowAuto', { n: NO_SHOW_AFTER_MIN })}</p>
         </section>
-        <section aria-label={selected ? t('cashier.bookingTitle', { time: hhmm(minutesOf(selected.startsAt)), place: placeOf(selected, t) }) : t('cashier.selectBooking')}>
+        <section aria-label={selected ? t('cashier.bookingTitle', { time: hhmm(minutesOf(selected.startsAt)), place: placeOf(selected, t, l) }) : t('cashier.selectBooking')}>
           {selected ? <BookingDetail key={selected.id} r={selected} /> : <p className="text-muted">{t('cashier.selectBooking')}</p>}
         </section>
       </div>
@@ -158,6 +161,7 @@ export function CashierBookingsPage() {
 
 function BookingDetail({ r }: { r: Reservation }) {
   const { t, i18n } = useTranslation()
+  const l = useLocalized()
   const money = useMoney()
   const queryClient = useQueryClient()
   const [rejecting, setRejecting] = useState(false)
@@ -176,7 +180,7 @@ function BookingDetail({ r }: { r: Reservation }) {
 
   return (
     <article className="rounded-2xl bg-white p-6">
-      <h2 className="text-xl font-semibold">{t('cashier.bookingTitle', { time: hhmm(minutesOf(r.startsAt)), place: placeOf(r, t) })}</h2>
+      <h2 className="text-xl font-semibold">{t('cashier.bookingTitle', { time: hhmm(minutesOf(r.startsAt)), place: placeOf(r, t, l) })}</h2>
       <div className="mt-2"><StatusBadge r={r} /></div>
       <dl className="mt-3">
         {field(t('cashier.guest'), <>{r.name}, <a href={`tel:${r.phone}`} className="tabular-nums">{r.phone}</a></>)}

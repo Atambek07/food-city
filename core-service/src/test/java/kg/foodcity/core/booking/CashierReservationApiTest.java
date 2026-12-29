@@ -64,6 +64,25 @@ class CashierReservationApiTest extends BookingTestBase {
     }
 
     @Test
+    void dayListShowsTableNumberAndZoneName() throws Exception {
+        Zone banquet = saveZone(hallId, 20);
+        saveReservation(t1.getId(), null, tomorrowAt(12), tomorrowAt(14), ReservationStatus.PENDING, "+996555000004");
+        Reservation zoned = saveReservation(null, banquet.getId(), tomorrowAt(19), tomorrowAt(21),
+                ReservationStatus.PENDING, "+996555000005");
+
+        mvc.perform(get(URL).param("date", TOMORROW.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].tableNumber").value("2-01"))
+                .andExpect(jsonPath("$[0].zoneName").doesNotExist())
+                .andExpect(jsonPath("$[1].tableNumber").doesNotExist())
+                .andExpect(jsonPath("$[1].zoneName.ru").value("Банкет"));
+        // и в ответе на действие — тот же номер, без второго запроса со стороны кассы
+        mvc.perform(post(URL + "/{id}/confirm", zoned.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.zoneName.kg").value("Банкет"));
+    }
+
+    @Test
     void cancelNeedsReasonAndCancelsPreorder() throws Exception {
         Reservation r = saveReservation(t1.getId(), null, tomorrowAt(19), tomorrowAt(21),
                 ReservationStatus.CONFIRMED, "+996555000001");

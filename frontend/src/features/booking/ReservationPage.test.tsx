@@ -24,6 +24,16 @@ describe('ReservationPage', () => {
     vi.unstubAllGlobals()
   })
 
+  it('гость видит номер стола или название зоны', async () => {
+    mockFetch({ 'GET /core/api/reservations/tok': res({ zoneId: null, tableId: 3, tableNumber: '2-05' }) })
+    const { unmount } = page()
+    expect(await screen.findByText('Стол 2-05 · Гостей: 12')).toBeInTheDocument()
+    unmount()
+    mockFetch({ 'GET /core/api/reservations/tok': res({ zoneName: { kg: 'Терраса', ru: 'Терраса' } }) })
+    page()
+    expect(await screen.findByText('Зона «Терраса» · Гостей: 12')).toBeInTheDocument()
+  })
+
   it('ждёт подтверждения: шапка, этапы, Telegram, отмена с возвратом депозита', async () => {
     const fetchMock = mockFetch({
       'GET /core/api/reservations/tok': res(),

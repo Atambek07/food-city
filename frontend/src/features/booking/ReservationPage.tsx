@@ -10,6 +10,7 @@ import { hhmm } from '../../components/bishkekTime'
 import { Dialog } from '../../components/Dialog'
 import { PushButton } from '../../components/PushButton'
 import { QueryState } from '../../components/QueryState'
+import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { CANCELLABLE, FINAL, formatDate, icsFile, minutesOf, NO_SHOW_AFTER_MIN, refundDeadline, REFUND_BEFORE_H, type Reservation } from './rules'
 
@@ -23,6 +24,7 @@ type Step = Stage
  */
 export function ReservationPage() {
   const { t, i18n } = useTranslation()
+  const l = useLocalized()
   const money = useMoney()
   const queryClient = useQueryClient()
   const { token = '' } = useParams()
@@ -58,7 +60,10 @@ export function ReservationPage() {
   const lang = i18n.language
   const when = formatDate(r.startsAt, lang, { weekday: 'short', day: 'numeric', month: 'long' })
   const range = `${hhmm(minutesOf(r.startsAt))}–${hhmm(minutesOf(r.endsAt))}`
-  const place = `${t(r.zoneId ? 'booking.placeZone' : 'booking.placeTable')} · ${t('booking.guestsN', { n: r.guests })}`
+  const where = r.zoneId
+    ? (r.zoneName ? `${t('booking.placeZone')} «${l(r.zoneName)}»` : t('booking.placeZone'))
+    : (r.tableNumber ? t('booking.table', { number: r.tableNumber }) : t('booking.placeTable'))
+  const place = `${where} · ${t('booking.guestsN', { n: r.guests })}`
   const again = `/booking?guests=${r.guests}&duration=${Math.round((Date.parse(r.endsAt) - Date.parse(r.startsAt)) / 3_600_000)}`
 
   if (FINAL.includes(r.status)) return <Ended r={r} when={when} range={range} again={again} />
