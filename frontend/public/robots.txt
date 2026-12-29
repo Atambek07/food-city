@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /staff
+Disallow: /o/
+Disallow: /b/
+Disallow: /t/
+Disallow: /pay/
+Disallow: /bank/

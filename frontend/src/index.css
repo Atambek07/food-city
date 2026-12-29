@@ -16,6 +16,11 @@
 [data-venue="kese"] { --venue-accent: #b5651d; --color-accent: var(--venue-accent); }
 
 html { scroll-behavior: smooth; }
+/* одно слово на последней строке и «лесенка» в заголовках — особенно в длинном кыргызском */
+h1, h2, h3 { text-wrap: balance; }
+p, li { text-wrap: pretty; }
+/* плейсхолдер Tailwind (ink 50 %) — 3,2:1 на белом; muted даёт 6,4:1 */
+::placeholder { color: var(--color-muted); opacity: 1; }
 body {
   @apply bg-cream text-ink font-sans antialiased;
   -webkit-tap-highlight-color: transparent;
