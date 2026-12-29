@@ -20,6 +20,16 @@ const CHIP: Record<Schemas['GuestItem']['status'], string> = {
 
 const time = (iso: string) => hhmm(bishkekParts(Date.parse(iso)).minutes)
 
+/** Визит стола для гостя; тот же ключ у страницы стола — запрос один. */
+export function useGuestVisit(qrToken: string) {
+  return useQuery({
+    queryKey: ['guest-visit', qrToken],
+    queryFn: () => api<GuestVisit>('order', `/api/guest/tables/${encodeURIComponent(qrToken)}`, { auth: false }),
+    retry: false,
+    refetchInterval: 15_000,
+  })
+}
+
 /**
  * Посещение стола глазами гостя (R7, ТЗ v1.0 §6.8): блюда и их этапы, вызов официанта, счёт, пожелание.
  * Обновляется раз в 15 с; обращения идут к токену текущего визита — после закрытия стола телефон ничего не может.
@@ -32,12 +42,7 @@ export function GuestVisitPanel({ qrToken }: { qrToken: string }) {
   const key = ['guest-visit', qrToken]
   const [wish, setWish] = useState<string | null>(null)
   const [sent, setSent] = useState<CallType | null>(null)
-  const visit = useQuery({
-    queryKey: key,
-    queryFn: () => api<GuestVisit>('order', `/api/guest/tables/${encodeURIComponent(qrToken)}`, { auth: false }),
-    retry: false,
-    refetchInterval: 15_000,
-  })
+  const visit = useGuestVisit(qrToken)
   const send = useMutation({
     mutationFn: (body: { type: CallType; text?: string }) =>
       api<GuestVisit>('order', `/api/guest/visits/${encodeURIComponent(visit.data!.token)}/requests`, {
@@ -50,7 +55,7 @@ export function GuestVisitPanel({ qrToken }: { qrToken: string }) {
     },
   })
 
-  if (visit.isLoading) return null
+  if (visit.isLoading) return <div role="status" aria-label={t('app.loading')} className="h-40 animate-pulse rounded-2xl bg-white/70" />
   if (visit.error instanceof ApiError && visit.error.status === 404) {
     return (
       <section className="rounded-2xl bg-white p-5 text-center">
@@ -59,7 +64,16 @@ export function GuestVisitPanel({ qrToken }: { qrToken: string }) {
       </section>
     )
   }
-  if (!visit.data) return null
+  if (!visit.data) {
+    // без связи кнопка вызова не сработает — говорим это прямо, а не прячем панель
+    return (
+      <section role="alert" className="grid gap-3 rounded-2xl bg-white p-5 text-center">
+        <h2 className="font-semibold">{t('guestVisit.offlineTitle')}</h2>
+        <p className="text-muted">{t('guestVisit.offlineText')}</p>
+        <button type="button" onClick={() => void visit.refetch()} className="btn btn-secondary min-h-12">{t('app.retry')}</button>
+      </section>
+    )
+  }
 
   const v = visit.data
   const open = (type: CallType) => v.calls.find((c) => c.type === type && c.status === 'OPEN')
@@ -106,7 +120,7 @@ export function GuestVisitPanel({ qrToken }: { qrToken: string }) {
         ) : (
           <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); send.mutate({ type: 'GUEST_WISH', text: wish }) }}>
             <label className="grid gap-1 font-medium">{t('guestVisit.wishLabel')}
-              <textarea value={wish} onChange={(e) => setWish(e.target.value)} maxLength={300} rows={3} required className="rounded-xl border p-3 font-normal" />
+              <textarea value={wish} onChange={(e) => setWish(e.target.value)} maxLength={300} rows={3} required className="field font-normal" />
             </label>
             <div className="flex gap-2">
               <button type="submit" disabled={send.isPending || !wish.trim()} className="btn btn-primary min-h-12 flex-1">{t('guestVisit.wishSend')}</button>

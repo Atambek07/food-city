@@ -116,20 +116,33 @@ export function StaffTasksButton() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const { query, incoming } = useStaffRequests()
-  // поручение дают только сотруднику на смене: без смены его нет в списке «Кому» у администратора
+  const queryClient = useQueryClient()
+  // поручение дают только сотруднику на смене: без смены его нет в списке «Кому» у администратора.
+  // Смена — своя кнопка в шапке: подсветка «Поручений» значит только «есть новое», иначе её перестанут замечать.
   const shift = useQuery({ queryKey: ['shift', 'me'], queryFn: () => api<OrderSchemas['MyShifts']>('order', '/api/staff/shifts/me'), refetchInterval: 60_000 })
   const offShift = shift.isSuccess && !shift.data.current
+  const start = useMutation({
+    mutationFn: () => api('order', '/api/staff/shifts/start', { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['shift'] }),
+  })
   return (
     <>
+      {offShift && (
+        <button type="button" disabled={start.isPending} onClick={() => start.mutate()}
+          className="btn min-h-12 border border-cream/60">
+          {t('shift.start')}
+        </button>
+      )}
+      {start.error && <span role="alert" className="text-sm">{start.error.message}</span>}
       <button type="button" onClick={() => setOpen(true)}
-        className={`btn min-h-12 ${incoming > 0 || offShift ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
-        {t('requests.myTasks')}{incoming > 0 && ` · ${incoming}`}{offShift && ` · ${t('requests.offShift')}`}
+        className={`btn min-h-12 ${incoming > 0 ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
+        {t('requests.myTasks')}{incoming > 0 && ` · ${incoming}`}
       </button>
       {open && (
         <Dialog title={t('requests.myTasks')} onClose={() => setOpen(false)}>
-          <ShiftBar />
+          <div className="-mx-4 mb-3"><ShiftBar /></div>
           <StaffRequests query={query} compose={false} />
-          <button type="button" className="btn btn-secondary mt-3 min-h-12" onClick={() => setOpen(false)}>{t('staff.back')}</button>
+          <button type="button" className="btn btn-secondary mt-3 min-h-12" onClick={() => setOpen(false)}>{t('cashier.close')}</button>
         </Dialog>
       )}
     </>

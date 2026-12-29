@@ -6,7 +6,7 @@ import { api, ApiError, type Schemas } from '../../api/client'
 import { problemText } from '../../api/problem'
 import { useLocalized } from '../../components/useLocalized'
 import { useTable } from '../../stores/table'
-import { GuestVisitPanel } from './GuestVisitPanel'
+import { GuestVisitPanel, useGuestVisit } from './GuestVisitPanel'
 
 export function TablePage() {
   const { t } = useTranslation()
@@ -19,6 +19,8 @@ export function TablePage() {
     retry: false,
   })
   const invalid = table.error instanceof ApiError && table.error.status === 404
+  // главная кнопка одна: пока стол не открыт — меню, когда гостя обслуживают — «Позвать официанта»
+  const visitOpen = !!useGuestVisit(tableToken).data
 
   useEffect(() => {
     if (table.data) setTable({ qrToken: tableToken, number: table.data.number, hallName: table.data.hall.name })
@@ -38,7 +40,7 @@ export function TablePage() {
             <p className="mt-2">{t('table.hintWaiter', { hall: l(table.data.hall.name) })}</p>
           </section>
           <GuestVisitPanel qrToken={tableToken} />
-          <Link to="/" className="btn btn-primary min-h-14 text-lg">{t('table.openMenu')}</Link>
+          <Link to="/" className={visitOpen ? 'btn btn-secondary min-h-12' : 'btn btn-primary min-h-14 text-lg'}>{t('table.openMenu')}</Link>
         </>
       )}
       {invalid && (

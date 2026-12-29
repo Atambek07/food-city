@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
@@ -33,6 +33,15 @@ describe('TablePage', () => {
     expect(screen.getByText('главная')).toBeInTheDocument()
   })
 
+  it('нет связи с сервисом заказов — гость видит это и повтор, а не пустое место вместо кнопки вызова', async () => {
+    const fetch = mockFetch({ 'GET /core/api/tables/qr-abc': table })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+      url.startsWith('/order/') ? new Response(JSON.stringify({ title: 'сбой', status: 503 }), { status: 503 }) : fetch(url, init)))
+    renderAt('/t/qr-abc')
+    expect(await screen.findByRole('heading', { name: 'Нет связи с залом' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+  })
+
   it('недействительный QR — понятный текст и выход на главную, старый стол забыт', async () => {
     useTable.getState().setTable({ qrToken: 'old', number: '2-01', hallName: { kg: '', ru: '2 этаж' } })
     mockFetch({})
@@ -64,7 +73,7 @@ describe('TablePage', () => {
     expect(screen.getByText('К оплате')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Позвать официанта' }))
-    expect(await screen.findByText('Официант получил вызов · 19:42')).toBeInTheDocument()
+    expect(await screen.findByText('Вызов отправлен · 19:42')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Позвать официанта' })).not.toBeInTheDocument()
     expect(bodyOf(fetch, 'POST /order/api/guest/visits/vt/requests')).toEqual({ type: 'GUEST_CALL' })
     const post = fetch.mock.calls.find(([url, init]) => init?.method === 'POST' && url === '/order/api/guest/visits/vt/requests')

@@ -35,8 +35,11 @@ export function MenuPage() {
 
   return (
     <main className="p-4 pb-28" data-venue={slug}>
-      <Link to="/" className="text-sm text-accent">← {t('menu.back')}</Link>
-      {table && <p className="my-3 font-semibold">{t('table.waiter')}</p>}
+      {/* за столом «назад» — к столу: оттуда гость зовёт официанта; цвет ink — акцент KESE на кремовом не проходит 4.5:1 */}
+      <Link to={table ? `/t/${encodeURIComponent(table.qrToken)}` : '/'} className="inline-flex min-h-11 items-center text-sm font-medium text-ink">
+        ← {table ? t('menu.backToTable', { number: table.number }) : t('menu.back')}
+      </Link>
+      {table && <p className="mb-2 text-sm text-muted">{t('table.waiter')}</p>}
       <QueryState isLoading={menu.isLoading} error={menu.error} onRetry={() => void menu.refetch()} />
       {venue && (
         <>

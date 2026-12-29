@@ -59,6 +59,7 @@ describe('MenuPage (эталон)', () => {
     expect(screen.queryByRole('button', { name: /В корзину/ })).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: /Я не за столом/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Да, я не за столом' }))
     await userEvent.click(screen.getByRole('button', { name: /Плов ташкентский/ }))
     expect(screen.getByRole('button', { name: /В корзину/ })).toBeInTheDocument()
   })
@@ -105,6 +106,7 @@ describe('MenuPage (эталон)', () => {
     expect(screen.queryByRole('button', { name: /В корзину/ })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'Я не за столом' }))
+    await user.click(screen.getByRole('button', { name: 'Да, я не за столом' }))
     await user.click(screen.getByRole('button', { name: /Обед/ }))
     const add = screen.getByRole('button', { name: /В корзину/ })
     // в слоте одно блюдо — выбрано сразу, но у плова обязательная порция
