@@ -276,7 +276,7 @@ function UsersSection() {
                 {venues.map((v) => <option key={v.id} value={v.id}>{l(v.name)}</option>)}
               </SelectField>
             )}
-            {u.role === 'WAITER' && (
+            {(u.role === 'WAITER' || u.role === 'FLOOR_ADMIN') && (
               <SelectField label={t('admin.hall')} value={u.hallId ?? ''} onChange={(s) => set({ hallId: Number(s) || null })} required>
                 <option value="">{t('admin.choose')}</option>
                 {halls.map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}

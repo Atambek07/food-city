@@ -66,7 +66,7 @@ export default function App() {
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
       <Route path="/cashier/delivery" element={<RequireRole roles={['CASHIER']}><CashierDeliveryPage /></RequireRole>} />
       <Route path="/cashier/bookings" element={<RequireRole roles={['CASHIER', 'ADMIN']}><CashierBookingsPage /></RequireRole>} />
-      <Route path="/floor" element={<RequireRole roles={['ADMIN']}><FloorPage /></RequireRole>} />
+      <Route path="/floor" element={<RequireRole roles={['ADMIN', 'FLOOR_ADMIN']}><FloorPage /></RequireRole>} />
       <Route path="/admin/*" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
       <Route path="/board" element={<BoardPage />} />
     </Routes>

@@ -1066,7 +1066,7 @@ export interface paths {
         put?: never;
         /**
          * Создать сотрудника
-         * @description Для `COOK` и `VENUE_MANAGER` обязателен `venueId`, для `WAITER` — `hallId` (ТЗ §4). Пароль обязателен. Телефон или email занят → 409.
+         * @description Для `COOK` и `VENUE_MANAGER` обязателен `venueId`, для `WAITER` и `FLOOR_ADMIN` — `hallId` (ТЗ §4). Пароль обязателен. Телефон или email занят → 409.
          */
         post: operations["adminCreateUser"];
         delete?: never;
@@ -1315,10 +1315,10 @@ export interface components {
         /** @enum {string} */
         Lang: "kg" | "ru";
         /**
-         * @description Роли персонала и клиента (ТЗ §4). Гость — без роли и без JWT.
+         * @description Роли персонала и клиента (ТЗ §4). Гость — без роли и без JWT. FLOOR_ADMIN — администратор своего этажа (29.12), «Зал» только своего зала.
          * @enum {string}
          */
-        Role: "CUSTOMER" | "COOK" | "VENUE_MANAGER" | "WAITER" | "CASHIER" | "ADMIN";
+        Role: "CUSTOMER" | "COOK" | "VENUE_MANAGER" | "WAITER" | "CASHIER" | "ADMIN" | "FLOOR_ADMIN";
         /**
          * @description Цех кухни (ТЗ §6.2). `HOT/COLD/GRILL/BAKERY` — KESE ⚠, `PIZZA/KITCHEN` — Tez Tez,
          *     `BAR_1/BAR_2/BAR_3` — бар этажа (у позиции заказа, выбирается по залу стола).

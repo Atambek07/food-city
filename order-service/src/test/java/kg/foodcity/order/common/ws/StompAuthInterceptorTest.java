@@ -110,6 +110,8 @@ class StompAuthInterceptorTest {
     @Test
     void adminTopicOnlyForAdmin() {
         assertThatCode(() -> interceptor.checkSubscribe("/topic/admin", staff("ADMIN", "x", 0))).doesNotThrowAnyException();
+        assertThatCode(() -> interceptor.checkSubscribe("/topic/admin", staff("FLOOR_ADMIN", "hallId", 1)))
+                .doesNotThrowAnyException();
         assertDenied("/topic/admin", staff("WAITER", "hallId", 1));
         assertDenied("/topic/admin", null);
     }

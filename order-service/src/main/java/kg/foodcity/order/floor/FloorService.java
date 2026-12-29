@@ -14,6 +14,7 @@ import kg.foodcity.order.audit.AuditService;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.common.security.HallScope;
 import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.order.OrderNumberService;
 import kg.foodcity.order.order.VenueOrder;
@@ -109,6 +110,7 @@ public class FloorService {
         if (hallId == null) {
             throw new BadRequestException("Укажите зал");
         }
+        HallScope.check(admin, hallId);
         OffsetDateTime now = OffsetDateTime.now(clock);
         Map<Long, StaffShift> waiters = shifts.findOpenWaitersInHall(hallId).stream()
                 .collect(Collectors.toMap(StaffShift::getUserId, Function.identity(), (a, b) -> a));
@@ -213,6 +215,7 @@ public class FloorService {
             throw new BadRequestException("Укажите официанта");
         }
         TableVisit visit = visits.findForUpdate(visitId).orElseThrow(() -> new NotFoundException("Стол не найден"));
+        HallScope.check(admin, visit.getHallId());
         if (visit.getStatus() == VisitStatus.CLOSED) {
             throw new ConflictException("Стол уже закрыт");
         }

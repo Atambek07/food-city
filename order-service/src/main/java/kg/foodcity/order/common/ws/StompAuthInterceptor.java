@@ -117,7 +117,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         // R5a: личный топик сотрудника — только его собственный id; топик зала — по claim hallId
         Matcher personal = STAFF.matcher(destination);
         if (personal.matches()) {
-            Jwt jwt = staff(user, "WAITER", "CASHIER", "COOK", "VENUE_MANAGER", "ADMIN");
+            Jwt jwt = staff(user, "WAITER", "CASHIER", "COOK", "VENUE_MANAGER", "ADMIN", "FLOOR_ADMIN");
             if (!personal.group(1).equals(jwt.getSubject())) {
                 throw new AccessDeniedException("Это личный топик другого сотрудника");
             }
@@ -137,7 +137,8 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         }
         // R6: «Зал» администратора — вызовы администратора и поручения
         if (destination.equals("/topic/admin")) {
-            staff(user, "ADMIN");
+            // в событиях только id и статус — подробности админ этажа получает по API со своим залом
+            staff(user, "ADMIN", "FLOOR_ADMIN");
             return;
         }
         if (destination.equals("/topic/cashier")) {

@@ -9,6 +9,8 @@ describe('nextForRole', () => {
     // «Зал» (R6): админ после входа возвращается туда, а не в админку
     expect(nextForRole('/floor', 'ADMIN')).toBe('/floor')
     expect(nextForRole('/floor', 'WAITER')).toBeNull()
+    expect(nextForRole('/floor', 'FLOOR_ADMIN')).toBe('/floor')
+    expect(nextForRole('/admin/users', 'FLOOR_ADMIN')).toBeNull()
     expect(nextForRole('/cashierX', 'CASHIER')).toBeNull()
     expect(nextForRole(null, 'ADMIN')).toBeNull()
   })
