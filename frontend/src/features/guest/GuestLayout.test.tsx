@@ -23,12 +23,20 @@ function renderLayout() {
 describe('GuestLayout и бургер-меню', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('шапка: счётчик корзины и плашка стола; бургер открывает меню с точками и закрывается переходом', async () => {
+  it('вне стола: в шапке корзина со счётчиком', () => {
+    mockFetch({ 'GET /core/api/venues': venues })
+    useCart.getState().add({ venueSlug: 'kese', dishId: 1, name: { kg: 'Палоо', ru: 'Плов' }, optionIds: [], optionNames: [], unitCents: 35000 })
+    renderLayout()
+    expect(screen.getByRole('link', { name: 'Корзина: 1 шт.' })).toHaveAttribute('href', '/cart')
+  })
+
+  it('за столом: плашка стола и нет корзины; бургер открывает меню с точками и закрывается переходом', async () => {
     mockFetch({ 'GET /core/api/venues': venues })
     useCart.getState().add({ venueSlug: 'kese', dishId: 1, name: { kg: 'Палоо', ru: 'Плов' }, optionIds: [], optionNames: [], unitCents: 35000 })
     useTable.getState().setTable({ qrToken: 'q', number: '1-07', hallName: { kg: '1-кабат', ru: '1 этаж' } })
     renderLayout()
-    expect(screen.getByRole('link', { name: 'Корзина: 1 шт.' })).toHaveAttribute('href', '/cart')
+    // за столом заказ принимает официант (решение 29.12)
+    expect(screen.queryByRole('link', { name: 'Корзина: 1 шт.' })).not.toBeInTheDocument()
     expect(screen.getByText('Стол 1-07 · 1 этаж')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Сменить язык: KG' })).toBeInTheDocument()
 
@@ -36,6 +44,7 @@ describe('GuestLayout и бургер-меню', () => {
     const menu = screen.getByRole('dialog', { name: 'Меню' })
     expect(menu).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Главная' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Корзина' })).not.toBeInTheDocument()
     await userEvent.click(await screen.findByRole('link', { name: /KESE Чайкана/ }))
     expect(screen.getByText('меню точки')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

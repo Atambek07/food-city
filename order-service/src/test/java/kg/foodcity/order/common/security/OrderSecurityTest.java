@@ -73,13 +73,11 @@ class OrderSecurityTest {
         mvc.perform(get("/api/cashier/orders").with(as("WAITER"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/couriers").with(as("CASHIER"))).andExpect(passesSecurity());
         mvc.perform(post("/api/admin/couriers").with(as("CASHIER"))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/admin/promos").with(as("ADMIN"))).andExpect(passesSecurity());
         mvc.perform(get("/api/me/orders").with(as("COOK"))).andExpect(status().isForbidden());
         // кухня уже есть (AT-05): без своей точки OwnershipGuard ответил бы 403, а проверяем здесь фильтр ролей
         mvc.perform(get("/api/kitchen/orders").with(as("VENUE_MANAGER").jwt(j -> j.claim("venueId", 1L))))
                 .andExpect(passesSecurity());
-        for (String path : new String[] {"/api/kitchen/orders", "/api/waiter/ready", "/api/cashier/orders",
-                "/api/admin/promos"}) {
+        for (String path : new String[] {"/api/kitchen/orders", "/api/waiter/ready", "/api/cashier/orders"}) {
             mvc.perform(get(path).with(as("CUSTOMER"))).andExpect(status().isForbidden());
         }
         mvc.perform(post("/api/reviews").with(as("CUSTOMER"))).andExpect(passesSecurity());

@@ -306,7 +306,7 @@ class WaiterApiTest extends OrderApiTestBase {
 
     private static CreateOrderRequest request(PaymentMethod method, boolean serveToTable) {
         return new CreateOrderRequest(OrderType.DINE_IN, TABLE_TOKEN, serveToTable, null, null,
-                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)), null, null,
+                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
                 "Айбек", nextPhone(), method, null, null, true);
     }
 

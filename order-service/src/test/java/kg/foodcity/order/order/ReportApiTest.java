@@ -203,8 +203,8 @@ class ReportApiTest extends OrderApiTestBase {
         when(coreClient.quote(any())).thenReturn(response(
                 pizzaQty == 0 ? List.of(plov(0)) : List.of(plov(0), pizza(1)), null));
         CreateOrderRequest request = new CreateOrderRequest(OrderType.PICKUP, null, false, null, null, cart,
-                null, null, "Айгуль", "+99655570" + String.format("%04d", ++phones), PaymentMethod.CASH, null, null, true);
-        OrderResponse order = orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
+                "Айгуль", "+99655570" + String.format("%04d", ++phones), PaymentMethod.CASH, null, null, true);
+        OrderResponse order = orderService.create(request, UUID.randomUUID().toString(), Lang.ru, cashierJwt()).order();
         if (paid) {
             statusService.markPaid(order.id(), OrderStatusService.SYSTEM);
         }

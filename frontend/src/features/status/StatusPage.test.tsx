@@ -17,7 +17,7 @@ const item = (ru: string, qty = 1) => ({ id: 1, dishId: 1, name: { kg: ru, ru },
 const vo = (id: number, ru: string, status: string, extra: Record<string, unknown> = {}) => ({ id, venueId: id, venueName: { kg: ru, ru }, status, subtotal: '420.00', items: [item('Плов', 2)], ...extra })
 const order = (patch: Record<string, unknown>) => ({
   id: 1, number: 'F-0142', publicToken: 'tok', type: 'DINE_IN', status: 'ACTIVE', paymentMethod: 'ONLINE', paymentStatus: 'PAID', paymentId: 9001,
-  phone: '+996 *** ** 56', tableNumber: '1-07', serveToTable: true, subtotal: '840.00', discount: '0.00', pointsUsed: '0.00', deliveryFee: '0.00', total: '840.00', lang: 'ru',
+  phone: '+996 *** ** 56', tableNumber: '1-07', serveToTable: true, subtotal: '840.00', deliveryFee: '0.00', total: '840.00', lang: 'ru',
   createdAt: '2026-12-24T12:00:00+06:00', venueOrders: [], ...patch,
 })
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schemas } from '../../api/client'
 import { useLocalized } from '../../components/useLocalized'
+import { useCurrentTable } from '../../stores/table'
 import { useCart, type CartState } from '../../stores/cart'
 import { fromCents, toCents } from './money'
 import { invalidGroups, priceWithOptions, type Selection } from './modifiers'
@@ -12,6 +13,7 @@ import { Sheet } from '../../components/Sheet'
 export function DishDialog({ dish, venueSlug, onClose, onAdd }: { dish: Schemas['Dish']; venueSlug: string; onClose: () => void; onAdd?: CartState['add'] }) {
   const { t } = useTranslation()
   const l = useLocalized()
+  const table = useCurrentTable()
   const guestAdd = useCart((s) => s.add)
   const add = onAdd ?? guestAdd // экран сотрудника передаёт свою корзину
   const [selection, setSelection] = useState<Selection>({})
@@ -40,14 +42,14 @@ export function DishDialog({ dish, venueSlug, onClose, onAdd }: { dish: Schemas[
 
         <ModifierFields groups={groups} selection={selection} invalid={invalid} onChange={setSelection} />
 
-        <button
+        {(!table || onAdd) && <button
           type="button"
           disabled={invalid.length > 0}
           onClick={submit}
           className="btn btn-primary mt-5 w-full"
         >
           {t('dish.add', { price: t('money', { value: fromCents(unitCents) }) })}
-        </button>
+        </button>}
     </Sheet>
   )
 }

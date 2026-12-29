@@ -11,8 +11,6 @@ import kg.foodcity.order.order.QuoteResult;
 public record QuoteResponse(
         List<QuoteVenue> venues,
         BigDecimal subtotal,
-        BigDecimal discount,
-        BigDecimal pointsUsed,
         BigDecimal deliveryFee,
         BigDecimal total,
         List<FieldError> errors) {
@@ -28,7 +26,7 @@ public record QuoteResponse(
                         v.items().stream().map(item -> OrderItemResponse.from(item, lang)).toList(),
                         v.subtotal()))
                 .toList();
-        return new QuoteResponse(venues, quote.subtotal(), quote.discount(), quote.pointsUsed(),
+        return new QuoteResponse(venues, quote.subtotal(),
                 quote.deliveryFee(), quote.total(), quote.errors());
     }
 }

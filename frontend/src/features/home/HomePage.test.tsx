@@ -20,7 +20,7 @@ describe('HomePage', () => {
     expect(kese).toHaveTextContent('Круглосуточно · ★ 4.8')
     expect(screen.getByRole('link', { name: /Tez Tez Pizza/ })).toHaveTextContent('Открыто до 00:00')
     expect(screen.getByRole('link', { name: /Напитки/ })).toHaveTextContent('Временно закрыто')
-    expect(screen.getByRole('link', { name: 'Доставка' })).toHaveAttribute('href', '/checkout?type=DELIVERY')
+    expect(screen.getByRole('link', { name: 'Доставка' })).toHaveAttribute('href', '/checkout')
     await userEvent.click(kese)
     expect(screen.getByText('меню')).toBeInTheDocument()
   })

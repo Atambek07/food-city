@@ -98,10 +98,41 @@ class CreateOrderApiTest extends OrderApiTestBase {
     }
 
     @Test
+    void onlyDeliveryForGuestAndCustomer() throws Exception {
+        for (String type : List.of("PICKUP", "PREORDER")) {
+            String request = body(type, "CASH", "+996555000029", "");
+            create(UUID.randomUUID().toString(), request).andExpect(status().isForbidden());
+            create(UUID.randomUUID().toString(), request, jwt().jwt(j -> j.subject("42").claim("role", "CUSTOMER")))
+                    .andExpect(status().isForbidden());
+        }
+        String delivery = body("DELIVERY", "ONLINE", "+996555000030", ",\"delivery\":{\"address\":\"Чуй 100\"}");
+        create(UUID.randomUUID().toString(), delivery).andExpect(status().isCreated());
+        create(UUID.randomUUID().toString(), delivery, jwt().jwt(j -> j.subject("42").claim("role", "CUSTOMER")))
+                .andExpect(status().isCreated());
+        String key = UUID.randomUUID().toString();
+        String pickup = body("PICKUP", "CASH", "+996555000029", "");
+        create(key, pickup, jwt().jwt(cashierJwt())).andExpect(status().isCreated());
+        create(key, pickup).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deliveryMinimumIsInclusive() throws Exception {
+        String delivery = body("DELIVERY", "CASH", "+996555000031", ",\"delivery\":{\"address\":\"Чуй 100\"}",
+                "[{\"dishId\":1,\"qty\":1}]");
+        when(coreClient.quote(any())).thenReturn(
+                response(List.of(CoreFixtures.item(0, 1, 1, "a", "a", Station.HOT, "999.99", 5)), null),
+                response(List.of(CoreFixtures.item(0, 1, 1, "a", "a", Station.HOT, "1000.00", 5)), null));
+        create(UUID.randomUUID().toString(), delivery).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("subtotal"));
+        create(UUID.randomUUID().toString(), delivery).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.total").value("1000.00"));
+    }
+
+    @Test
     void cashPreorderWaitsForItsTime() throws Exception {
         String at = java.time.OffsetDateTime.now().plusHours(3).withNano(0).toString();
         create(UUID.randomUUID().toString(), body("PREORDER", "CASH", "+996555000002",
-                ",\"scheduledAt\":\"" + at + "\""))
+                ",\"scheduledAt\":\"" + at + "\""), jwt().jwt(cashierJwt()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.serveToTable").value(false))
@@ -115,14 +146,14 @@ class CreateOrderApiTest extends OrderApiTestBase {
 
         create(UUID.randomUUID().toString(), body("DELIVERY", "ONLINE", "+996555000003",
                 ",\"delivery\":{\"address\":\"Чуй 100\",\"apartment\":\"12\"}",
-                "[{\"dishId\":101,\"qty\":2}]"))
+                "[{\"dishId\":101,\"qty\":3}]"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.deliveryFee").value("150.00"))
-                .andExpect(jsonPath("$.total").value("850.00"))
+                .andExpect(jsonPath("$.deliveryFee").value("0.00"))
+                .andExpect(jsonPath("$.total").value("1050.00"))
                 .andExpect(jsonPath("$.delivery").exists())
                 .andExpect(jsonPath("$.delivery.address").doesNotExist())
                 .andExpect(jsonPath("$.delivery.apartment").doesNotExist())
-                .andExpect(jsonPath("$.venueOrders[0].items[0].qty").value(2));
+                .andExpect(jsonPath("$.venueOrders[0].items[0].qty").value(3));
         assertThat(jdbc.queryForObject("SELECT address FROM delivery", String.class)).isEqualTo("Чуй 100");
     }
 
@@ -242,7 +273,7 @@ class CreateOrderApiTest extends OrderApiTestBase {
                 List.of(CoreFixtures.item(0, 1, 1, "a", "a", Station.HOT, "99999999.00", 5)), null));
 
         create(UUID.randomUUID().toString(), body("PICKUP", "ONLINE", "+996555000026", "",
-                "[{\"dishId\":1,\"qty\":2}]"))
+                "[{\"dishId\":1,\"qty\":2}]"), jwt().jwt(cashierJwt()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Сумма заказа слишком большая"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isZero();
@@ -250,7 +281,6 @@ class CreateOrderApiTest extends OrderApiTestBase {
 
     @Test
     void publicLinkHidesPersonalData() throws Exception {
-        when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), plov(1)), null));
         String token = JsonPath.read(create(UUID.randomUUID().toString(), body("DELIVERY", "ONLINE",
                         "+996555000077", ",\"delivery\":{\"address\":\"Чуй 100\",\"apartment\":\"12\"}"))
                 .andExpect(status().isCreated())

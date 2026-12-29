@@ -409,12 +409,14 @@ class KitchenApiTest {
         when(coreClient.quote(any())).thenReturn(response(List.of(items), floor > 0 ? table(floor) : null));
         List<CartItem> cart = java.util.Arrays.stream(items)
                 // доставка — от минимальной суммы ⚠ delivery.min_total, поэтому по 3 штуки
-                .map(i -> new CartItem(i.dishId(), type == OrderType.DELIVERY ? 3 : 1, List.of(), null)).toList();
+                .map(i -> new CartItem(i.dishId(), type == OrderType.DELIVERY ? 6 : 1, List.of(), null)).toList();
         var request = new CreateOrderRequest(type, type == OrderType.DINE_IN ? TABLE_TOKEN : null, true, null,
                 type == OrderType.DELIVERY ? new DeliveryAddress("Чуй 100", null, null, null, null, null) : null,
-                cart, null, null, "Айгуль", "+996555500" + String.format("%03d", PHONES.incrementAndGet()), payment,
+                cart, "Айгуль", "+996555500" + String.format("%03d", PHONES.incrementAndGet()), payment,
                 null, null, true);
-        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
+        var caller = type == OrderType.PICKUP ? org.springframework.security.oauth2.jwt.Jwt.withTokenValue("cashier")
+                .header("alg", "none").subject("50").claim("role", "CASHIER").build() : null;
+        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, caller).order();
     }
 
     private String statusOf(long venueOrderId) {

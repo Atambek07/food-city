@@ -44,13 +44,11 @@ class GuestQrOrderingApiTest extends OrderApiTestBase {
     }
 
     @Test
-    void guestCannotOrderAtTableButStillCanTakeAway() throws Exception {
+    void guestCannotOrderAtTable() throws Exception {
         guest(CreateOrderApiTest.dineIn("CASH", "+996555100001"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail").value("Заказ за столом принимает официант"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders", Integer.class)).isZero();
-
-        guest(CreateOrderApiTest.body("PICKUP", "CASH", "+996555100002", "")).andExpect(status().isCreated());
     }
 
     @Test

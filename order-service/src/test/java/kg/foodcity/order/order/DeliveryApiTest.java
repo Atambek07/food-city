@@ -104,7 +104,7 @@ class DeliveryApiTest extends OrderApiTestBase {
 
     @Test
     void notDeliveryAndOtherRolesAreRejected() throws Exception {
-        String pickup = mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+        String pickup = mvc.perform(post("/api/orders").with(jwt().jwt(cashierJwt())).contentType(MediaType.APPLICATION_JSON)
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .content(CreateOrderApiTest.body("PICKUP", "CASH", "+996555000009", "", "[{\"dishId\":101,\"qty\":1}]")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -144,7 +144,7 @@ class DeliveryApiTest extends OrderApiTestBase {
         String phone = "+99655510" + String.format("%04d", (int) (Math.random() * 10000));
         MockHttpServletRequestBuilder request = post("/api/orders").contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
-                .content(CreateOrderApiTest.body("DELIVERY", payment, phone, address, "[{\"dishId\":101,\"qty\":2}]"));
+                .content(CreateOrderApiTest.body("DELIVERY", payment, phone, address, "[{\"dishId\":101,\"qty\":3}]"));
         if (as != null) {
             request.with(as);
         }

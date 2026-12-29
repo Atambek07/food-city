@@ -1,5 +1,6 @@
 package kg.foodcity.order.order;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static kg.foodcity.order.order.CoreFixtures.response;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -76,7 +77,7 @@ class ComboOrderApiTest extends OrderApiTestBase {
     }
 
     private ResultActions create(String body) throws Exception {
-        return mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/orders").with(jwt().jwt(cashierJwt())).contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", UUID.randomUUID().toString()).content(body));
     }
 }

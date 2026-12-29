@@ -336,7 +336,9 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // кассир («Бронь по телефону») бронирует за гостя: без /api/me и без своего JWT, иначе бронь привязалась бы к нему
-  const customer = useAuth((s) => decodeJwt(s.accessToken)?.role === 'CUSTOMER')
+  const role = useAuth((s) => decodeJwt(s.accessToken)?.role)
+  const customer = role === 'CUSTOMER'
+  const canPreorder = role === 'CASHIER' || role === 'WAITER' || role === 'ADMIN'
   const { lines, clear } = useCart()
   const [contact, setContact] = useState({ name: '', phone: '+996', occasion: '', comment: '' })
   const [withFood, setWithFood] = useState(true)
@@ -347,7 +349,7 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
     if (me.data) setContact((c) => ({ ...c, name: c.name || me.data.name, phone: isFullPhone(c.phone) ? c.phone : me.data.phone }))
   }, [me.data])
   const deposit = depositNeeded(draft.guests, place)
-  const food = withFood && lines.length > 0
+  const food = canPreorder && withFood && lines.length > 0
 
   const submit = useMutation({
     mutationFn: () => api<Schemas['Reservation']>('core', '/api/reservations', {
@@ -415,7 +417,7 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
         <input value={contact.comment} onChange={(e) => set({ comment: e.target.value })} maxLength={500} placeholder={t('booking.wishesHint')} className="field mt-1" />
       </label>
 
-      {lines.length === 0 ? (
+      {canPreorder && (lines.length === 0 ? (
         <Link to="/" className="flex min-h-14 items-center justify-between rounded-2xl border border-dashed border-muted/40 bg-white px-4">
           <span className="flex flex-col">
             <span className="font-semibold">{t('booking.food')}</span>
@@ -438,7 +440,7 @@ function DetailsStep({ draft, place, alternatives, goStep, onPlace }: { draft: D
           ))}
           <Link to="/cart" className="inline-flex min-h-11 items-center font-semibold text-brand underline">{t('booking.foodEdit')}</Link>
         </fieldset>
-      )}
+      ))}
 
       {deposit && <DepositNote full />}
 

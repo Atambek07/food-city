@@ -66,10 +66,10 @@ class ExternalOrderApiTest extends OrderApiTestBase {
 
     @Test
     void ordinaryChannels() throws Exception {
-        String items = "[{\"dishId\":101,\"qty\":1}]";
+        String items = "[{\"dishId\":101,\"qty\":3}]";
         mvc.perform(post("/api/orders").header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(CreateOrderApiTest.body("PICKUP", "CASH", "+996555700011", "", items)))
+                        .content(CreateOrderApiTest.body("DELIVERY", "CASH", "+996555700011", ",\"delivery\":{\"address\":\"Чуй 100\"}", items)))
                 .andExpect(status().isCreated());
         mvc.perform(post("/api/cashier/orders").header("Authorization", CASHIER)
                         .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)

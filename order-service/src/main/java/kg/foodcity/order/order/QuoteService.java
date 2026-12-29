@@ -1,6 +1,5 @@
 package kg.foodcity.order.order;
 
-import kg.foodcity.order.loyalty.LoyaltyService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -24,14 +23,13 @@ import kg.foodcity.order.order.client.InternalQuoteResponse.QuotedTable;
 import kg.foodcity.order.order.client.InternalQuoteResponse.QuotedVenue;
 import kg.foodcity.order.order.dto.CartItem;
 import kg.foodcity.order.order.dto.CartRequest;
-import kg.foodcity.order.promo.PromoService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
 import org.springframework.stereotype.Service;
 
 /**
  * Расчёт корзины на сервере (ТЗ §6.3): цены, модификаторы, стоп-лист и часы работы проверяет core
- * ({@code /internal/quote}), здесь — разбивка по точкам, бар этажа, доставка по настройкам, промокод и итог.
+ * ({@code /internal/quote}), здесь — разбивка по точкам, бар этажа, доставка по настройкам и итог.
  * Деньги — {@code BigDecimal}, HALF_UP (ТЗ §15); цена с фронта не принимается вовсе.
  * <p>
  * Не хватает поля для типа заказа → 400. Остальные проблемы (стоп-лист, точка закрыта, сумма доставки) — в
@@ -45,24 +43,14 @@ public class QuoteService {
     private final CoreClient coreClient;
     private final SettingService settings;
     private final Clock clock;
-    private final PromoService promoService;
-    private final LoyaltyService loyalty;
 
-    public QuoteService(CoreClient coreClient, SettingService settings, Clock clock, PromoService promoService,
-            LoyaltyService loyalty) {
+    public QuoteService(CoreClient coreClient, SettingService settings, Clock clock) {
         this.coreClient = coreClient;
         this.settings = settings;
         this.clock = clock;
-        this.promoService = promoService;
-        this.loyalty = loyalty;
     }
 
     public QuoteResult quote(CartRequest request) {
-        return quote(request, null);
-    }
-
-    /** {@code customerId} — клиент из токена (null — гость или сотрудник): только он платит баллами (ТЗ §6.9). */
-    public QuoteResult quote(CartRequest request, Long customerId) {
         requireFieldsOfType(request);
         OffsetDateTime now = OffsetDateTime.now(clock);
         boolean preorder = request.type() == OrderType.PREORDER;
@@ -81,30 +69,9 @@ public class QuoteService {
         List<VenueQuote> venues = groupByVenue(request, core, errors, preorder);
         BigDecimal subtotal = venues.stream().map(VenueQuote::subtotal).reduce(ZERO, BigDecimal::add);
         BigDecimal deliveryFee = request.type() == OrderType.DELIVERY ? deliveryFee(subtotal, errors) : ZERO;
-        BigDecimal discount = ZERO;
-        PromoService.Applied promo = null;
-        if (request.promoCode() != null && !request.promoCode().isBlank()) {
-            PromoService.Check check = promoService.check(request.promoCode(), request.type(), venues, subtotal,
-                    deliveryFee, now);
-            if (check.error() != null) {
-                errors.add(check.error());
-            } else {
-                promo = check.applied();
-                discount = promo.discount();
-            }
-        }
-        BigDecimal pointsUsed = ZERO;
-        if (request.pointsToUse() != null && request.pointsToUse().signum() != 0) {
-            LoyaltyService.Check points = loyalty.check(customerId, request.pointsToUse(), subtotal.subtract(discount));
-            if (points.error() != null) {
-                errors.add(points.error());
-            } else {
-                pointsUsed = points.points();
-            }
-        }
-        BigDecimal total = subtotal.subtract(discount).subtract(pointsUsed).add(deliveryFee);
-        return new QuoteResult(venues, core.table(), subtotal, discount, pointsUsed, deliveryFee, total,
-                List.copyOf(errors), promo);
+        BigDecimal total = subtotal.add(deliveryFee);
+        return new QuoteResult(venues, core.table(), subtotal, deliveryFee, total,
+                List.copyOf(errors));
     }
 
     private static void requireFieldsOfType(CartRequest request) {

@@ -16,7 +16,7 @@ vi.mock('../../ws/useStomp', () => ({
 }))
 
 const payment = (status: string, id = 9001) => ({ id, provider: 'TRAINING_BANK', amount: '1305.00', status, bankPaymentId: 'kY3vQ8nR2mT6wB1xC4zD7e', createdAt: '2026-12-24T12:00:00+06:00' })
-const order = { id: 1, number: 'F-0142', publicToken: 'tok', type: 'PICKUP', status: 'AWAITING_PAYMENT', paymentMethod: 'ONLINE', paymentStatus: 'PENDING', paymentId: 9001, phone: '+996 *** ** 56', serveToTable: true, subtotal: '1305.00', discount: '0.00', pointsUsed: '0.00', deliveryFee: '0.00', total: '1305.00', lang: 'ru', createdAt: '2026-12-24T12:00:00+06:00', venueOrders: [] }
+const order = { id: 1, number: 'F-0142', publicToken: 'tok', type: 'PICKUP', status: 'AWAITING_PAYMENT', paymentMethod: 'ONLINE', paymentStatus: 'PENDING', paymentId: 9001, phone: '+996 *** ** 56', serveToTable: true, subtotal: '1305.00', deliveryFee: '0.00', total: '1305.00', lang: 'ru', createdAt: '2026-12-24T12:00:00+06:00', venueOrders: [] }
 
 function renderPay(path = '/pay/9001?token=tok') {
   return renderWithProviders(

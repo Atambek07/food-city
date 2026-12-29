@@ -17,7 +17,7 @@ const quote = (errors: { field: string; message: string }[] = []) => ({
     { venueId: 1, venueName: venues[0].name, items: [item(101, 'Плов', '350.00')], subtotal: '350.00' },
     { venueId: 2, venueName: venues[1].name, items: [item(201, 'Пепперони', '685.00')], subtotal: '685.00' },
   ],
-  subtotal: '1035.00', discount: '0.00', pointsUsed: '0.00', deliveryFee: '0.00', total: '1035.00', errors,
+  subtotal: '1035.00', deliveryFee: '0.00', total: '1035.00', errors,
 })
 
 function fill() {
@@ -27,7 +27,7 @@ function fill() {
 }
 
 function renderCart() {
-  return renderWithProviders(<Routes><Route path="/cart" element={<CartPage />} /><Route path="/checkout" element={<p>оформление</p>} /></Routes>, '/cart')
+  return renderWithProviders(<Routes><Route path="/" element={<p>главная</p>} /><Route path="/cart" element={<CartPage />} /><Route path="/checkout" element={<p>оформление</p>} /></Routes>, '/cart')
 }
 
 describe('CartPage', () => {
@@ -36,8 +36,7 @@ describe('CartPage', () => {
     useTable.getState().clearTable()
   })
 
-  it('группы по точкам, итог от сервера, новая цена; стол из QR уходит в quote; переход к оформлению', async () => {
-    useTable.getState().setTable({ qrToken: 'q1', number: '1-07', hallName: { kg: '', ru: '1 этаж' } })
+  it('группы по точкам, итог от сервера, новая цена; переход к оформлению', async () => {
     fill()
     const fetch = mockFetch({ 'GET /core/api/venues': venues, 'POST /order/api/orders/quote': quote() })
     renderCart()
@@ -45,7 +44,7 @@ describe('CartPage', () => {
     expect(screen.getByRole('region', { name: 'KESE Чайкана' })).toHaveTextContent('Плов')
     expect(screen.getByRole('region', { name: 'Tez Tez' })).toHaveTextContent('Пепперони')
     expect(screen.getByText('Цена изменилась: была 650 сом — теперь 685 сом')).toBeInTheDocument()
-    expect(bodyOf(fetch, 'POST /order/api/orders/quote')).toMatchObject({ type: 'DINE_IN', tableQrToken: 'q1', items: [{ dishId: 101, qty: 1 }, { dishId: 201, qty: 1 }] })
+    expect(bodyOf(fetch, 'POST /order/api/orders/quote')).toMatchObject({ type: 'PICKUP', items: [{ dishId: 101, qty: 1 }, { dishId: 201, qty: 1 }] })
     await userEvent.click(screen.getByRole('link', { name: 'Оформить · 1035 сом' }))
     expect(screen.getByText('оформление')).toBeInTheDocument()
   })
@@ -63,6 +62,16 @@ describe('CartPage', () => {
     act(() => useCart.getState().add({ venueSlug: 'tez', dishId: 201, name: { kg: 'Пепперони', ru: 'Пепперони' }, optionIds: [], optionNames: [], unitCents: 65000 }))
     await userEvent.click(screen.getByRole('button', { name: 'Вернуть' }))
     await waitFor(() => expect(useCart.getState().lines.map((l) => [l.dishId, l.qty])).toEqual([[101, 1], [201, 2]]))
+  })
+
+  it('за столом скрывает сохранённую корзину и не отправляет quote', async () => {
+    fill()
+    useTable.getState().setTable({ qrToken: 'qr-7', number: '1-07', hallName: { kg: '', ru: '1 этаж' } })
+    const fetch = mockFetch({})
+    renderCart()
+    expect(await screen.findByText('главная')).toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(useCart.getState().lines).toHaveLength(2)
   })
 
   it('пустая корзина', () => {

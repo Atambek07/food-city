@@ -1,6 +1,5 @@
 package kg.foodcity.order.order;
 
-import kg.foodcity.order.loyalty.LoyaltyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -31,7 +30,6 @@ import kg.foodcity.order.order.dto.PreorderRequest;
 import kg.foodcity.order.order.dto.StaffOrderResponse;
 import kg.foodcity.order.payment.PaymentRepository;
 import kg.foodcity.order.payment.PaymentService;
-import kg.foodcity.order.promo.PromoService;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
 import kg.foodcity.order.visit.VisitService;
@@ -76,8 +74,6 @@ public class OrderService {
     private final ApplicationEventPublisher events;
     private final PaymentService paymentService;
     private final PaymentRepository paymentRepository;
-    private final PromoService promoService;
-    private final LoyaltyService loyalty;
     private final SavedAddressService savedAddresses;
 
     private final VisitService visitService;
@@ -86,7 +82,7 @@ public class OrderService {
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
             ApplicationEventPublisher events,
-            PaymentService paymentService, PaymentRepository paymentRepository, PromoService promoService, LoyaltyService loyalty,
+            PaymentService paymentService, PaymentRepository paymentRepository,
             SavedAddressService savedAddresses, VisitService visitService) {
         this.visitService = visitService;
         this.quoteService = quoteService;
@@ -102,8 +98,6 @@ public class OrderService {
         this.events = events;
         this.paymentService = paymentService;
         this.paymentRepository = paymentRepository;
-        this.promoService = promoService;
-        this.loyalty = loyalty;
         this.savedAddresses = savedAddresses;
     }
 
@@ -121,7 +115,7 @@ public class OrderService {
         if (cart.items().stream().anyMatch(item -> item.course() > 0)) {
             throw new BadRequestException("Курсы подачи недоступны для внешнего заказа");
         }
-        QuoteResult quote = validQuote(cart, null);
+        QuoteResult quote = validQuote(cart);
         try {
             return tx.execute(status -> persist(cart, UUID.randomUUID().toString(), hash(external), lang,
                     cashier, true, quote, null, external));
@@ -139,6 +133,13 @@ public class OrderService {
             throw new BadRequestException("Оплата агрегатором доступна только для внешнего заказа");
         }
         requireUuid(idempotencyKey);
+        String role = caller != null ? caller.getClaimAsString("role") : null;
+        boolean waiter = "WAITER".equals(role);
+        // сотрудник оформляет за гостя (официант у стола, кассир на кассе): лимит «1 неоплаченный на стол» не для него
+        boolean staff = waiter || "CASHIER".equals(role);
+        if (!staff && !"ADMIN".equals(role) && (request.type() == OrderType.PICKUP || request.type() == OrderType.PREORDER)) {
+            throw new ForbiddenException("С телефона можно заказать только доставку; самовывоз и предзаказ — на кассе");
+        }
         String hash = hash(request);
         CreateResult replay = tx.execute(status -> orderRepository.findByIdempotencyKey(idempotencyKey)
                 .map(existing -> replay(existing, hash))
@@ -146,10 +147,6 @@ public class OrderService {
         if (replay != null) {
             return replay;
         }
-        String role = caller != null ? caller.getClaimAsString("role") : null;
-        boolean waiter = "WAITER".equals(role);
-        // сотрудник оформляет за гостя (официант у стола, кассир на кассе): лимит «1 неоплаченный на стол» не для него
-        boolean staff = waiter || "CASHIER".equals(role);
         // заказ без телефона — только за гостя от сотрудника (ТЗ С7); гость сам указывает телефон для связи
         if (request.phone() == null && !staff) {
             throw new BadRequestException("Проверьте поля формы",
@@ -167,7 +164,7 @@ public class OrderService {
         if (courses && !(waiter && request.type() == OrderType.DINE_IN && request.paymentMethod() == PaymentMethod.CASH)) {
             throw new BadRequestException("Курсы подачи — только в заказе официанта за столом с оплатой на месте");
         }
-        QuoteResult quote = validQuote(request, customerId(caller));
+        QuoteResult quote = validQuote(request);
         // официант работает только в своём зале (ТЗ §4)
         if (waiter && !Objects.equals(quote.table().hallId(), hallOf(caller))) {
             throw new ForbiddenException("Это стол другого зала");
@@ -197,7 +194,7 @@ public class OrderService {
             return replay;
         }
         CreateOrderRequest request = preorder.toCart();
-        QuoteResult quote = validQuote(request, preorder.customerId());
+        QuoteResult quote = validQuote(request);
         try {
             return tx.execute(status -> persist(request, key, hash, Lang.ru, null, true, quote, preorder, null));
         } catch (DataIntegrityViolationException e) {
@@ -256,8 +253,8 @@ public class OrderService {
     }
 
     /** Расчёт без ошибок в корзине и в пределах numeric(10,2). */
-    private QuoteResult validQuote(CreateOrderRequest request, Long customerId) {
-        QuoteResult quote = quoteService.quote(request, customerId);
+    private QuoteResult validQuote(CreateOrderRequest request) {
+        QuoteResult quote = quoteService.quote(request);
         if (!quote.errors().isEmpty()) {
             throw new BadRequestException("Корзину нужно поправить", quote.errors());
         }
@@ -310,9 +307,8 @@ public class OrderService {
             order.setSource(source, null);
             order.setPaymentStatus(PaymentStatus.UNPAID);
         }
-        order.setMoney(quote.subtotal(), quote.discount(), quote.pointsUsed(), BigDecimal.ZERO.setScale(2),
+        order.setMoney(quote.subtotal(), BigDecimal.ZERO.setScale(2),
                 quote.deliveryFee(), quote.total());
-        order.setPromoCode(quote.promo() != null ? quote.promo().code() : null);
         order.setComment(request.comment());
         order.setLang(request.lang() != null ? request.lang() : headerLang);
         order.setIdempotencyKey(idempotencyKey);
@@ -357,14 +353,6 @@ public class OrderService {
             paymentService.createForOrder(order);
         } else if (external != null) {
             paymentService.recordAggregator(order, by);
-        }
-        if (quote.promo() != null) {
-            // последним шагом: строка промокода под блокировкой до коммита; отказ откатывает заказ целиком
-            promoService.redeem(quote.promo(), order.getId(), order.getPhone());
-        }
-        if (quote.pointsUsed().signum() > 0) {
-            // баланс перепроверяется под блокировкой счёта: не хватает — откат всего заказа (400)
-            loyalty.spend(order.getCustomerId(), order.getId(), quote.pointsUsed());
         }
         return new CreateResult(toResponse(order), true);
     }

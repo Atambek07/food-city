@@ -248,7 +248,7 @@ class OrderWsTest {
 
     private OrderResponse create(PaymentMethod method) {
         var request = new CreateOrderRequest(OrderType.DINE_IN, TABLE_TOKEN, true, null, null,
-                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)), null, null,
+                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
                 "Айбек", "+996555400" + String.format("%03d", PHONES.incrementAndGet()), method, null, null, true);
         return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
     }

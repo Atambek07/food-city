@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schemas } from '../../api/client'
 import { useLocalized } from '../../components/useLocalized'
+import { useCurrentTable } from '../../stores/table'
 import { useCart, type CartState } from '../../stores/cart'
 import { fromCents, toCents } from './money'
 import { invalidGroups, priceWithOptions, type Selection } from './modifiers'
@@ -23,6 +24,7 @@ export function ComboDialog({ combo, dishes, venueSlug, onClose, onAdd }: {
 }) {
   const { t } = useTranslation()
   const l = useLocalized()
+  const table = useCurrentTable()
   const guestAdd = useCart((s) => s.add)
   const add = onAdd ?? guestAdd
   const slots = [...combo.slots].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -87,14 +89,14 @@ export function ComboDialog({ combo, dishes, venueSlug, onClose, onAdd }: {
             </fieldset>
           )
         })}
-        <button
+        {(!table || onAdd) && <button
           type="button"
           disabled={!ready}
           onClick={submit}
           className="btn btn-primary mt-5 w-full"
         >
           {t('dish.add', { price: t('money', { value: fromCents(unitCents) }) })}
-        </button>
+        </button>}
     </Sheet>
   )
 }

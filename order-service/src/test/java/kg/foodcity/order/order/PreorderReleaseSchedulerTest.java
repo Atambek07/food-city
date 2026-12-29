@@ -98,9 +98,9 @@ class PreorderReleaseSchedulerTest extends OrderApiTestBase {
         CreateOrderRequest request = new CreateOrderRequest(OrderType.PREORDER, null, true,
                 OffsetDateTime.now().plusHours(3), null,
                 List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
-                null, null, "Айгуль", "+996555400" + String.format("%03d", PHONES.incrementAndGet()), payment,
+                "Айгуль", "+996555400" + String.format("%03d", PHONES.incrementAndGet()), payment,
                 null, null, true);
-        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
+        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, cashierJwt()).order();
     }
 
     /** Время из БД, а не из запроса: timestamptz хранит микросекунды, Java — наносекунды. */

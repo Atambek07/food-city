@@ -1,3 +1,4 @@
+import { useCurrentTable } from '../../stores/table'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,7 @@ import { Icon } from '../../components/Icon'
 
 /** Главная (дизайн V2-Home): точки фуд-холла с часами и рейтингом, доставка (GET /api/venues). */
 export function HomePage() {
+  const table = useCurrentTable()
   const { t } = useTranslation()
   const l = useLocalized()
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
@@ -16,7 +18,7 @@ export function HomePage() {
   return (
     <main className="p-4 pb-8">
       <h1 className="text-3xl font-semibold leading-tight tracking-tight">{t('home.title')}</h1>
-      <p className="mt-1 text-muted">{t('home.subtitle')}</p>
+      <p className="mt-1 text-muted">{t(table ? 'table.waiter' : 'home.subtitle')}</p>
 
       {venues.isLoading && (
         <div role="status" aria-label={t('app.loading')} className="mt-4 grid gap-3">
@@ -51,7 +53,7 @@ export function HomePage() {
       {venues.data && (
         <>
           <p className="mt-6 rounded-2xl bg-white p-4 text-sm text-muted">{t('home.playground')}</p>
-          <Link to="/checkout?type=DELIVERY" className="btn btn-secondary mt-3 w-full">{t('home.delivery')}</Link>
+          {!table && <Link to="/checkout" className="btn btn-secondary mt-3 w-full">{t('home.delivery')}</Link>}
         </>
       )}
     </main>

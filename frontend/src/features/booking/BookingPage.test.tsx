@@ -81,7 +81,9 @@ describe('BookingPage', () => {
     })
   })
 
-  it('зона: депозит объяснён до оплаты, еда из корзины уходит предзаказом, затем страница оплаты депозита', async () => {
+  it.each(['Гость', 'CASHIER'])('зона с депозитом, %s — предзаказ из корзины доступен только кассиру', async (role) => {
+    const cashier = role === 'CASHIER'
+    if (cashier) loginAs({ role })
     useCart.getState().add({ venueSlug: 'kese', dishId: 101, name: { kg: 'Лагман', ru: 'Лагман' }, optionIds: [], optionNames: [], unitCents: 35000 })
     const fetchMock = mockFetch({
       [`GET ${AV}&time=19:00&duration=2&guests=4`]: { startsAt: '', endsAt: '', tables: [table(2, 20, '2-03', 6)], zones: [yurta] },
@@ -98,14 +100,16 @@ describe('BookingPage', () => {
     expect(screen.getByText(/Позже или неявка — не возвращается/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Имя'), 'Айбек')
     await user.type(screen.getByLabelText('Телефон'), '700123456')
-    await user.click(screen.getByRole('radio', { name: 'Оплачу онлайн' }))
+    const online = screen.queryByRole('radio', { name: 'Оплачу онлайн' })
+    if (cashier) await user.click(online!)
+    else expect(online).not.toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: /согласен/ }))
     await user.click(screen.getByRole('button', { name: 'Оплатить депозит и отправить' }))
     expect(await screen.findByText('адрес /pay/55?token=tok&kind=reservation')).toBeInTheDocument()
     expect(bodyOf(fetchMock, 'POST /core/api/reservations')).toMatchObject({
-      zoneId: 7, tableId: null, preorder: { items: [{ dishId: 101, qty: 1, optionIds: [] }], paymentMethod: 'ONLINE' },
+      zoneId: 7, tableId: null, preorder: cashier ? { items: [{ dishId: 101, qty: 1, optionIds: [] }], paymentMethod: 'ONLINE' } : null,
     })
-    expect(useCart.getState().lines).toHaveLength(0)
+    expect(useCart.getState().lines).toHaveLength(cashier ? 0 : 1)
   })
 
   it('место заняли (409): причина сервера и похожие свободные места', async () => {
@@ -163,6 +167,7 @@ describe('BookingPage', () => {
   it('кассир бронирует по телефону: без /api/me и без своего JWT; клиент — с JWT и автозаполнением', async () => {
     for (const role of ['CASHIER', 'CUSTOMER']) {
       loginAs({ role })
+      useCart.getState().add({ venueSlug: 'kese', dishId: 101, name: { kg: 'Лагман', ru: 'Лагман' }, optionIds: [], optionNames: [], unitCents: 35000 })
       const fetchMock = mockFetch({
         [`GET ${AV}&time=19:00&duration=2&guests=4`]: { startsAt: '', endsAt: '', tables: [table(2, 20, '2-03', 6)], zones: [] },
         'GET /core/api/me': { id: 7, name: 'Айбек', phone: '+996700123456', role: 'CUSTOMER', active: true, lang: 'ru' },
@@ -180,6 +185,7 @@ describe('BookingPage', () => {
       await user.click(screen.getByRole('checkbox', { name: /согласен/ }))
       await user.click(screen.getByRole('button', { name: 'Отправить заявку' }))
       await screen.findByText('адрес /b/tok')
+      expect(bodyOf(fetchMock, 'POST /core/api/reservations')).toMatchObject({ preorder: role === 'CUSTOMER' ? null : { paymentMethod: 'CASH' } })
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
       const auth = new Headers(post[1]!.headers).get('Authorization')
       const meCalled = fetchMock.mock.calls.some(([url]) => url === '/core/api/me')

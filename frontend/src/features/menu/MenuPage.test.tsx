@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import i18n from '../../i18n'
 import { useCart } from '../../stores/cart'
+import { useTable } from '../../stores/table'
+import { TableBadge } from '../guest/TableBadge'
 import { MenuPage } from './MenuPage'
 
 const menu = {
@@ -34,7 +36,7 @@ function renderMenu() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/v/kese']}>
-        <Routes><Route path="/v/:slug" element={<MenuPage />} /></Routes>
+        <Routes><Route path="/v/:slug" element={<><TableBadge /><MenuPage /></>} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -43,9 +45,23 @@ function renderMenu() {
 describe('MenuPage (эталон)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('ru')
+    useTable.getState().clearTable()
     useCart.getState().clear()
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('за столом доступен только просмотр, после выхода можно заказать', async () => {
+    useTable.getState().setTable({ qrToken: 'qr-7', number: '1-07', hallName: { kg: '', ru: '1 этаж' } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(menu))))
+    renderMenu()
+    expect(screen.getByText('Заказ примет официант')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /Плов ташкентский/ }))
+    expect(screen.queryByRole('button', { name: /В корзину/ })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: /Я не за столом/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Плов ташкентский/ }))
+    expect(screen.getByRole('button', { name: /В корзину/ })).toBeInTheDocument()
+  })
 
   it('показывает меню, блюдо в стоп-листе недоступно, обязательный вариант → в корзину с надбавкой', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(menu), { status: 200 }))
@@ -82,9 +98,14 @@ describe('MenuPage (эталон)', () => {
     }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(withCombo), { status: 200 })))
     const user = userEvent.setup()
+    useTable.getState().setTable({ qrToken: 'qr-7', number: '1-07', hallName: { kg: '', ru: '1 этаж' } })
     renderMenu()
 
     await user.click(await screen.findByRole('button', { name: /Обед.*Блюдо \+ Напиток/ }))
+    expect(screen.queryByRole('button', { name: /В корзину/ })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Я не за столом' }))
+    await user.click(screen.getByRole('button', { name: /Обед/ }))
     const add = screen.getByRole('button', { name: /В корзину/ })
     // в слоте одно блюдо — выбрано сразу, но у плова обязательная порция
     expect(add).toBeDisabled()

@@ -7,7 +7,6 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import kg.foodcity.order.order.Lang;
@@ -26,8 +25,6 @@ public record CreateOrderRequest(
         @Valid DeliveryAddress delivery,
         @NotEmpty(message = "Корзина пуста") @Size(max = 100, message = "Слишком много позиций")
         List<@NotNull @Valid CartItem> items,
-        @Size(max = 50, message = "Промокод длиннее 50 символов") String promoCode,
-        BigDecimal pointsToUse,
         @NotBlank(message = "Укажите имя") @Size(max = 100, message = "Имя длиннее 100 символов") String customerName,
         // обязателен для гостя; кассир и официант могут не указывать (ТЗ С7) — проверяет OrderService
         @Pattern(regexp = "^\\+996\\d{9}$", message = "Телефон в формате +996XXXXXXXXX")

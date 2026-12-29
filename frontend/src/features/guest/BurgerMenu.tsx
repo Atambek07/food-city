@@ -6,6 +6,7 @@ import { Dialog } from '../../components/Dialog'
 import { useLocalized } from '../../components/useLocalized'
 import { setLang, type Lang } from '../../i18n'
 import { useAuth } from '../../stores/auth'
+import { useCurrentTable } from '../../stores/table'
 import { VenueHoursText } from '../home/HomePage'
 
 const item = ({ isActive }: { isActive: boolean }) =>
@@ -16,6 +17,7 @@ export function BurgerMenu({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const l = useLocalized()
   const loggedIn = useAuth((s) => !!s.accessToken)
+  const atTable = useCurrentTable() !== null
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
   const langs: { code: Lang; label: string }[] = [{ code: 'kg', label: 'Кыргызча' }, { code: 'ru', label: 'Русский' }]
 
@@ -29,7 +31,7 @@ export function BurgerMenu({ onClose }: { onClose: () => void }) {
             <span className="text-xs font-medium opacity-80"><VenueHoursText venue={v} /></span>
           </NavLink>
         ))}
-        <NavLink to="/cart" onClick={onClose} className={item}>{t('cart.title')}</NavLink>
+        {!atTable && <NavLink to="/cart" onClick={onClose} className={item}>{t('cart.title')}</NavLink>}
         <NavLink to="/booking" onClick={onClose} className={item}>{t('booking.title')}</NavLink>
         <NavLink to="/me" onClick={onClose} className={item}>{t('nav.myOrders')}</NavLink>
         {!loggedIn && <NavLink to="/login" onClick={onClose} className={item}>{t('nav.login')}</NavLink>}

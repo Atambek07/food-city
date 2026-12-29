@@ -10,7 +10,7 @@ import { MePage } from './MePage'
 const user = { id: 1, phone: '+996700123456', name: 'Айбек', role: 'CUSTOMER', active: true }
 const accountOrder = {
   id: 5, number: 'F-0087', publicToken: 'acc', type: 'PICKUP', status: 'COMPLETED', paymentMethod: 'CASH', paymentStatus: 'PAID', customerName: 'Айбек', phone: '+996700123456',
-  serveToTable: true, subtotal: '840.00', discount: '0.00', pointsUsed: '0.00', deliveryFee: '0.00', total: '840.00', lang: 'ru', createdAt: '2026-12-18T12:00:00+06:00',
+  serveToTable: true, subtotal: '840.00', deliveryFee: '0.00', total: '840.00', lang: 'ru', createdAt: '2026-12-18T12:00:00+06:00',
   venueOrders: [{ id: 1, venueId: 1, venueName: { kg: 'KESE', ru: 'KESE' }, status: 'HANDED_OVER', subtotal: '840.00', items: [{ dishId: 1, name: { kg: 'Лагман', ru: 'Лагман' }, unitPrice: '840.00', qty: 1, lineTotal: '840.00', modifiers: [] }] }],
 }
 
@@ -47,28 +47,6 @@ describe('MePage', () => {
     expect(await screen.findByRole('link', { name: /27.12 · Гостей: 4/ })).toHaveAttribute('href', '/b/bt')
     await userEvent.click(screen.getByRole('button', { name: 'Выйти' }))
     expect(useAuth.getState().accessToken).toBeNull()
-  })
-
-  it('баллы: баланс и история операций (ТЗ §6.9)', async () => {
-    loginAs({ role: 'CUSTOMER' })
-    mockFetch({
-      'GET /core/api/me': user,
-      'GET /order/api/me/orders': [],
-      'GET /order/api/me/loyalty': {
-        balance: '76.70',
-        transactions: [
-          { type: 'EARN', amount: '26.70', orderId: 2, createdAt: '2026-12-25T12:00:00+06:00' },
-          { type: 'SPEND', amount: '-50.00', orderId: 2, createdAt: '2026-12-25T11:00:00+06:00' },
-        ],
-      },
-    })
-    renderMe()
-    const card = await screen.findByRole('region', { name: 'Баллы' })
-    expect(card).toHaveTextContent('76')
-    expect(card).toHaveTextContent('Начислено')
-    expect(card).toHaveTextContent('+26.70')
-    expect(card).toHaveTextContent('Оплата баллами')
-    expect(card).toHaveTextContent('-50.00')
   })
 
   it('заказов у аккаунта нет — пустое состояние', async () => {

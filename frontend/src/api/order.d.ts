@@ -15,9 +15,8 @@ export interface paths {
         put?: never;
         /**
          * Расчёт корзины на сервере
-         * @description ТЗ §6.3: цены, модификаторы, стоп-лист, часы работы, промокод, баллы, доставка → итог + ошибки по позициям.
+         * @description ТЗ §6.3: цены, модификаторы, стоп-лист, часы работы, доставка → итог + ошибки по позициям.
          *     Ошибки позиций — в `errors` с ответом 200. Внутри вызывает `POST /internal/quote` core (2 с, 1 повтор).
-         *     Баллы (`pointsToUse`) — только с JWT `CUSTOMER`.
          */
         post: operations["quoteOrder"];
         delete?: never;
@@ -44,6 +43,8 @@ export interface paths {
          *     Ошибки позиций при оформлении → 400 с `errors`.
          *     R0 (ТЗ v1.0 §3): `DINE_IN` без токена сотрудника (`WAITER`/`CASHIER`) при `guest.qr_ordering.enabled=false`
          *     (по умолчанию) → 403 «Заказ за столом принимает официант».
+         *     Для гостя и `CUSTOMER` типы `PICKUP` и `PREORDER` всегда возвращают 403. Такие заказы оформляют на кассе.
+         *     Минимальная сумма блюд для `DELIVERY` задана в `delivery.min_total` (по умолчанию 1000 сом).
          */
         post: operations["createOrder"];
         delete?: never;
@@ -80,7 +81,7 @@ export interface paths {
         put?: never;
         /**
          * Гость отменяет заказ
-         * @description Только пока кухня не приняла (все подзаказы в `AWAITING_PAYMENT`/`SCHEDULED`/`NEW`), иначе 409 (ТЗ §3). Оплаченный — возврат, баллы и промокод возвращаются.
+         * @description Только пока кухня не приняла (все подзаказы в `AWAITING_PAYMENT`/`SCHEDULED`/`NEW`), иначе 409 (ТЗ §3). Оплаченный — возврат.
          */
         post: operations["cancelOrder"];
         delete?: never;
@@ -440,27 +441,6 @@ export interface paths {
          * @description Решение AT-03 №19. Тело `{hidden}`. Рейтинг точки пересчитывается и уходит в core.
          */
         patch: operations["adminHideReview"];
-        trace?: never;
-    };
-    "/api/me/loyalty": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Баллы клиента — баланс и последние 50 операций `[Э2]`
-         * @description AT-14b-loyalty, ТЗ §6.9. Операции EARN (3 % после COMPLETED от оплаченного за блюда), SPEND (оплата баллами,
-         *     до 30 % суммы блюд после скидки), REFUND (возврат при полной отмене заказа). `amount` со знаком.
-         */
-        get: operations["getMyLoyalty"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/kitchen/orders": {
@@ -1137,7 +1117,7 @@ export interface paths {
          * @description Только оплаченный заказ (решение AT-03 №20). Отменяет невыданные подзаказы с причиной (по умолчанию «Возврат на
          *     кассе») и возвращает деньги тем же способом, что платили (онлайн — через банк), не больше оплаченного:
          *     частично — сумма отменённых подзаказов, целиком — весь остаток (с доставкой), `payment_status REFUNDED`
-         *     (решение №17). Баллы и промокод — [Э2]. Не оплачен, уже отменён, всё выдано — 409.
+         *     (решение №17). Не оплачен, уже отменён, всё выдано — 409.
          */
         post: operations["cashierRefund"];
         delete?: never;
@@ -1252,51 +1232,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/promos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Промокоды `[Э2]` */
-        get: operations["adminListPromos"];
-        put?: never;
-        /**
-         * Создать промокод `[Э2]`
-         * @description Код хранится в верхнем регистре, дубликат → 409.
-         */
-        post: operations["adminCreatePromo"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/promos/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        /** Промокод `[Э2]` */
-        get: operations["adminGetPromo"];
-        /** Изменить промокод `[Э2]` */
-        put: operations["adminUpdatePromo"];
-        post?: never;
-        /**
-         * Удалить промокод `[Э2]`
-         * @description Промокод уже применялся → 409 (используйте `active=false`).
-         */
-        delete: operations["adminDeletePromo"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/admin/reports/{report}": {
         parameters: {
             query?: never;
@@ -1308,7 +1243,7 @@ export interface paths {
          * Отчёты `[Э2]`
          * @description ТЗ §6.13, AT-14b-analytics. Период — рабочие дни `business_date` включительно, не длиннее 366 дней
          *     (иначе 400). Считаются оплаченные заказы, отменённые подзаказы не входят; выручка — сумма подзаказов (по
-         *     блюдам: без доставки, скидок и баллов); названия — снимок RU. Колонки:
+         *     блюдам: без доставки); названия — снимок RU. Колонки:
          *     `revenue` — `date|venue|type, orders, revenue` (по точкам и типам — доходные сверху);
          *     `average-check` — `date, orders, revenue, averageCheck` + строка `total`;
          *     `top-dishes` — `dish, venue, qty, revenue` (20 позиций);
@@ -1342,7 +1277,7 @@ export interface paths {
          *     (точка из токена). Заполняемости брони нет — она в core и общая.
          *     ТЗ §6.13, AT-14b-analytics. Период — рабочие дни `business_date` включительно, не длиннее 366 дней
          *     (иначе 400). Считаются оплаченные заказы, отменённые подзаказы не входят; выручка — сумма подзаказов (по
-         *     блюдам: без доставки, скидок и баллов); названия — снимок RU. Колонки:
+         *     блюдам: без доставки); названия — снимок RU. Колонки:
          *     `revenue` — `date|venue|type, orders, revenue` (по точкам и типам — доходные сверху);
          *     `average-check` — `date, orders, revenue, averageCheck` + строка `total`;
          *     `top-dishes` — `dish, venue, qty, revenue` (20 позиций);
@@ -1603,7 +1538,7 @@ export interface paths {
          * Журнал действий сотрудников
          * @description R0 (ТЗ v1.0 §6.9, §14). Свежие сверху, до 200 записей (`limit`, по умолчанию 100). Запись делается в той же
          *     транзакции, что и действие: неудачное действие в журнал не попадает. Изменения и удаления через API нет.
-         *     Действия order: `PAYMENT_ON_SITE`, `ORDER_REFUND`, `ORDER_CANCEL`, `VENUE_ORDER_CANCEL`, `COURIER_ASSIGN`, `PROMO_CREATE`, `PROMO_UPDATE`, `PROMO_DELETE`.
+         *     Действия order: `PAYMENT_ON_SITE`, `ORDER_REFUND`, `ORDER_CANCEL`, `VENUE_ORDER_CANCEL`, `COURIER_ASSIGN`.
          */
         get: operations["adminListAudit"];
         put?: never;
@@ -2223,19 +2158,14 @@ export interface components {
             scheduledAt?: string | null;
             delivery?: components["schemas"]["DeliveryAddress"] | null;
             items: components["schemas"]["CartItem"][];
-            promoCode?: string | null;
-            /** @description Баллы к списанию `[Э2]`, только `CUSTOMER`, до 30 % ⚠. */
-            pointsToUse?: components["schemas"]["Money"] | null;
         };
         Quote: {
             /** @description Группы корзины по точкам (будущие подзаказы). */
             venues: components["schemas"]["QuoteVenue"][];
             subtotal: components["schemas"]["Money"];
-            discount: components["schemas"]["Money"];
-            pointsUsed: components["schemas"]["Money"];
             deliveryFee: components["schemas"]["Money"];
             total: components["schemas"]["Money"];
-            /** @description Ошибки по позициям (`items[i]`) и полям (`promoCode`, `scheduledAt`). */
+            /** @description Ошибки по позициям (`items[i]`) и полям (`scheduledAt`). */
             errors: components["schemas"]["FieldError"][];
         };
         QuoteVenue: {
@@ -2286,11 +2216,8 @@ export interface components {
             /** Format: int64 */
             reservationId?: number | null;
             subtotal: components["schemas"]["Money"];
-            discount: components["schemas"]["Money"];
-            pointsUsed: components["schemas"]["Money"];
             deliveryFee: components["schemas"]["Money"];
             total: components["schemas"]["Money"];
-            promoCode?: string | null;
             comment?: string | null;
             lang: components["schemas"]["Lang"];
             /** Format: date-time */
@@ -2334,11 +2261,8 @@ export interface components {
             /** Format: int64 */
             reservationId?: number | null;
             subtotal: components["schemas"]["Money"];
-            discount: components["schemas"]["Money"];
-            pointsUsed: components["schemas"]["Money"];
             deliveryFee: components["schemas"]["Money"];
             total: components["schemas"]["Money"];
-            promoCode?: string | null;
             comment?: string | null;
             lang: components["schemas"]["Lang"];
             /** Format: date-time */
@@ -2476,21 +2400,6 @@ export interface components {
              * @description Время отправки; старше 5 минут → 403.
              */
             timestamp: string;
-        };
-        Loyalty: {
-            /** @description 1 балл = 1 сом. */
-            balance: components["schemas"]["Money"];
-            transactions: components["schemas"]["LoyaltyTx"][];
-        };
-        LoyaltyTx: {
-            id: components["schemas"]["Id"];
-            /** Format: int64 */
-            orderId?: number | null;
-            amount: components["schemas"]["Money"];
-            /** @enum {string} */
-            type: "EARN" | "SPEND" | "REFUND";
-            /** Format: date-time */
-            createdAt: string;
         };
         SavedAddress: {
             id: components["schemas"]["Id"];
@@ -2735,34 +2644,6 @@ export interface components {
             phone: components["schemas"]["Phone"];
             /** @default true */
             active: boolean;
-        };
-        /** @description `[Э2]`, ТЗ §6.8. `PERCENT` — `value` ≤ 100; `VENUE` — обязателен `venueId`. */
-        PromoRequest: {
-            code: string;
-            /** @enum {string} */
-            type: "PERCENT" | "FIXED";
-            /** @description Процент или сумма в сомах (строкой, как `Money`). */
-            value: components["schemas"]["Money"];
-            minTotal?: components["schemas"]["Money"];
-            /** Format: date-time */
-            startsAt?: string | null;
-            /** Format: date-time */
-            endsAt?: string | null;
-            /** @description null — без лимита. */
-            usageLimit?: number | null;
-            perPhoneLimit?: number | null;
-            /** @enum {string} */
-            scope: "ALL" | "VENUE" | "DELIVERY";
-            /** Format: int64 */
-            venueId?: number | null;
-            /** @default true */
-            active: boolean;
-        };
-        Promo: components["schemas"]["PromoRequest"] & {
-            id: components["schemas"]["Id"];
-            usedCount: number;
-            /** Format: int64 */
-            version: number;
         };
         ReportTable: {
             columns: string[];
@@ -3110,6 +2991,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -3590,38 +3472,6 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-        };
-    };
-    getMyLoyalty: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Баланс и операции */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        balance: components["schemas"]["Money"];
-                        transactions: {
-                            /** @enum {string} */
-                            type: "EARN" | "SPEND" | "REFUND";
-                            amount: components["schemas"]["Money"];
-                            orderId: components["schemas"]["Id"];
-                            /** Format: date-time */
-                            createdAt: string;
-                        }[];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     listKitchenOrders: {
@@ -4784,136 +4634,6 @@ export interface operations {
         };
     };
     adminDeleteCourier: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Удалён */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    adminListPromos: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Промокоды */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Promo"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    adminCreatePromo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PromoRequest"];
-            };
-        };
-        responses: {
-            /** @description Создан */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Promo"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    adminGetPromo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Промокод */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Promo"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    adminUpdatePromo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PromoRequest"];
-            };
-        };
-        responses: {
-            /** @description Изменён */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Promo"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    adminDeletePromo: {
         parameters: {
             query?: never;
             header?: never;

@@ -12,7 +12,7 @@ export function cartItems(lines: CartLine[]): OrderSchemas['CartItem'][] {
 
 /**
  * Ошибки quote/заказа: `items[i]` — к i-й строке корзины (порядок тот же, что в `cartItems`),
- * остальные поля (`promoCode`, `subtotal`, `type`, `scheduledAt`…) — по имени поля.
+ * остальные поля (`subtotal`, `type`, `scheduledAt`…) — по имени поля.
  */
 export function splitErrors(errors: OrderSchemas['FieldError'][] = []): { byLine: Map<number, string>; byField: Map<string, string> } {
   const byLine = new Map<number, string>()
