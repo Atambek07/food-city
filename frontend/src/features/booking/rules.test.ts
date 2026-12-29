@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, bookingDays, depositNeeded, floorOf, icsFile, lateMinutes, maskPhone, placesOnFloor, timeRange, timeSlots, type Availability, type Reservation } from './rules'
+import { addDays, bookingDays, depositNeeded, floorOf, formatDate, icsFile, lateMinutes, maskPhone, placesOnFloor, timeRange, timeSlots, type Availability, type Reservation } from './rules'
 
 // 2026-12-24 15:10 по Бишкеку
 const NOW = Date.parse('2026-12-24T15:10:00+06:00')
@@ -56,5 +56,13 @@ describe('booking rules', () => {
     const ics = icsFile(res({}), 'Food City, бронь')
     expect(ics).toContain('DTSTART:20261224T090000Z')
     expect(ics).toContain('SUMMARY:Food City  бронь')
+  })
+})
+
+describe('formatDate без кыргызской локали в браузере', () => {
+  it('KG — названия из CLDR ky, а не русские «ср»', () => {
+    expect(formatDate('2026-12-30', 'kg', { weekday: 'short' }, false)).toBe('шарш.')
+    expect(formatDate('2026-12-30', 'kg', { weekday: 'long', day: 'numeric', month: 'long' }, false)).toBe('30-декабрь, шаршемби')
+    expect(formatDate('2026-12-31T23:30:00+06:00', 'kg', { day: 'numeric', month: 'short' }, false)).toBe('31-дек.')
   })
 })

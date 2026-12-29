@@ -122,7 +122,24 @@ export function icsFile(r: Reservation, summary: string): string {
 }
 
 /** Дата для людей на языке интерфейса: `date` — YYYY-MM-DD (полдень по Бишкеку) или ISO-момент. */
-export function formatDate(date: string, lang: string, opts: Intl.DateTimeFormatOptions): string {
-  const at = date.length === 10 ? `${date}T12:00:00+06:00` : date
-  return new Intl.DateTimeFormat(lang === 'kg' ? 'ky' : 'ru', { timeZone: 'Asia/Bishkek', ...opts }).format(new Date(at))
+export function formatDate(date: string, lang: string, opts: Intl.DateTimeFormatOptions, kyIntl = KY_INTL): string {
+  const at = new Date(date.length === 10 ? `${date}T12:00:00+06:00` : date)
+  if (lang === 'kg' && !kyIntl) return kyDate(at, opts)
+  return new Intl.DateTimeFormat(lang === 'kg' ? 'ky' : 'ru', { timeZone: 'Asia/Bishkek', ...opts }).format(at)
+}
+
+// десктопный Chrome собран без кыргызской локали: Intl('ky') молча отдаёт русские «вт, ср» — тогда названия из CLDR ky
+const KY_INTL = Intl.DateTimeFormat.supportedLocalesOf(['ky']).length > 0
+const KY_WEEKDAY = { long: ['жекшемби', 'дүйшөмбү', 'шейшемби', 'шаршемби', 'бейшемби', 'жума', 'ишемби'], short: ['жек.', 'дүй.', 'шейш.', 'шарш.', 'бейш.', 'жума', 'ишм.'] }
+const KY_MONTH = { long: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'], short: ['янв.', 'фев.', 'мар.', 'апр.', 'май', 'июн.', 'июл.', 'авг.', 'сен.', 'окт.', 'ноя.', 'дек.'] }
+
+/** Как CLDR ky: «30-декабрь, шаршемби». Поддержаны только комбинации, которые есть в интерфейсе: день недели, число, месяц. */
+function kyDate(at: Date, opts: Intl.DateTimeFormatOptions): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bishkek', weekday: 'short', day: 'numeric', month: 'numeric' })
+    .formatToParts(at).map((p) => [p.type, p.value]))
+  const weekdayIndex = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday)
+  const month = opts.month ? KY_MONTH[opts.month === 'long' ? 'long' : 'short'][Number(parts.month) - 1] : ''
+  const day = opts.day ? (month ? `${parts.day}-${month}` : parts.day) : ''
+  const weekday = opts.weekday ? KY_WEEKDAY[opts.weekday === 'long' ? 'long' : 'short'][weekdayIndex] : ''
+  return [day, weekday].filter(Boolean).join(', ')
 }
