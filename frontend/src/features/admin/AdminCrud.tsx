@@ -82,7 +82,7 @@ export function AdminCrud<T extends { id: number }, R>({ title, path, listQuery 
                   {/* короткие значения (номер, зал, «да») не переносим: таблица прокручивается вбок */}
                   {columns.map((c) => <td key={c.header} className="whitespace-nowrap px-2.5 py-3">{c.cell(row)}</td>)}
                   <td className="p-2">
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 whitespace-nowrap">
                       {rowActions?.(row)}
                       <button type="button" onClick={() => setEditing({ id: row.id, value: toRequest(row) })} className="btn btn-secondary">{t('admin.edit')}</button>
                       {(canDelete?.(row) ?? true) && (
