@@ -6,6 +6,7 @@ import { useClaims } from '../../auth/RequireRole'
 import { QueryState } from '../../components/QueryState'
 import { StaffShell } from '../staff/StaffShell'
 import { ManagerTabs } from './ManageCooksPage'
+import { problemText } from '../../api/problem'
 
 type Day = { dayOfWeek: number; open: boolean; openTime: string; closeTime: string }
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
@@ -48,7 +49,7 @@ export function ManageHoursPage() {
     <StaffShell title={t('manage.hours')} actions={<ManagerTabs />}>
       <div className="max-w-3xl p-4 lg:p-8">
         <QueryState isLoading={venues.isLoading} error={venues.error} onRetry={() => void venues.refetch()} />
-        {save.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{save.error.message}</p>}
+        {save.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(save.error, t)}</p>}
         {save.isSuccess && <p role="status" className="mb-3 rounded-xl bg-white p-3">{t('manage.hoursSaved')}</p>}
         {current && (
           <form aria-label={t('manage.hours')} className="grid gap-2 rounded-2xl bg-white p-4" onSubmit={(e) => { e.preventDefault(); save.mutate(current) }}>

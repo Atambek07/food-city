@@ -8,6 +8,7 @@ import { AdminCrud } from '../admin/AdminCrud'
 import { CheckField, SelectField, TextField } from '../admin/Fields'
 import { StaffShell } from '../staff/StaffShell'
 import { ManagerTabs } from './ManageCooksPage'
+import { problemText } from '../../api/problem'
 
 type Category = Schemas['Category']
 type Dish = Schemas['Dish']
@@ -193,7 +194,7 @@ function PhotoUpload({ dish }: { dish: Dish }) {
       {upload.isPending ? '…' : t('manage.photo')}
       <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={t('manage.photoFor', { name: dish.name.ru })}
         onChange={(e) => e.target.files?.[0] && upload.mutate(e.target.files[0])} />
-      {upload.error && <span role="alert" className="ml-2 text-st-cancel-ink">{upload.error.message}</span>}
+      {upload.error && <span role="alert" className="ml-2 text-st-cancel-ink">{problemText(upload.error, t)}</span>}
     </label>
   )
 }

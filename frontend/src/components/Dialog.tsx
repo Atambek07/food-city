@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { problemText } from '../api/problem'
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
@@ -9,6 +10,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([
  * `side` — лист слева на всю высоту (бургер-меню гостя, AT-12b).
  */
 export function Dialog({ title, onClose, error, children, className = '', side = false }: { title: string; onClose: () => void; error?: Error | string | null; children: ReactNode; className?: string; side?: boolean }) {
+  const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -50,7 +52,7 @@ export function Dialog({ title, onClose, error, children, className = '', side =
       >
         <h2 className="mb-4 text-xl font-semibold">{title}</h2>
         {children}
-        {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{typeof error === 'string' ? error : error.message}</p>}
+        {error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{typeof error === 'string' ? error : problemText(error, t)}</p>}
       </div>
     </div>
   )

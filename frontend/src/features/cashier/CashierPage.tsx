@@ -14,6 +14,7 @@ import { StaffOrderForm } from '../staff/StaffOrderForm'
 import { PAY_METHODS } from '../staff/roles'
 import { CashierTabs } from './CashierBookingsPage'
 import { CashShiftPanel, useCashierShiftOpen } from './CashShiftPanel'
+import { problemText } from '../../api/problem'
 
 type Order = OrderSchemas['Order']
 type Action = { path: string; body?: unknown }
@@ -178,7 +179,7 @@ function OrderDetail({ order }: { order: Order }) {
       <p className="mt-4 flex justify-between border-t pt-3 text-xl font-semibold"><span>{t('staff.total')}</span><span className="tabular-nums">{money(order.total)}</span></p>
       <p className={`mt-1 font-semibold ${order.paymentStatus === 'PAID' ? 'text-st-ready-ink' : 'text-st-cooking-ink'}`}>{t(`payStatus.${order.paymentStatus}`)}</p>
 
-      {action.error && !dialog && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
+      {action.error && !dialog && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(action.error, t)}</p>}
       {!closed && unpaid && (
         <div role="group" aria-label={t('staff.paid')} className="mt-4 grid grid-cols-3 gap-2">
           {PAY_METHODS.map((method) => (

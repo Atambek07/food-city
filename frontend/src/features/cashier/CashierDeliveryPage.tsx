@@ -8,6 +8,7 @@ import { useStomp } from '../../ws/useStomp'
 import { StaffShell } from '../staff/StaffShell'
 import { CashierStaffButtons, CashierTabs } from './CashierBookingsPage'
 import { useCashierShiftOpen } from './CashShiftPanel'
+import { problemText } from '../../api/problem'
 
 type Order = OrderSchemas['Order']
 type Courier = OrderSchemas['Courier']
@@ -61,7 +62,7 @@ export function CashierDeliveryPage() {
     <StaffShell title={t('cashier.title')} actions={<><CashierTabs /><CashierStaffButtons /></>}>
       <div className="grid gap-6 p-4 lg:grid-cols-3 lg:p-8">
         <QueryState isLoading={orders.isLoading} error={orders.error} onRetry={resync} />
-        {act.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink lg:col-span-3">{act.error.message}</p>}
+        {act.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink lg:col-span-3">{problemText(act.error, t)}</p>}
         {couriers.error && <p role="alert" className="rounded-xl bg-white p-3 lg:col-span-3">{t('delivery.noCouriers')}</p>}
         {/* колонки по ходу работы: готовятся → готовы к отправке → в пути */}
         <section aria-labelledby="d-cooking">

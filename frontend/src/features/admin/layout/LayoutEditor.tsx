@@ -8,6 +8,7 @@ import { useLocalized } from '../../../components/useLocalized'
 import { CheckField, SelectField, TextField } from '../Fields'
 import { SEAT_TYPES } from '../seatTypes'
 import { FloorCanvas } from './FloorCanvas'
+import { problemText } from '../../../api/problem'
 
 type Item = Schemas['LayoutRequest']['tables'][number]
 type Table = Schemas['Table']
@@ -80,7 +81,7 @@ function Editor({ hallId, rows, zones }: { hallId: number; rows: Table[]; zones:
         <button key={item.id} className="btn btn-secondary mb-2 mr-2" onClick={() => patch(item, { active: true })}>
           {t('layout.restore')} {item.table.number}
         </button>)}
-      {save.error && <p role="alert" className="bg-st-cancel p-3">{save.error.message}</p>}
+      {save.error && <p role="alert" className="bg-st-cancel p-3">{problemText(save.error, t)}</p>}
       {save.isSuccess && <p role="status">{t('layout.saved')}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 overflow-auto">

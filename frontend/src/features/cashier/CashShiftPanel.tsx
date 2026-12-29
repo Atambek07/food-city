@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
+import { problemText } from '../../api/problem'
 
 type Report = OrderSchemas['CashShiftReport']
 type Mode = 'move' | 'close' | null
@@ -117,7 +118,7 @@ export function CashShiftPanel() {
           <button type="submit" disabled={send.isPending} className="btn btn-primary">{t('cashShift.open')}</button>
         </form>
       )}
-      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{send.error.message}</p>}
+      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(send.error, t)}</p>}
     </section>
   )
 }

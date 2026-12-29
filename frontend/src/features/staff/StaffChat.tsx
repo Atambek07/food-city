@@ -8,6 +8,7 @@ import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
 import { ShiftBar } from './ShiftBar'
 import { bishkekParts, hhmm } from '../../components/bishkekTime'
+import { problemText } from '../../api/problem'
 
 const url = '/api/staff/chat'
 
@@ -48,7 +49,7 @@ export function StaffChat() {
           {!available && <option value={peer} disabled>{t('staffChat.off')}</option>}
         </select>
       </label>
-      {contacts.error ? <p role="alert">{contacts.error.message}</p> :
+      {contacts.error ? <p role="alert">{problemText(contacts.error, t)}</p> :
         <Conversation key={peer} peer={peer} available={!!available} />}
     </section>
   )
@@ -96,7 +97,7 @@ function Conversation({ peer, available }: { peer: string; available: boolean })
         <label>{t('staffChat.message')}
           <input className="field mt-1 min-h-12" maxLength={1000} value={text} disabled={!available || send.isPending} onChange={e => setText(e.target.value)} />
         </label>
-        {send.error && <p role="alert">{send.error.message}</p>}
+        {send.error && <p role="alert">{problemText(send.error, t)}</p>}
         <button className="btn btn-primary min-h-12" disabled={!available || !text.trim() || send.isPending}>{t('requests.send')}</button>
       </form>
     </>

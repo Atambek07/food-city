@@ -86,6 +86,16 @@ describe('CashierPage', () => {
     expect(bodyOf(fetchMock, 'POST /order/api/cashier/orders/41/mark-paid')).toEqual({ method: 'CARD' })
   })
 
+  it('ошибка без подробностей от сервера — понятный текст, а не служебный заголовок', async () => {
+    mockFetch({ 'GET /order/api/cashier/orders': [order(41, 'UNPAID')] }) // mark-paid не замокан → 404 без detail
+    const user = userEvent.setup()
+    renderWithProviders(<CashierPage />)
+    await user.click(await screen.findByRole('button', { name: /F-0141/ }))
+    await user.click(within(screen.getByRole('region', { name: 'F-0141' })).getByRole('button', { name: 'Карта' }))
+    const detail = screen.getByRole('region', { name: 'F-0141' })
+    expect(await within(detail).findByRole('alert')).toHaveTextContent('Не найдено — ссылка устарела или неверна')
+  })
+
   it('отмена неоплаченного требует причину', async () => {
     const fetchMock = mockFetch({ 'GET /order/api/cashier/orders': [order(42, 'UNPAID')], 'POST /order/api/cashier/orders/42/cancel': order(42, 'UNPAID', { status: 'CANCELLED' }) })
     const user = userEvent.setup()
