@@ -22,6 +22,7 @@ import java.util.UUID;
 import kg.foodcity.order.TestJwt;
 import kg.foodcity.order.order.dto.CartItem;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
+import kg.foodcity.order.order.dto.DeliveryAddress;
 import kg.foodcity.order.order.dto.OrderResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -143,15 +144,16 @@ class ReviewApiTest extends OrderApiTestBase {
     }
 
     private OrderResponse order(String customerId) {
-        CreateOrderRequest request = new CreateOrderRequest(OrderType.PICKUP, null, false, null, null,
-                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
-                null, null, "Айгуль", "+99655580" + String.format("%04d", ++phones), PaymentMethod.CASH, null, null, true);
+        CreateOrderRequest request = new CreateOrderRequest(OrderType.DELIVERY, null, false, null,
+                new DeliveryAddress("Чуй 100", null, null, null, null, null),
+                List.of(new CartItem(101L, 2, List.of(), null), new CartItem(201L, 1, List.of(), null)),
+                "Айгуль", "+99655580" + String.format("%04d", ++phones), PaymentMethod.CASH, null, null, true);
         Jwt caller = customerId == null ? null : Jwt.withTokenValue("t").header("alg", "none")
                 .subject(customerId).claim("role", "CUSTOMER").build();
         return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, caller).order();
     }
 
-    /** Заказ «с собой»: оплачен, обе точки приготовили и выдали → COMPLETED. */
+    /** Отзыв доступен после завершения доставки. */
     private OrderResponse completedOrder(String customerId) {
         OrderResponse order = order(customerId);
         statusService.markPaid(order.id(), OrderStatusService.SYSTEM);
@@ -160,6 +162,7 @@ class ReviewApiTest extends OrderApiTestBase {
             statusService.markReady(venueOrder.id(), "15");
             statusService.handOver(venueOrder.id(), "15");
         }
+        statusService.delivered(order.id(), "50");
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, order.id()))
                 .isEqualTo("COMPLETED");
         return order;

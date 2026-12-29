@@ -42,7 +42,6 @@ class QuoteApiTest extends OrderApiTestBase {
                 .andExpect(jsonPath("$.venues[2].items[0].modifiers[0].optionName").value("Бал"))
                 .andExpect(jsonPath("$.venues[2].items[0].modifiers[0].priceDelta").value("70.00"))
                 .andExpect(jsonPath("$.subtotal").value("1130.00"))
-                .andExpect(jsonPath("$.discount").value("0.00"))
                 .andExpect(jsonPath("$.deliveryFee").value("0.00"))
                 .andExpect(jsonPath("$.total").value("1130.00"))
                 .andExpect(jsonPath("$.errors", hasSize(0)));

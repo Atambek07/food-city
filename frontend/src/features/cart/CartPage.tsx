@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas, type Schemas } from '../../api/client'
 import { problemText } from '../../api/problem'
@@ -14,17 +14,18 @@ import { cartItems, quoteItemsByLine, splitErrors } from './quote'
 
 /**
  * Корзина `/cart` (дизайн V2-Cart): группы по точкам, итог и ошибки по позициям считает сервер
- * (`POST /api/orders/quote`), промокод, удаление с «Вернуть» 5 с.
+ * (`POST /api/orders/quote`), удаление с «Вернуть» 5 с.
  */
 export function CartPage() {
+  return useCurrentTable() ? <Navigate to="/" replace /> : <DeliveryCart />
+}
+
+function DeliveryCart() {
   const { t } = useTranslation()
   const l = useLocalized()
   const money = useMoney()
   const online = useOnline()
   const { lines, setQty } = useCart()
-  const table = useCurrentTable()
-  const [promoInput, setPromoInput] = useState('')
-  const [promo, setPromo] = useState('')
   const [removed, setRemoved] = useState<{ line: CartLine; index: number } | null>(null)
 
   useEffect(() => {
@@ -35,11 +36,10 @@ export function CartPage() {
 
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
   const body: OrderSchemas['QuoteRequest'] = {
-    type: table ? 'DINE_IN' : 'PICKUP',
-    serveToTable: true,
-    ...(table ? { tableQrToken: table.qrToken } : {}),
+    // До ввода адреса считаем только блюда. Для DELIVERY сервер требует адрес.
+    type: 'PICKUP',
+    serveToTable: false,
     items: cartItems(lines),
-    promoCode: promo || null,
   }
   const quote = useQuery({
     queryKey: ['quote', body],
@@ -114,26 +114,10 @@ export function CartPage() {
         </section>
       ))}
 
-      <form
-        className="mt-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setPromo(promoInput.trim())
-        }}
-      >
-        <label className="flex-1">
-          <span className="sr-only">{t('cart.promo')}</span>
-          <input value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder={t('cart.promo')} maxLength={50} className="field" />
-        </label>
-        <button type="submit" className="btn btn-secondary">{t('cart.apply')}</button>
-      </form>
-      {byField.has('promoCode') && <p role="alert" className="mt-1 text-sm font-semibold text-st-cancel-ink">{byField.get('promoCode')}</p>}
-
       <section aria-label={t('cart.summary')} aria-busy={quote.isFetching} className="mt-4 grid gap-1 rounded-2xl bg-white p-4">
         {quote.data && (
           <>
             <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(quote.data.subtotal)}</span></p>
-            {toCents(quote.data.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(quote.data.discount)}</span></p>}
             <p className="flex justify-between text-lg font-semibold"><span>{t('cart.total')}</span><span data-testid="cart-total" className="tabular-nums">{fresh ? money(quote.data.total) : '…'}</span></p>
             <p className="text-xs text-muted">{t('cart.serverNote')}</p>
           </>
@@ -145,7 +129,7 @@ export function CartPage() {
             <button type="button" onClick={() => void quote.refetch()} className="btn btn-secondary mt-2">{t('app.retry')}</button>
           </div>
         )}
-        {[...byField].filter(([field]) => field !== 'promoCode').map(([field, message]) => (
+        {[...byField].map(([field, message]) => (
           <p key={field} role="alert" className="text-sm font-semibold text-st-cancel-ink">{message}</p>
         ))}
       </section>
@@ -162,7 +146,7 @@ export function CartPage() {
           {blocked ? (
             <button type="button" disabled className="btn btn-primary min-h-14 w-full text-lg">{online ? t('cart.checkout') : t('cart.offline')}</button>
           ) : (
-            <Link to={promo ? `/checkout?promo=${encodeURIComponent(promo)}` : '/checkout'} className="btn btn-primary min-h-14 w-full text-lg">
+            <Link to="/checkout" className="btn btn-primary min-h-14 w-full text-lg">
               {t('cart.checkoutTotal', { total: money(quote.data!.total) })}
             </Link>
           )}

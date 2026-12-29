@@ -75,7 +75,7 @@ class OrderConcurrencyTest extends OrderApiTestBase {
         List<Object> outcomes = runTogether(2, i -> {
             try {
                 return orderService.create(request(OrderType.PICKUP, PaymentMethod.CASH, "+996555500001"),
-                        UUID.randomUUID().toString(), Lang.ru, null);
+                        UUID.randomUUID().toString(), Lang.ru, cashierJwt());
             } catch (ConflictException e) {
                 return e;
             }
@@ -131,7 +131,7 @@ class OrderConcurrencyTest extends OrderApiTestBase {
     /** Заказ за столом из двух точек, оба подзаказа готовы, не оплачен. */
     private OrderResponse readyTwoVenueOrder() {
         CreateOrderRequest request = new CreateOrderRequest(OrderType.DINE_IN, TABLE_TOKEN, true, null, null,
-                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)), null, null,
+                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
                 "Айгуль", "+99655560" + String.format("%04d", PHONES.incrementAndGet()), PaymentMethod.CASH,
                 null, null, true);
         OrderResponse order = orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
@@ -182,7 +182,7 @@ class OrderConcurrencyTest extends OrderApiTestBase {
 
     private static CreateOrderRequest request(OrderType type, PaymentMethod payment, String phone) {
         return new CreateOrderRequest(type, type == OrderType.DINE_IN ? TABLE_TOKEN : null, true, null, null,
-                List.of(new CartItem(101L, 1, List.of(), null)), null, null, "Айгуль", phone, payment, null, null,
+                List.of(new CartItem(101L, 1, List.of(), null)), "Айгуль", phone, payment, null, null,
                 true);
     }
 }

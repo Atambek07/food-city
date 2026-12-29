@@ -9,7 +9,7 @@ vi.mock('../../ws/useStomp', () => ({ useStomp: () => {} }))
 
 const order = (id: number, status: string, paymentStatus: string, courier: unknown = null) => ({
   id, number: `F-00${id}`, publicToken: `t${id}`, type: 'DELIVERY', status, paymentMethod: 'CASH', paymentStatus, paymentId: null,
-  customerName: 'Айгуль', phone: '+996555000001', tableNumber: null, serveToTable: false, subtotal: '700.00', discount: '0.00', pointsUsed: '0.00',
+  customerName: 'Айгуль', phone: '+996555000001', tableNumber: null, serveToTable: false, subtotal: '700.00',
   deliveryFee: '150.00', total: '850.00', lang: 'ru', createdAt: '2026-12-26T00:00:00+06:00',
   delivery: { address: 'Чуй 100', apartment: '12', courier, sentAt: null, deliveredAt: null }, venueOrders: [],
 })

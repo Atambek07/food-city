@@ -62,12 +62,9 @@ public class Order {
     private PaymentStatus paymentStatus;
 
     private BigDecimal subtotal;
-    private BigDecimal discount;
-    private BigDecimal pointsUsed;
     private BigDecimal depositApplied;
     private BigDecimal deliveryFee;
     private BigDecimal total;
-    private String promoCode;
     private String comment;
     private String cancelReason;
 
@@ -241,14 +238,6 @@ public class Order {
         return subtotal;
     }
 
-    public BigDecimal getDiscount() {
-        return discount;
-    }
-
-    public BigDecimal getPointsUsed() {
-        return pointsUsed;
-    }
-
     public BigDecimal getDepositApplied() {
         return depositApplied;
     }
@@ -262,11 +251,9 @@ public class Order {
     }
 
     /** Все суммы заказа сразу: так CHECK «total сходится» в БД не увидит половину значений. */
-    public void setMoney(BigDecimal subtotal, BigDecimal discount, BigDecimal pointsUsed, BigDecimal depositApplied,
+    public void setMoney(BigDecimal subtotal, BigDecimal depositApplied,
             BigDecimal deliveryFee, BigDecimal total) {
         this.subtotal = subtotal;
-        this.discount = discount;
-        this.pointsUsed = pointsUsed;
         this.depositApplied = depositApplied;
         this.deliveryFee = deliveryFee;
         this.total = total;
@@ -275,8 +262,6 @@ public class Order {
     /**
      * Сколько гость платит на месте: итог без подзаказов, отменённых до оплаты (их еду он не получит).
      * Счёт стола у официанта и сумма платежа на месте считаются одинаково.
-     * ⚠ правило скидки при частичной отмене — ждёт владельца (возврат может превысить оплату части): скидка
-     * (в т.ч. промокод точки) по подзаказам не распределяется.
      */
     public BigDecimal amountDue() {
         BigDecimal cancelled = venueOrders.stream()
@@ -284,14 +269,6 @@ public class Order {
                 .map(VenueOrder::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return total.subtract(cancelled).max(BigDecimal.ZERO.setScale(2));
-    }
-
-    public String getPromoCode() {
-        return promoCode;
-    }
-
-    public void setPromoCode(String promoCode) {
-        this.promoCode = promoCode;
     }
 
     public String getComment() {

@@ -214,8 +214,8 @@ class OrderStatusServiceTest extends OrderApiTestBase {
                 type == OrderType.PREORDER ? OffsetDateTime.now().plusHours(2) : null,
                 type == OrderType.DELIVERY ? new DeliveryAddress("Чуй 100", null, null, null, null, null) : null,
                 List.of(new CartItem(101L, 2, List.of(), null), new CartItem(201L, 1, List.of(), null)),
-                null, null, "Айгуль", "+996555300" + String.format("%03d", PHONES.incrementAndGet()), payment, null, null, true);
-        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
+                "Айгуль", "+996555300" + String.format("%03d", PHONES.incrementAndGet()), payment, null, null, true);
+        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, type == OrderType.PICKUP || type == OrderType.PREORDER ? cashierJwt() : null).order();
     }
 
     private static long venueOrderId(OrderResponse order, int index) {

@@ -29,7 +29,7 @@ public record ExternalOrderRequest(
 
     public CreateOrderRequest toCart() {
         String name = customerName == null || customerName.isBlank() ? label() : customerName.strip();
-        return new CreateOrderRequest(OrderType.PICKUP, null, null, null, null, items, null, null,
+        return new CreateOrderRequest(OrderType.PICKUP, null, null, null, null, items,
                 name, phone, PaymentMethod.AGGREGATOR, null, null, null);
     }
 }

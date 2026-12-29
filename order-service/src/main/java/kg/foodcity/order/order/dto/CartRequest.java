@@ -1,6 +1,5 @@
 package kg.foodcity.order.order.dto;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import kg.foodcity.order.order.OrderType;
@@ -22,8 +21,4 @@ public interface CartRequest {
     DeliveryAddress delivery();
 
     List<CartItem> items();
-
-    String promoCode();
-
-    BigDecimal pointsToUse();
 }

@@ -29,13 +29,11 @@ class SettingDefaultsTest {
         assertThat(settings.getBoolean(DELIVERY_ENABLED)).isTrue();
         assertThat(settings.getMoney(DELIVERY_FEE)).isEqualTo(new BigDecimal("150.00"));
         assertThat(settings.getMoney(DELIVERY_FREE_FROM)).isEqualTo(new BigDecimal("1000.00")); // V21, владелец 27.12
-        assertThat(settings.getMoney(DELIVERY_MIN_TOTAL)).isEqualTo(new BigDecimal("500.00"));
+        assertThat(settings.getMoney(DELIVERY_MIN_TOTAL)).isEqualTo(new BigDecimal("1000.00"));
         assertThat(settings.getDuration(PAYMENT_ONLINE_TIMEOUT)).isEqualTo(Duration.ofMinutes(15));
         assertThat(settings.getInt(CASHIER_UNPAID_PER_PHONE)).isEqualTo(1);
         assertThat(settings.getString(ORDER_NUMBER_PREFIX)).isEqualTo("F");
         assertThat(settings.getInt(ORDER_NUMBER_DIGITS)).isEqualTo(4);
-        assertThat(settings.getDecimal(LOYALTY_EARN_RATE)).isEqualTo(new BigDecimal("0.03"));
-        assertThat(settings.getDecimal(LOYALTY_MAX_SPEND_SHARE)).isEqualTo(new BigDecimal("0.30"));
         assertThat(settings.getDuration(TELEGRAM_SUBSCRIPTION_RETENTION)).isEqualTo(Duration.ofDays(30));
         assertThat(settings.getBoolean(GUEST_QR_ORDERING_ENABLED)).isFalse(); // V17: заказ в зале принимает официант
         // Новый ключ без строки здесь — тест напомнит: число проверок должно совпасть с числом ключей
@@ -49,6 +47,6 @@ class SettingDefaultsTest {
         // R7 ⚠ пауза между обращениями гостя и порог критичного вызова в «Зале»
         assertThat(settings.getDuration(GUEST_CALL_COOLDOWN)).isEqualTo(Duration.ofMinutes(2));
         assertThat(settings.getDuration(ALERT_GUEST_WAIT)).isEqualTo(Duration.ofMinutes(3));
-        assertThat(SettingKey.values()).hasSize(21);
+        assertThat(SettingKey.values()).hasSize(19);
     }
 }

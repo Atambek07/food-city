@@ -34,11 +34,8 @@ public record OrderResponse(
         OffsetDateTime scheduledAt,
         Long reservationId,
         BigDecimal subtotal,
-        BigDecimal discount,
-        BigDecimal pointsUsed,
         BigDecimal deliveryFee,
         BigDecimal total,
-        String promoCode,
         String comment,
         Lang lang,
         OffsetDateTime createdAt,
@@ -76,8 +73,8 @@ public record OrderResponse(
     public static OrderResponse from(Order order, String number, Long paymentId) {
         return new OrderResponse(order.getId(), number, order.getPublicToken(), order.getType(), order.getStatus(),
                 order.getPaymentMethod(), order.getPaymentStatus(), paymentId, maskPhone(order.getPhone()), order.getTableNumber(), order.isServeToTable(), order.getScheduledAt(),
-                order.getReservationId(), order.getSubtotal(), order.getDiscount(), order.getPointsUsed(),
-                order.getDeliveryFee(), order.getTotal(), order.getPromoCode(), order.getComment(), order.getLang(),
+                order.getReservationId(), order.getSubtotal(),
+                order.getDeliveryFee(), order.getTotal(), order.getComment(), order.getLang(),
                 order.getCreatedAt(), cancelReason(order), DeliveryInfo.from(order.getDelivery()),
                 order.getVenueOrders().stream().map(v -> VenueOrderResponse.from(v, order.getLang())).toList());
     }

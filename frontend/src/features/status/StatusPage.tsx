@@ -12,7 +12,6 @@ import { StaleBanner } from '../../components/StaleBanner'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
-import { toCents } from '../menu/money'
 
 type Order = OrderSchemas['PublicOrder']
 type VoStatus = OrderSchemas['VenueOrderStatus']
@@ -78,7 +77,7 @@ export function StatusPage() {
 
   const cancelled = o.status === 'CANCELLED'
   const paidOnline = o.paymentMethod === 'ONLINE' && (o.paymentStatus === 'PAID' || o.paymentStatus === 'REFUNDED')
-  // сумму возврата не считаем на клиенте (скидки, частичные возвраты): в PublicOrder её нет — пишем без числа
+  // сумму возврата не считаем на клиенте (частичные возвраты): в PublicOrder её нет — пишем без числа
   const refunding = paidOnline && (cancelled || o.venueOrders.some((v) => v.status === 'CANCELLED'))
   // ссылку на бота открываем, только если она действительно в Telegram
   const telegramUrl = telegram.data?.url.startsWith('https://t.me/') ? telegram.data.url : null
@@ -134,7 +133,6 @@ export function StatusPage() {
 
       <section aria-label={t('cart.summary')} className="grid gap-1 rounded-2xl bg-white p-4">
         <p className="flex justify-between"><span>{t('cart.subtotal')}</span><span className="tabular-nums">{money(o.subtotal)}</span></p>
-        {toCents(o.discount) > 0 && <p className="flex justify-between"><span>{t('cart.discount')}</span><span className="tabular-nums">−{money(o.discount)}</span></p>}
         {o.type === 'DELIVERY' && <p className="flex justify-between"><span>{t('checkout.deliveryFee')}</span><span className="tabular-nums">{money(o.deliveryFee)}</span></p>}
         <p className="flex justify-between text-lg font-semibold"><span>{t('cart.total')}</span><span className="tabular-nums">{money(o.total)}</span></p>
         <p className="text-sm text-muted">{t(`payMethod.${o.paymentMethod}`)}</p>

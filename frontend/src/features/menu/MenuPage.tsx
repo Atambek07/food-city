@@ -6,6 +6,7 @@ import { api, type Schemas } from '../../api/client'
 import { VenueReviews } from '../reviews/Reviews'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
+import { useCurrentTable } from '../../stores/table'
 import { CartPanel } from '../cart/CartPanel'
 import { ComboDialog } from './ComboDialog'
 import { DishDialog } from './DishDialog'
@@ -19,6 +20,7 @@ type Dish = Schemas['Dish']
  * Новый экран делай по этому образцу: useQuery + api(), QueryState, useLocalized, t() — см. docs/features/AT-12a.
  */
 export function MenuPage() {
+  const table = useCurrentTable()
   const { slug = '' } = useParams()
   const { t } = useTranslation()
   const l = useLocalized()
@@ -34,6 +36,7 @@ export function MenuPage() {
   return (
     <main className="p-4 pb-28" data-venue={slug}>
       <Link to="/" className="text-sm text-accent">← {t('menu.back')}</Link>
+      {table && <p className="my-3 font-semibold">{t('table.waiter')}</p>}
       <QueryState isLoading={menu.isLoading} error={menu.error} onRetry={() => void menu.refetch()} />
       {venue && (
         <>
@@ -66,7 +69,7 @@ export function MenuPage() {
                       </span>
                       <span className="flex shrink-0 items-center gap-3 font-semibold tabular-nums">
                         {t('money', { value: fromCents(toCents(combo.price)) })}
-                        <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-cream"><Icon name="plus" size={16} /></span>
+                        {!table && <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-cream"><Icon name="plus" size={16} /></span>}
                       </span>
                     </button>
                   </li>
@@ -92,7 +95,7 @@ export function MenuPage() {
                       </span>
                       <span className="flex shrink-0 items-center gap-3 font-semibold tabular-nums">
                         {dish.available ? t('money', { value: fromCents(toCents(dish.price)) }) : t('menu.soldOut')}
-                        {dish.available && venue.isOpenNow && <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-cream"><Icon name="plus" size={16} /></span>}
+                        {!table && dish.available && venue.isOpenNow && <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-cream"><Icon name="plus" size={16} /></span>}
                       </span>
                     </button>
                   </li>
@@ -104,7 +107,7 @@ export function MenuPage() {
       )}
       {openDish && <DishDialog dish={openDish} venueSlug={slug} onClose={() => setOpenDish(null)} />}
       {openCombo && <ComboDialog combo={openCombo} dishes={dishById} venueSlug={slug} onClose={() => setOpenCombo(null)} />}
-      <CartPanel />
+      {!table && <CartPanel />}
       {venue && <VenueReviews venueId={venue.id} />}
     </main>
   )

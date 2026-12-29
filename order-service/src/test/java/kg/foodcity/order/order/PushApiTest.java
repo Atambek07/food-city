@@ -155,7 +155,7 @@ class PushApiTest extends OrderApiTestBase {
     private OrderResponse order() {
         CreateOrderRequest request = new CreateOrderRequest(OrderType.PICKUP, null, false, null, null,
                 List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
-                null, null, "Айгуль", "+996555600001", PaymentMethod.CASH, null, null, true);
-        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
+                "Айгуль", "+996555600001", PaymentMethod.CASH, null, null, true);
+        return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, cashierJwt()).order();
     }
 }

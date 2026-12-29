@@ -33,7 +33,7 @@ public record PreorderRequest(
 
     /** Та же корзина, что у заказа гостя: расчёт и снимок цен общие (QuoteService, OrderService#persist). */
     public CreateOrderRequest toCart() {
-        return new CreateOrderRequest(OrderType.PREORDER, null, null, scheduledAt, null, items, null, null,
+        return new CreateOrderRequest(OrderType.PREORDER, null, null, scheduledAt, null, items,
                 customerName, phone, paymentMethod, lang, null, true);
     }
 }

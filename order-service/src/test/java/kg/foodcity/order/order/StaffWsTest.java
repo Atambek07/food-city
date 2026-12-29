@@ -177,7 +177,7 @@ class StaffWsTest extends OrderApiTestBase {
     private OrderResponse create(int floor, boolean serveToTable) {
         when(coreClient.quote(any())).thenReturn(response(List.of(plov(0), pizza(1)), table(floor)));
         var request = new CreateOrderRequest(OrderType.DINE_IN, TABLE_TOKEN, serveToTable, null, null,
-                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)), null, null,
+                List.of(new CartItem(101L, 1, List.of(), null), new CartItem(201L, 1, List.of(), null)),
                 "Айбек", "+996555800" + String.format("%03d", PHONES.incrementAndGet()), PaymentMethod.CASH, null,
                 null, true);
         return orderService.create(request, UUID.randomUUID().toString(), Lang.ru, null).order();
