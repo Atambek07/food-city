@@ -11,6 +11,7 @@ import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.ForbiddenException;
 import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.common.security.HallScope;
 import kg.foodcity.order.common.ws.WsEvent;
 import kg.foodcity.order.setting.SettingKey;
 import kg.foodcity.order.setting.SettingService;
@@ -247,6 +248,7 @@ public class StaffRequestService {
                 hall = visit.getHallId();
             }
         }
+        HallScope.check(admin, hall);
         OffsetDateTime due = body.dueMinutes() == null ? now().plus(settings.getDuration(SettingKey.STAFF_TASK_TIMEOUT))
                 : now().plusMinutes(body.dueMinutes());
         StaffRequest task = requests.saveAndFlush(StaffRequest.task(ShiftService.userId(admin), admin.getClaimAsString("name"),
@@ -261,6 +263,7 @@ public class StaffRequestService {
     @Transactional
     public RequestView adminResolve(Long id, Status target, Jwt admin) {
         StaffRequest request = lockLive(id);
+        HallScope.check(admin, request.getHallId());
         if (request.getType() == Type.HANDOVER) {
             throw new ConflictException("Передачу стола подтверждает официант");
         }

@@ -192,6 +192,29 @@ class FloorApiTest extends OrderApiTestBase {
                 .andExpect(jsonPath("$.waiters[?(@.userId == 60)].coverName").value(org.hamcrest.Matchers.contains((Object) null)));
     }
 
+    @Test
+    void floorAdminWorksOnlyWithOwnHall() throws Exception {
+        String own = TestJwt.access("90", "FLOOR_ADMIN", Map.of("hallId", 1L, "name", "Админ 1 этажа"));
+        String other = TestJwt.access("91", "FLOOR_ADMIN", Map.of("hallId", 2L, "name", "Админ 2 этажа"));
+        long visit = openTable();
+
+        as(own, get(FLOOR)).andExpect(status().isOk()).andExpect(jsonPath("$.tables", hasSize(1)));
+        as(own, get("/api/admin/floor?hallId=2")).andExpect(status().isForbidden());
+        long task = idOf(as(own, json(post("/api/admin/tasks"), "{\"toUserId\":60,\"text\":\"протереть стол\",\"hallId\":1}"))
+                .andExpect(status().isCreated()));
+        as(own, json(post("/api/admin/visits/" + visit + "/waiter"), "{\"waiterId\":60}")).andExpect(status().isOk());
+
+        // чужой этаж: ни увидеть, ни переназначить, ни поручить официанту, ни закрыть поручение
+        as(other, get(FLOOR)).andExpect(status().isForbidden());
+        as(other, json(post("/api/admin/visits/" + visit + "/waiter"), "{\"waiterId\":7}")).andExpect(status().isForbidden());
+        as(other, json(post("/api/admin/tasks"), "{\"toUserId\":7,\"text\":\"x\",\"hallId\":2}")).andExpect(status().isForbidden());
+        as(other, post("/api/admin/requests/" + task + "/cancel")).andExpect(status().isForbidden());
+        as(own, post("/api/admin/requests/" + task + "/cancel")).andExpect(jsonPath("$.status").value("DECLINED"));
+
+        // остальное /api/admin — только общему админу
+        as(own, get("/api/admin/couriers")).andExpect(status().isForbidden());
+    }
+
     private long openTable() throws Exception {
         return idOf(as(AIGUL, json(post("/api/visits"), "{\"tableQrToken\":\"qr-1-07\",\"guests\":2}"))
                 .andExpect(status().isCreated()), "$.visit.id");

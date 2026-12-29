@@ -131,6 +131,28 @@ class AdminUserApiTest {
     }
 
     @Test
+    void floorAdminNeedsHallAndOnlyReadsHallsTablesAndBookings() throws Exception {
+        send(post(URL), body("+996700000020", "FLOOR_ADMIN", null, null, "pass-1234"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Для роли FLOOR_ADMIN укажите зал (hallId)"));
+        send(post(URL), body("+996700000020", "FLOOR_ADMIN", null, hallId, "pass-1234"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hallId").value(hallId));
+
+        String floor = "Bearer " + jwtService.access(userRepository.findByPhone("+996700000020").orElseThrow());
+        mvc.perform(get("/api/admin/halls").header("Authorization", floor)).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/tables").param("hallId", hallId.toString()).header("Authorization", floor))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/cashier/reservations").param("date", "2026-12-29").header("Authorization", floor))
+                .andExpect(status().isOk());
+        // менять залы, столы, брони и сотрудников — только общий админ
+        mvc.perform(post("/api/admin/halls").header("Authorization", floor).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nameKg\":\"x\",\"nameRu\":\"x\",\"floor\":4}")).andExpect(status().isForbidden());
+        mvc.perform(get(URL).header("Authorization", floor)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/cashier/reservations/1").header("Authorization", floor)).andExpect(status().isForbidden());
+    }
+
+    @Test
     void hallWithWaiterCannotBeDeleted() throws Exception {
         saveUser("+996700000013", Role.WAITER, null);
 
@@ -232,7 +254,7 @@ class AdminUserApiTest {
         if (role == Role.COOK || role == Role.VENUE_MANAGER) {
             user.setVenueId(venue == null ? venueId : venue);
         }
-        if (role == Role.WAITER) {
+        if (role == Role.WAITER || role == Role.FLOOR_ADMIN) {
             user.setHallId(hallId);
         }
         return userRepository.save(user);

@@ -44,11 +44,13 @@ const SOON_MINUTES = 120
 export function FloorPage() {
   const { t } = useTranslation()
   const l = useLocalized()
-  const { sub } = useClaims()
+  const { sub, role, hallId: ownHall } = useClaims()
+  // админ этажа видит только свой зал: без выбора этажа и без ссылки в админку
+  const floorAdmin = role === 'FLOOR_ADMIN'
   const queryClient = useQueryClient()
   const halls = useQuery({ queryKey: ['admin', 'halls'], queryFn: () => api<Schemas['Hall'][]>('core', '/api/admin/halls') })
   const [picked, setPicked] = useState<number>()
-  const hallId = picked ?? halls.data?.[0]?.id
+  const hallId = floorAdmin ? ownHall : picked ?? halls.data?.[0]?.id
   const [selected, setSelected] = useState<string>()
   const [draft, setDraft] = useState<Draft>()
 
@@ -76,14 +78,18 @@ export function FloorPage() {
   const colorOf = (number: string) => alertTables.has(number) ? COLORS.ALERT : COLORS[visitByTable.get(number)?.visit.status ?? 'FREE']
 
   return (
-    <StaffShell title={t('floor.title')} actions={<Link to="/admin" className="btn border border-cream/60">{t('admin.title')}</Link>}>
+    <StaffShell title={t('floor.title')} actions={floorAdmin ? undefined : <Link to="/admin" className="btn border border-cream/60">{t('admin.title')}</Link>}>
       <main className="grid gap-4 p-4 xl:grid-cols-[1fr_26rem]">
         <section className="grid content-start gap-3">
-          <label className="flex items-center gap-2 font-medium">{t('floor.hall')}
-            <select value={hallId ?? ''} onChange={(e) => { setPicked(Number(e.target.value)); setSelected(undefined) }} className="field w-auto">
-              {(halls.data ?? []).map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
-            </select>
-          </label>
+          {floorAdmin ? (
+            <h2 className="font-semibold">{l(halls.data?.find((h) => h.id === hallId)?.name) || t('floor.hall')}</h2>
+          ) : (
+            <label className="flex items-center gap-2 font-medium">{t('floor.hall')}
+              <select value={hallId ?? ''} onChange={(e) => { setPicked(Number(e.target.value)); setSelected(undefined) }} className="field w-auto">
+                {(halls.data ?? []).map((h) => <option key={h.id} value={h.id}>{l(h.name)}</option>)}
+              </select>
+            </label>
+          )}
           <QueryState isLoading={halls.isLoading || floor.isLoading} error={halls.error ?? floor.error} onRetry={() => void floor.refetch()} />
           {placed.length > 0 && (
             <FloorCanvas tables={placed} readOnly={false} selected={placed.findIndex((x) => x.number === selected)}

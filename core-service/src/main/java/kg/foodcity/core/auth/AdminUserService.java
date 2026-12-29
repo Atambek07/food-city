@@ -112,15 +112,15 @@ public class AdminUserService {
     private void apply(UserRequest request, String email, AppUser user) {
         Role role = request.role();
         Long venueId = needsVenue(role) ? request.venueId() : null;
-        Long hallId = role == Role.WAITER ? request.hallId() : null;
+        Long hallId = needsHall(role) ? request.hallId() : null;
         if (needsVenue(role) && venueId == null) {
             throw new BadRequestException("Для роли " + role + " укажите точку (venueId)");
         }
         if (venueId != null && !venueRepository.existsById(venueId)) {
             throw new BadRequestException("Точка с id " + venueId + " не найдена");
         }
-        if (role == Role.WAITER && hallId == null) {
-            throw new BadRequestException("Для роли WAITER укажите зал (hallId)");
+        if (needsHall(role) && hallId == null) {
+            throw new BadRequestException("Для роли " + role + " укажите зал (hallId)");
         }
         if (hallId != null && !hallRepository.existsById(hallId)) {
             throw new BadRequestException("Зал с id " + hallId + " не найден");
@@ -144,6 +144,13 @@ public class AdminUserService {
 
     private static boolean needsVenue(Role role) {
         return role == Role.COOK || role == Role.VENUE_MANAGER;
+    }
+
+
+    private static boolean needsHall(Role role) {
+
+        return role == Role.WAITER || role == Role.FLOOR_ADMIN;
+
     }
 
     // пустая строка = email не указан, как при регистрации

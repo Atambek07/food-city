@@ -78,6 +78,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/cashier/**").hasRole("CASHIER")
                         // список курьеров нужен кассиру для назначения (решение AT-03 №5)
                         .requestMatchers(GET, "/api/admin/couriers").hasAnyRole("ADMIN", "CASHIER")
+                        // «Зал» (R6): и админ этажа — зал проверяют сервисы (HallScope)
+                        .requestMatchers(GET, "/api/admin/floor").hasAnyRole("ADMIN", "FLOOR_ADMIN")
+                        .requestMatchers(POST, "/api/admin/visits/*/waiter", "/api/admin/tasks", "/api/admin/requests/*/done",
+                                "/api/admin/requests/*/cancel").hasAnyRole("ADMIN", "FLOOR_ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o

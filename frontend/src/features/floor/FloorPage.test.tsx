@@ -84,4 +84,15 @@ describe('«Зал» администратора (R6)', () => {
     await waitFor(() => expect(bodyOf(fetchMock, 'POST /order/api/admin/tasks')).toMatchObject({ toUserId: 80, dueMinutes: 15, visitId: null, hallId: 1 }))
     expect(tasks.getByText(/Бек — в работе/)).toBeInTheDocument()
   })
+
+  it('админ этажа: только свой зал — без выбора этажа и без ссылки в админку', async () => {
+    loginAs({ sub: '90', role: 'FLOOR_ADMIN', hallId: 1 })
+    const fetchMock = mockFetch(routes())
+    renderWithProviders(<FloorPage />)
+    expect(await screen.findByRole('heading', { name: '1 этаж' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Стол 1-07 · просят счёт/ })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Этаж')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Админка' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/order/api/admin/floor?hallId=1')).toBe(true)
+  })
 })
