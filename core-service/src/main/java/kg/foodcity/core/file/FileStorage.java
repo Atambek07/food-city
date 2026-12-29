@@ -26,6 +26,9 @@ public class FileStorage {
     /** Начало адреса файла; Caddy снаружи отдаёт его как {@code /core/files/**}. */
     public static final String URL_PREFIX = "/files/";
 
+    /** Начало имени фото-примера (стоковое или сгенерированное, не настоящее блюдо). */
+    public static final String SAMPLE_PREFIX = "sample-";
+
     /** «Фото до 5 МБ» (BK-04). Spring сам режет только то, что больше 10 МБ (413). */
     static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
 
@@ -70,6 +73,31 @@ public class FileStorage {
             return URL_PREFIX + folder + "/" + name;
         } catch (IOException e) {
             throw new UncheckedIOException("Не удалось сохранить файл", e);
+        }
+    }
+
+    /**
+     * Фото-пример из папки демо-данных: копия под именем {@code sample-<name>.<расширение>}. Своя копия у каждого
+     * блюда — иначе замена фото у одного блюда удалила бы картинку у других. Копия уже есть — не перезаписываем.
+     *
+     * @param name наше имя (id блюда), не данные от пользователя
+     * @return адрес для image_url: {@code /files/dishes/sample-12.webp}; префикс {@code sample-} фронт показывает
+     *         как «Фото для примера»
+     */
+    public String saveSample(String folder, String name, Path source) {
+        try {
+            byte[] bytes = Files.readAllBytes(source);
+            ImageType type = ImageType.detect(bytes)
+                    .orElseThrow(() -> new IllegalArgumentException("Не JPEG, PNG или WebP: " + source));
+            String fileName = SAMPLE_PREFIX + name + "." + type.extension();
+            Path dir = Files.createDirectories(root.resolve(folder));
+            Path target = dir.resolve(fileName);
+            if (!Files.exists(target)) {
+                Files.write(target, bytes);
+            }
+            return URL_PREFIX + folder + "/" + fileName;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Не удалось скопировать фото-пример " + source, e);
         }
     }
 

@@ -8,6 +8,7 @@ import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { useOnline } from '../../components/useOnline'
 import { setLang } from '../../i18n'
+import { photoSrc } from '../../components/DishPhoto'
 
 type Dish = Schemas['Dish']
 const control = 'min-h-12 shrink-0 rounded-full bg-white px-5 font-medium ring-1 ring-ink/10 aria-pressed:bg-brand aria-pressed:text-white aria-pressed:font-bold'
@@ -140,7 +141,7 @@ function VenueMenu({ slug }: { slug: string }) {
 function Photo({ dish }: { dish: Dish }) {
   const url = dish.imageUrl
   if (!url) return null
-  return <img src={url.startsWith('/files/') ? '/core' + url : url} alt="" loading="lazy"
+  return <img src={photoSrc(url)} alt="" loading="lazy"
     className="aspect-video w-full object-cover" onError={e => { e.currentTarget.hidden = true }} key={url} />
 }
 

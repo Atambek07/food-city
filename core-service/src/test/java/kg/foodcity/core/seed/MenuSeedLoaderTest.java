@@ -99,7 +99,7 @@ class MenuSeedLoaderTest {
 
     private MenuSeedLoader loader(String dir) {
         return new MenuSeedLoader(new ObjectMapper(), factory.getValidator(), venueRepository, hoursRepository,
-                categoryRepository, dishRepository, groupRepository, optionRepository, dir);
+                categoryRepository, dishRepository, groupRepository, optionRepository, mock(DishPhotoSeeder.class), dir);
     }
 
     private void file(String name, String json) throws IOException {

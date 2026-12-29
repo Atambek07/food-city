@@ -232,7 +232,7 @@ Flat and tonal. Depth comes from white cards on cream, status tints and the dark
 - **Do** check every screen in Kyrgyz and Russian before calling it done.
 - **Do** say plainly when the connection is lost and what to do instead.
 - **Do** keep touch targets ≥ 44 px (≥ 48 px on kitchen and waiter screens).
-- **Do** use picture slots until real dish photos exist.
+- **Do** keep example dish photos in one look (off-white plate, dark walnut table, light from the left, 45°, 4:3) and caption them «Фото для примера» until real photos replace them.
 
 ### Don't:
 - **Don't** use venue accents (KESE copper) as text on cream or white.
