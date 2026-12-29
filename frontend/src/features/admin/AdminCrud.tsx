@@ -78,20 +78,24 @@ export function AdminCrud<T extends { id: number }, R>({ title, path, listQuery 
             <tbody>
               {list.data.map((row) => (
                 <tr key={row.id} className="border-t border-st-new">
-                  {columns.map((c) => <td key={c.header} className="p-3">{c.cell(row)}</td>)}
-                  <td className="flex flex-wrap gap-2 p-2">
-                    {rowActions?.(row)}
-                    <button type="button" onClick={() => setEditing({ id: row.id, value: toRequest(row) })} className="btn btn-secondary">{t('admin.edit')}</button>
-                    {(canDelete?.(row) ?? true) && (
-                      <button type="button" disabled={remove.isPending} onClick={() => window.confirm(t('admin.confirmDelete')) && remove.mutate(row.id)} className="btn btn-secondary">
-                        {t('admin.delete')}
-                      </button>
-                    )}
+                  {/* короткие значения (номер, зал, «да») не переносим: таблица прокручивается вбок */}
+                  {columns.map((c) => <td key={c.header} className="whitespace-nowrap p-3">{c.cell(row)}</td>)}
+                  <td className="p-2">
+                    <div className="flex gap-2">
+                      {rowActions?.(row)}
+                      <button type="button" onClick={() => setEditing({ id: row.id, value: toRequest(row) })} className="btn btn-secondary">{t('admin.edit')}</button>
+                      {(canDelete?.(row) ?? true) && (
+                        <button type="button" disabled={remove.isPending} onClick={() => window.confirm(t('admin.confirmDelete')) && remove.mutate(row.id)} className="btn btn-secondary">
+                          {t('admin.delete')}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {list.data.length === 0 && <p className="p-3 text-muted">{t('admin.empty')}</p>}
         </div>
       )}
     </section>

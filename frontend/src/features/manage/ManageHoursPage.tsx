@@ -46,7 +46,7 @@ export function ManageHoursPage() {
 
   return (
     <StaffShell title={t('manage.hours')} actions={<ManagerTabs />}>
-      <div className="max-w-xl p-4 lg:p-8">
+      <div className="max-w-3xl p-4 lg:p-8">
         <QueryState isLoading={venues.isLoading} error={venues.error} onRetry={() => void venues.refetch()} />
         {save.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{save.error.message}</p>}
         {save.isSuccess && <p role="status" className="mb-3 rounded-xl bg-white p-3">{t('manage.hoursSaved')}</p>}

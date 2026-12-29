@@ -314,9 +314,9 @@ function Tasks({ requests, waiters, staff, hallId, draft }: { requests: Request[
   const shown = requests.filter((r) => r.type === 'TASK' || (live(r) && !r.type.startsWith('GUEST_') && r.type !== 'HANDOVER' && r.type !== 'CALL_ADMIN' && r.type !== 'URGENT'))
   return (
     <section aria-labelledby="floor-tasks" className="grid gap-3 rounded-2xl bg-white p-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="floor-tasks" className="font-semibold">{t('floor.tasks')}</h2>
-        {!open && <button type="button" onClick={() => setOpen(true)} className="btn btn-secondary min-h-10">{t('floor.newTask')}</button>}
+        {!open && <button type="button" onClick={() => setOpen(true)} className="btn btn-secondary min-h-10 whitespace-nowrap">{t('floor.newTask')}</button>}
       </div>
       {open && <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
         <label className="font-medium">{t('floor.taskTo')}
