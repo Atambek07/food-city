@@ -60,11 +60,11 @@ public class DishPhotoSeeder {
                 .collect(Collectors.toMap(Category::getId, Category::getNameRu, (a, b) -> a));
         int added = 0;
         for (Dish dish : dishRepository.findAll()) {
-            if (dish.getImageUrl() != null) {
-                continue;
-            }
             String file = index.get(categoryNames.get(dish.getCategoryId()) + "|" + dish.getNameRu());
-            if (file == null) {
+            String id = String.valueOf(dish.getId());
+            String sampleUrl = FileStorage.URL_PREFIX + "dishes/" + FileStorage.SAMPLE_PREFIX + id + ".";
+            boolean hasSample = dish.getImageUrl() != null && dish.getImageUrl().startsWith(sampleUrl);
+            if (file == null || (dish.getImageUrl() != null && !hasSample)) {
                 continue;
             }
             // имя файла из нашего index.json; getFileName отрезает любые «../»
@@ -73,8 +73,15 @@ public class DishPhotoSeeder {
                 log.warn("Фото-примеры: в index.json есть {}, а файла нет", file);
                 continue;
             }
-            dish.setImageUrl(storage.saveSample("dishes", String.valueOf(dish.getId()), source));
-            added++;
+            if (!hasSample) {
+                dish.setImageUrl(storage.saveSample("dishes", id, source));
+                added++;
+            }
+            // миниатюра для строки меню (фронт берёт sample-<id>-t.*); пишется и блюдам, засеянным раньше
+            Path thumb = source.resolveSibling(source.getFileName().toString().replaceFirst("(\\.\\w+)$", "-t$1"));
+            if (Files.isRegularFile(thumb)) {
+                storage.saveSample("dishes", id + "-t", thumb);
+            }
         }
         log.info("Фото-примеры: добавлено {} фото ({} в index.json)", added, index.size());
     }

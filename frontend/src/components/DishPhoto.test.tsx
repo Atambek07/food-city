@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import '../i18n'
-import { DishHero, photoSrc } from './DishPhoto'
+import { fireEvent } from '@testing-library/react'
+import { DishHero, DishThumb, photoSrc } from './DishPhoto'
 
 describe('DishHero', () => {
   it('подписывает фото-пример, чтобы гость не принял его за снимок блюда', () => {
@@ -22,5 +23,20 @@ describe('DishHero', () => {
 
   it('внешний адрес не трогает', () => {
     expect(photoSrc('https://cdn.example/x.jpg')).toBe('https://cdn.example/x.jpg')
+  })
+})
+
+describe('DishThumb', () => {
+  it('у фото-примера берёт лёгкую миниатюру, а если её нет — полное фото', () => {
+    render(<DishThumb url="/files/dishes/sample-12.webp" />)
+    const img = document.querySelector('img')!
+    expect(img.getAttribute('src')).toBe('/core/files/dishes/sample-12-t.webp')
+    fireEvent.error(img)
+    expect(img.getAttribute('src')).toBe('/core/files/dishes/sample-12.webp')
+  })
+
+  it('настоящее фото показывает как есть', () => {
+    render(<DishThumb url="/files/dishes/2f1c.jpg" />)
+    expect(document.querySelector('img')!.getAttribute('src')).toBe('/core/files/dishes/2f1c.jpg')
   })
 })

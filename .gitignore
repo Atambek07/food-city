@@ -15,3 +15,5 @@ docs/
 CHANGELOG*
 test-results/
 playwright-report/
+
+__pycache__/
