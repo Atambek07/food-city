@@ -22,14 +22,22 @@ export function withRegister<T extends { method: string }>(body: T): T & { cashS
  * Выбор кассы для наличных: официант отдаёт деньги кассиру и берёт сдачу (владелец 27.12). Виден, только когда
  * открыто несколько касс; закрытая выбранная касса забывается.
  */
+const useRegisters = () => useQuery({
+  queryKey: ['cashRegisters'],
+  queryFn: () => api<Register[]>('order', '/api/staff/cash-registers'),
+  refetchInterval: 60_000,
+})
+
+/** false — открытых касс нет и наличные некуда сдать; пока не знаем — считаем, что можно (решит сервер). */
+export function useCashAccepted(): boolean {
+  const registers = useRegisters()
+  return !registers.data || registers.data.length > 0
+}
+
 export function CashRegisterPicker() {
   const { t } = useTranslation()
   const [selected, setSelected] = useState(cashShiftId)
-  const registers = useQuery({
-    queryKey: ['cashRegisters'],
-    queryFn: () => api<Register[]>('order', '/api/staff/cash-registers'),
-    refetchInterval: 60_000,
-  })
+  const registers = useRegisters()
   const list = registers.data ?? []
   useEffect(() => {
     if (registers.data && selected !== null && !registers.data.some((r) => r.id === selected)) {
@@ -39,7 +47,7 @@ export function CashRegisterPicker() {
   }, [registers.data, selected])
 
   if (registers.data && list.length === 0) {
-    return <p role="status" className="mx-4 mt-3 rounded-xl bg-st-cooking p-3 text-st-cooking-ink">{t('cashRegister.none')}</p>
+    return <p role="status" className="mx-4 mt-2 rounded-xl bg-st-cooking px-3 py-2 text-sm font-medium text-st-cooking-ink">{t('cashRegister.none')}</p>
   }
   if (list.length < 2) return null
   return (

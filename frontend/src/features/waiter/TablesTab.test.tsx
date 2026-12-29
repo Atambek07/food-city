@@ -175,7 +175,7 @@ describe('Столы официанта (R1)', () => {
     const user = userEvent.setup()
     renderWithProviders(<TablesTab onAddOrder={() => {}} />)
     await user.click(await screen.findByRole('button', { name: /1-07/ }))
-    const toggle = await screen.findByRole('button', { name: /KESE Чайкана.*Сделать срочным/ })
+    const toggle = await screen.findByRole('button', { name: /Сделать срочным.*KESE Чайкана/ })
     // готовый подзаказ поторопить уже нельзя — кнопки нет
     expect(screen.queryByRole('button', { name: /Tez Tez/ })).not.toBeInTheDocument()
     await user.click(toggle)

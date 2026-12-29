@@ -10,7 +10,7 @@ import { ExternalOrderFields } from '../cashier/ExternalOrderFields'
 import { DishDialog } from '../menu/DishDialog'
 import { fromCents, toCents } from '../menu/money'
 import { PAY_METHODS } from './roles'
-import { withRegister } from './cashRegister'
+import { useCashAccepted, withRegister } from './cashRegister'
 
 interface Props {
   /** DINE_IN — официант у стола (POST /api/orders), PICKUP — касса (POST /api/cashier/orders). */
@@ -56,6 +56,12 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   // R3b: курс подачи по строке корзины (0 — сразу); только заказ за столом
   const [courses, setCourses] = useState<Record<string, number>>({})
+  const [search, setSearch] = useState('')
+  const cashAccepted = useCashAccepted()
+  // за столом имя гостя не нужно: без него заказ подписываем столом (сервер требует имя)
+  const nameOptional = type === 'DINE_IN' || external
+  // согласие на данные спрашиваем, только когда есть данные — телефон гостя
+  const hasPhone = form.phone.length > 4
 
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
   const activeSlug = slug || venues.data?.[0]?.slug || ''
@@ -71,7 +77,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
         type,
         ...(type === 'DINE_IN' ? { tableQrToken: await resolveTableToken(form.table), serveToTable: true } : {}),
         items: lines.map((line) => ({ dishId: line.dishId, qty: line.qty, optionIds: line.optionIds, ...(type === 'DINE_IN' && courses[line.key] ? { course: courses[line.key] } : {}) })),
-        customerName: form.customerName.trim(),
+        customerName: form.customerName.trim() || (type === 'DINE_IN' ? t('staff.table', { n: form.table.trim() }) : ''),
         // телефон необязателен: заказ за гостя без телефона (ТЗ С7)
         phone: form.phone.length > 4 ? form.phone : null,
         paymentMethod: 'CASH',
@@ -105,7 +111,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+    <div className="grid gap-4 pb-20 lg:grid-cols-[3fr_2fr] lg:items-start lg:pb-0">
       <section aria-label={t('staffOrder.venue')}>
         <QueryState isLoading={venues.isLoading} error={venues.error} onRetry={() => void venues.refetch()} />
         <div role="group" aria-label={t('staffOrder.venue')} className="flex flex-wrap gap-2">
@@ -116,11 +122,15 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
           ))}
         </div>
         <QueryState isLoading={menu.isLoading} error={menu.error} onRetry={() => void menu.refetch()} />
-        {menu.data?.categories.map((category) => (
+        {/* ~150 блюд у KESE: без поиска официант листает весь список */}
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('staffOrder.search')} aria-label={t('staffOrder.search')} className="field mt-3" />
+        {menu.data?.categories.map((category) => ({ category, dishes: category.dishes.filter((d) => !search.trim() || l(d.name).toLowerCase().includes(search.trim().toLowerCase())) }))
+          .filter(({ dishes }) => dishes.length > 0)
+          .map(({ category, dishes }) => (
           <div key={category.id} className="mt-3">
             <h3 className="mb-1 font-semibold">{l(category.name)}</h3>
             <ul className="grid gap-2 sm:grid-cols-2">
-              {category.dishes.map((d) => (
+              {dishes.map((d) => (
                 <li key={d.id}>
                   <button type="button" disabled={!d.available} onClick={() => setDish(d)} className="flex min-h-11 w-full justify-between gap-2 rounded-xl bg-white p-3 text-left disabled:opacity-50">
                     <span>{l(d.name)}</span>
@@ -134,8 +144,9 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
       </section>
 
       <form
+        id="staff-cart"
         aria-label={t('staffOrder.cart')}
-        className="grid content-start gap-3 rounded-2xl bg-white p-4"
+        className="grid scroll-mt-4 content-start gap-3 rounded-2xl bg-white p-4 lg:sticky lg:top-4"
         onSubmit={(e) => {
           e.preventDefault()
           submit.mutate()
@@ -166,7 +177,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
         )}
         {external && <ExternalOrderFields source={source} onSource={setSource} reference={reference} onReference={setReference} />}
         <label className="font-medium">{t('staffOrder.customerName')}
-          <input value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} required={!external} maxLength={100} className="field mt-1" />
+          <input value={form.customerName} onChange={(e) => set({ customerName: e.target.value })} required={!nameOptional} maxLength={100} placeholder={type === 'DINE_IN' ? t('staffOrder.nameOptional') : undefined} className="field mt-1" />
         </label>
         <label className="font-medium">{t('staffOrder.phone')}
           <input type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value.replace(/[^\d+]/g, '') })} pattern="\+996(\d{9})?" className="field mt-1" />
@@ -178,17 +189,24 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
           <label className="font-medium">{t('staff.paid')}
             <select value={form.payNow} onChange={(e) => set({ payNow: e.target.value })} className="field mt-1">
               <option value="">{t('staffOrder.payLater')}</option>
-              {PAY_METHODS.map((m) => <option key={m} value={m}>{t(`payMethod.${m}`)}</option>)}
+              {PAY_METHODS.map((m) => <option key={m} value={m} disabled={m === 'CASH' && !cashAccepted}>{t(`payMethod.${m}`)}</option>)}
             </select>
           </label>
         )}
-        {!external && <label className="flex min-h-11 items-center gap-2">
+        {!external && hasPhone && <label className="flex min-h-11 items-center gap-2">
           <input type="checkbox" checked={form.consent} onChange={(e) => set({ consent: e.target.checked })} required className="h-5 w-5" />
           {t('staffOrder.consent')}
         </label>}
         {submit.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(submit.error, t)}</p>}
         <button type="submit" disabled={submit.isPending || lines.length === 0} className="btn btn-primary min-h-13">{t('staffOrder.submit')}</button>
       </form>
+      {/* на телефоне корзина под всем меню: плашка внизу ведёт к ней */}
+      {lines.length > 0 && (
+        <a href="#staff-cart" className="btn btn-primary fixed inset-x-4 bottom-4 z-10 min-h-13 justify-between shadow-lg lg:hidden">
+          <span>{t('staffOrder.toCart', { count: lines.reduce((n, x) => n + x.qty, 0) })}</span>
+          <span className="tabular-nums">{t('money', { value: fromCents(cartTotalCents(lines)) })}</span>
+        </a>
+      )}
       {dish && <DishDialog dish={dish} venueSlug={activeSlug} onAdd={add} onClose={() => setDish(null)} />}
     </div>
   )
