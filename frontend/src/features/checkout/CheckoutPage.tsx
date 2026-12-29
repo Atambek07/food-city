@@ -130,6 +130,17 @@ function DeliveryForm() {
         <h1 className="text-2xl font-semibold">{t('checkout.title')}</h1>
       </div>
 
+      {/* состав перед оплатой: гостю не нужно помнить корзину, чтобы проверить заказ */}
+      <details className="mt-3 rounded-2xl bg-white p-4">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between font-semibold">
+          <span>{t('checkout.items', { count: lines.reduce((n, x) => n + x.qty, 0) })}</span>
+          <span className="text-sm text-brand">{t('checkout.showItems')}</span>
+        </summary>
+        <ul className="mt-2 grid gap-1 text-sm">
+          {lines.map((x) => <li key={x.key} className="flex justify-between gap-3"><span>{l(x.name)}</span><span className="shrink-0 tabular-nums text-muted">×{x.qty}</span></li>)}
+        </ul>
+      </details>
+
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -156,7 +167,6 @@ function DeliveryForm() {
           <label className="block font-medium">{t('checkout.landmark')}
             <input value={address.landmark} onChange={(e) => setAddr({ landmark: e.target.value })} onBlur={commitAddress} maxLength={200} className="field mt-1" />
           </label>
-          {!quotedDelivery && <p className="text-sm text-muted">{t('checkout.addressFirst')}</p>}
         </fieldset>
 
         <fieldset className="grid gap-3 rounded-2xl bg-white p-4">
@@ -184,6 +194,8 @@ function DeliveryForm() {
           <Link to="/privacy" className="ml-9 inline-flex min-h-11 items-center font-semibold text-brand underline">{t('consent.policy')}</Link>
         </div>
 
+        {/* до расчёта суммы карточка была пустой белой плашкой */}
+        {(quote.data || quote.error || quoteErrors.byLine.size > 0 || quoteErrors.byField.size > 0) && (
         <section aria-label={t('cart.summary')} className="grid gap-1 rounded-2xl bg-white p-4">
           {quote.data && (
             <>
@@ -201,6 +213,7 @@ function DeliveryForm() {
           ))}
           {blockingQuote && <Link to="/cart" className="font-semibold text-brand underline">{t('checkout.fixInCart')}</Link>}
         </section>
+        )}
 
         {submit.error && (
           <div role="alert" className="rounded-2xl bg-st-cancel p-3 text-st-cancel-ink">
@@ -211,7 +224,10 @@ function DeliveryForm() {
         )}
 
         <div className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-3xl bg-cream/95 p-4 backdrop-blur">
-          {!consent && <p className="mb-1 text-center text-sm text-muted">{t('consent.required')}</p>}
+          {/* почему кнопка неактивна — первая невыполненная причина, по порядку формы */}
+          {online && !submit.isPending && (!quotedDelivery || !consent) && (
+            <p className="mb-1 text-center text-sm text-muted">{t(!quotedDelivery ? 'checkout.addressFirst' : 'consent.required')}</p>
+          )}
           <button type="submit" disabled={!canSubmit} className="btn btn-primary min-h-14 w-full text-lg">
             {submit.isPending
               ? t('checkout.sending')

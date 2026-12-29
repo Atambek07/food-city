@@ -105,7 +105,7 @@ export function BookingPage() {
 
   return (
     <main className="pb-28">
-      <header className="sticky top-0 z-10 grid gap-2 border-b border-st-new bg-cream/95 px-2 pb-3 pt-2 backdrop-blur">
+      <header className="sticky top-14 z-10 grid gap-2 border-b border-st-new bg-cream/95 px-2 pb-3 pt-2 backdrop-blur">
         <div className="flex items-center gap-1">
           {step === 1
             ? <Link to="/" aria-label={t('booking.back')} className="flex h-11 w-11 items-center justify-center text-xl"><span aria-hidden="true">←</span></Link>
@@ -191,6 +191,15 @@ function WhenStep({ draft, days, update, count, onNext }: { draft: Draft; days: 
         </div>
       </section>
 
+      <section aria-label={t('booking.duration')} className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 font-semibold">{t('booking.for')}</span>
+        {durations.map((h) => (
+          <button key={h} type="button" aria-pressed={draft.duration === h} onClick={() => update({ duration: h })} className={chip(draft.duration === h)}>{t('booking.hours', { n: h })}</button>
+        ))}
+        {!more && <button type="button" onClick={() => setMore(true)} className={chip(false)}>{t('booking.moreHours')}</button>}
+        {draft.time !== null && <span className="font-semibold text-brand tabular-nums">{timeRange(draft.time, draft.duration)}</span>}
+      </section>
+
       <section aria-labelledby="b-time" className="grid gap-2">
         <h2 id="b-time" className="font-semibold">{t('booking.time')}</h2>
         {slots.length === 0 ? <p className="text-muted">{t('booking.noTimeToday')}</p> : (
@@ -205,19 +214,12 @@ function WhenStep({ draft, days, update, count, onNext }: { draft: Draft; days: 
         )}
       </section>
 
-      <section aria-label={t('booking.duration')} className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 font-semibold">{t('booking.for')}</span>
-        {durations.map((h) => (
-          <button key={h} type="button" aria-pressed={draft.duration === h} onClick={() => update({ duration: h })} className={chip(draft.duration === h)}>{t('booking.hours', { n: h })}</button>
-        ))}
-        {!more && <button type="button" onClick={() => setMore(true)} className={chip(false)}>{t('booking.moreHours')}</button>}
-        {draft.time !== null && <span className="font-semibold text-brand tabular-nums">{timeRange(draft.time, draft.duration)}</span>}
-      </section>
 
       <div className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-3xl bg-cream/95 p-4 backdrop-blur">
         <button type="button" disabled={draft.time === null} onClick={onNext} className="btn btn-primary min-h-14 w-full text-lg">
           {count === undefined ? t('booking.showPlaces') : t('booking.showPlacesN', { count })}
         </button>
+        {draft.time === null && <p className="mt-1 text-center text-sm text-muted">{t('booking.pickTime')}</p>}
       </div>
     </div>
   )

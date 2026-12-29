@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useLocalized } from '../../components/useLocalized'
 import { useCurrentTable, useTable } from '../../stores/table'
@@ -14,10 +14,12 @@ export function TableBadge() {
   const table = useCurrentTable()
   const clearTable = useTable((s) => s.clearTable)
   const [confirming, setConfirming] = useState(false)
-  if (!table) return null
+  const { pathname } = useLocation()
+  // на самой странице стола плашка дублирует большой номер и ведёт туда же
+  if (!table || pathname.startsWith('/t/')) return null
   return (
     <div className="flex items-center gap-1 px-4 pt-3">
-      <Link to={`/t/${encodeURIComponent(table.qrToken)}`} className="press flex min-h-11 items-center rounded-full bg-brand px-4 text-sm font-semibold text-white">
+      <Link to={`/t/${encodeURIComponent(table.qrToken)}`} className="press flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-brand ring-2 ring-brand">
         {t('table.badge', { number: table.number, hall: l(table.hallName) })}
       </Link>
       {confirming ? (

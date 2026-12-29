@@ -21,8 +21,10 @@ export function GuestLayout() {
   const other = i18n.language === 'kg' ? 'ru' : 'kg'
 
   return (
-    <div className="mx-auto min-h-dvh max-w-3xl">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-1 bg-peach/90 px-2 backdrop-blur">
+    <div className="min-h-dvh">
+      {/* шапка на всю ширину, содержимое — колонкой: на ноутбуке персиковая полоса не висит обрывком посреди крема */}
+      <header className="sticky top-0 z-20 bg-peach/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-1 px-2">
         <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('nav.openMenu')} aria-expanded={menuOpen} className="flex h-11 w-11 items-center justify-center rounded-full">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
         </button>
@@ -37,12 +39,15 @@ export function GuestLayout() {
             {count > 0 && <span aria-hidden="true" className="absolute right-0.5 top-1 min-w-[18px] rounded-full bg-brand px-1 text-center text-[11px] font-semibold leading-[18px] text-white">{count}</span>}
           </Link>
         )}
+        </div>
       </header>
+      <div className="mx-auto max-w-3xl">
       {!online && (
         <p role="status" className="bg-st-cooking px-4 py-2 text-sm font-semibold text-st-cooking-ink">{t('nav.offline')}</p>
       )}
       <TableBadge />
       <Outlet />
+      </div>
       {menuOpen && <BurgerMenu onClose={() => setMenuOpen(false)} />}
     </div>
   )
