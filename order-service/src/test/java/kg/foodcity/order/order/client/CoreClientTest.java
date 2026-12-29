@@ -28,8 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /** Клиент core: контракт запроса/ответа core.yaml, ключ в заголовке, 1 повтор, 503 и проброс 400/404. */
 class CoreClientTest {
@@ -73,6 +76,22 @@ class CoreClientTest {
         assertThat(response.venues().getFirst().openAt()).isTrue();
         assertThat(response.table().floor()).isEqualTo(1);
         assertThat(response.errors()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void forwardsGuestLanguageSoCoreAnswersInIt() {
+        server.expect(once(), requestTo(URL))
+                .andExpect(header("Accept-Language", "kg"))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        MockHttpServletRequest guest = new MockHttpServletRequest();
+        guest.addHeader("Accept-Language", "kg");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(guest));
+        try {
+            client.quote(request());
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
         server.verify();
     }
 

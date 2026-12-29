@@ -6,6 +6,7 @@ import java.net.URI;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import kg.foodcity.core.common.i18n.ErrorTexts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -38,7 +39,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    // Заголовки пока только на русском; выбор языка по Accept-Language (kg/ru) — открытый вопрос AT-01a
+    /** Тексты пишем по-русски; на кыргызский переводит {@link ErrorTexts} по Accept-Language запроса. */
+    private final ErrorTexts texts;
+
+    public GlobalExceptionHandler(ErrorTexts texts) {
+        this.texts = texts;
+    }
+
     private static final Map<HttpStatus, String> TITLES = Map.of(
             HttpStatus.BAD_REQUEST, "Ошибка в данных",
             HttpStatus.UNAUTHORIZED, "Нужен вход",
@@ -68,7 +75,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     ProblemDetail handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
         List<FieldError> errors = ex.getConstraintViolations().stream()
-                .map(v -> new FieldError(v.getPropertyPath().toString(), v.getMessage()))
+                .map(v -> new FieldError(v.getPropertyPath().toString(), texts.localize(v.getMessage())))
                 .toList();
         return validation(errors, request.getRequestURI());
     }
@@ -143,7 +150,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         List<FieldError> errors = ex.getBindingResult().getFieldErrors().stream()
-                .map(e -> new FieldError(e.getField(), e.getDefaultMessage()))
+                .map(e -> new FieldError(e.getField(), texts.localize(e.getDefaultMessage())))
                 .toList();
         return ResponseEntity.badRequest().body(validation(errors, path(request)));
     }
@@ -178,10 +185,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
-    private static ProblemDetail problem(HttpStatus status, String code, String detail, String instance) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
+    private ProblemDetail problem(HttpStatus status, String code, String detail, String instance) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, texts.localize(detail));
         pd.setType(URI.create("/problems/" + code));
-        pd.setTitle(TITLES.getOrDefault(status, status.getReasonPhrase()));
+        pd.setTitle(texts.localize(TITLES.getOrDefault(status, status.getReasonPhrase())));
         pd.setInstance(URI.create(instance));
         return pd;
     }

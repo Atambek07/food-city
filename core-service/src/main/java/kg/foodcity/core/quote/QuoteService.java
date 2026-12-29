@@ -18,6 +18,7 @@ import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.combo.ComboRepository;
 import kg.foodcity.core.combo.dto.ComboResponse;
 import kg.foodcity.core.common.error.GlobalExceptionHandler.FieldError;
+import kg.foodcity.core.common.i18n.ErrorTexts;
 import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
@@ -26,19 +27,19 @@ import kg.foodcity.core.hall.HallRepository;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
 import kg.foodcity.core.modifier.dto.ModifierOptionResponse;
-import kg.foodcity.core.quote.dto.InternalQuoteRequest;
 import kg.foodcity.core.quote.dto.InternalQuoteRequest.CartItem;
 import kg.foodcity.core.quote.dto.InternalQuoteRequest.ComboItem;
-import kg.foodcity.core.quote.dto.InternalQuoteResponse;
+import kg.foodcity.core.quote.dto.InternalQuoteRequest;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedCombo;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedItem;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedModifier;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedTable;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse.QuotedVenue;
-import kg.foodcity.core.table.DiningTable;
-import kg.foodcity.core.table.DiningTableRepository;
+import kg.foodcity.core.quote.dto.InternalQuoteResponse;
 import kg.foodcity.core.setting.SettingKey;
 import kg.foodcity.core.setting.SettingService;
+import kg.foodcity.core.table.DiningTable;
+import kg.foodcity.core.table.DiningTableRepository;
 import kg.foodcity.core.venue.Venue;
 import kg.foodcity.core.venue.VenueHoursService;
 import kg.foodcity.core.venue.VenueRepository;
@@ -83,6 +84,11 @@ public class QuoteService {
         this.comboRepository = comboRepository;
         this.venueHoursService = venueHoursService;
         this.clock = clock;
+    }
+
+    /** Название в причине ошибки — на языке гостя (order пересылает его Accept-Language), текст переведёт контроллер. */
+    static String inLang(LocalizedText name) {
+        return ErrorTexts.requestIsKg() && name.kg() != null && !name.kg().isBlank() ? name.kg() : name.ru();
     }
 
     public InternalQuoteResponse quote(InternalQuoteRequest request) {
@@ -208,7 +214,7 @@ public class QuoteService {
                 ComboResponse.Slot slot = combo.slots().get(j);
                 ComboItem item = chosen.get(j);
                 if (!slot.dishIds().contains(item.dishId())) {
-                    return "Блюдо не входит в слот «" + slot.name().ru() + "»";
+                    return "Блюдо не входит в слот «" + inLang(slot.name()) + "»";
                 }
                 String error = quoteDish(index, item.dishId(), item.optionIds(),
                         j == 0 ? combo.price() : BigDecimal.ZERO.setScale(2), label, parts);
@@ -249,16 +255,16 @@ public class QuoteService {
                     continue;
                 }
                 if (!option.available()) {
-                    return "Вариант «" + option.name().ru() + "» закончился";
+                    return "Вариант «" + inLang(option.name()) + "» закончился";
                 }
                 count++;
                 out.add(new QuotedModifier(group.name(), option.name(), option.priceDelta()));
             }
             if (count < group.minSelect()) {
-                return "Выберите в группе «" + group.name().ru() + "» не меньше " + group.minSelect();
+                return "Выберите в группе «" + inLang(group.name()) + "» не меньше " + group.minSelect();
             }
             if (count > group.maxSelect()) {
-                return "В группе «" + group.name().ru() + "» можно выбрать не больше " + group.maxSelect();
+                return "В группе «" + inLang(group.name()) + "» можно выбрать не больше " + group.maxSelect();
             }
             matched += count;
         }

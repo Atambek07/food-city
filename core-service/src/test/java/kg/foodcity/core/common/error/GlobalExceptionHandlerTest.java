@@ -53,7 +53,7 @@ class GlobalExceptionHandlerTest {
     }
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ThrowingController())
-            .setControllerAdvice(new GlobalExceptionHandler())
+            .setControllerAdvice(new GlobalExceptionHandler(new kg.foodcity.core.common.i18n.ErrorTexts(new com.fasterxml.jackson.databind.ObjectMapper())))
             .build();
 
     @Test
@@ -67,6 +67,24 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.instance").value("/body"))
                 .andExpect(jsonPath("$.errors[0].field").value("name"))
                 .andExpect(jsonPath("$.errors[0].message").value("Укажите имя"));
+    }
+
+    @Test
+    void kyrgyzRequestGetsKyrgyzTexts() throws Exception {
+        mvc.perform(get("/missing").header("Accept-Language", "kg"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Ашкана табылган жок"))
+                .andExpect(jsonPath("$.title").value("Табылган жок"));
+        mvc.perform(post("/body").header("Accept-Language", "ky").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\"}"))
+                .andExpect(jsonPath("$.errors[0].message").value("Атыңызды көрсөтүңүз"));
+        mvc.perform(get("/num/abc").header("Accept-Language", "kg"))
+                .andExpect(jsonPath("$.detail").value("n параметринин мааниси туура эмес"));
+        mvc.perform(get("/denied").header("Accept-Language", "kg"))
+                .andExpect(jsonPath("$.detail").value("Укук жетишсиз"));
+        // без заголовка и с ru — по-русски, как раньше
+        mvc.perform(get("/missing").header("Accept-Language", "ru"))
+                .andExpect(jsonPath("$.detail").value("Точка не найдена"));
     }
 
     @Test
