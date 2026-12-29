@@ -2085,9 +2085,11 @@ export interface components {
     };
     parameters: {
         /**
-         * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail и сообщения. Двуязычные поля меню
-         *     всегда приходят парой `{kg, ru}` (см. `LocalizedText`). Нет заголовка → `ru`
-         *     (**ПРЕДЛОЖЕНИЕ — подтвердить**).
+         * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail (`title`, `detail`, `errors[].message`) и причины
+         *     у позиций корзины в quote. `kg` или `ky` → кыргызский (словарь `i18n/errors-kg.json` в core и order),
+         *     иначе и без заголовка → `ru`. Двуязычные поля меню всегда приходят парой `{kg, ru}` (см. `LocalizedText`).
+         *     Во внутренних вызовах order ↔ core заголовок пересылается, поэтому пересланная ошибка соседа приходит
+         *     гостю уже на его языке.
          */
         AcceptLanguage: "kg" | "ru";
         IdPath: components["schemas"]["Id"];
@@ -2203,9 +2205,11 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail и сообщения. Двуязычные поля меню
-                 *     всегда приходят парой `{kg, ru}` (см. `LocalizedText`). Нет заголовка → `ru`
-                 *     (**ПРЕДЛОЖЕНИЕ — подтвердить**).
+                 * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail (`title`, `detail`, `errors[].message`) и причины
+                 *     у позиций корзины в quote. `kg` или `ky` → кыргызский (словарь `i18n/errors-kg.json` в core и order),
+                 *     иначе и без заголовка → `ru`. Двуязычные поля меню всегда приходят парой `{kg, ru}` (см. `LocalizedText`).
+                 *     Во внутренних вызовах order ↔ core заголовок пересылается, поэтому пересланная ошибка соседа приходит
+                 *     гостю уже на его языке.
                  */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
             };
@@ -2231,9 +2235,11 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail и сообщения. Двуязычные поля меню
-                 *     всегда приходят парой `{kg, ru}` (см. `LocalizedText`). Нет заголовка → `ru`
-                 *     (**ПРЕДЛОЖЕНИЕ — подтвердить**).
+                 * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail (`title`, `detail`, `errors[].message`) и причины
+                 *     у позиций корзины в quote. `kg` или `ky` → кыргызский (словарь `i18n/errors-kg.json` в core и order),
+                 *     иначе и без заголовка → `ru`. Двуязычные поля меню всегда приходят парой `{kg, ru}` (см. `LocalizedText`).
+                 *     Во внутренних вызовах order ↔ core заголовок пересылается, поэтому пересланная ошибка соседа приходит
+                 *     гостю уже на его языке.
                  */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
             };

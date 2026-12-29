@@ -3,6 +3,8 @@ package kg.foodcity.core.quote;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import kg.foodcity.core.common.error.GlobalExceptionHandler.FieldError;
+import kg.foodcity.core.common.i18n.ErrorTexts;
 import kg.foodcity.core.quote.dto.InternalQuoteRequest;
 import kg.foodcity.core.quote.dto.InternalQuoteResponse;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,15 +20,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class InternalQuoteController {
 
     private final QuoteService quoteService;
+    private final ErrorTexts texts;
 
-    public InternalQuoteController(QuoteService quoteService) {
+    public InternalQuoteController(QuoteService quoteService, ErrorTexts texts) {
         this.quoteService = quoteService;
+        this.texts = texts;
     }
 
     @Operation(operationId = "internalQuote",
             summary = "Цены, модификаторы, стоп-лист, расписание, «временно закрыто», стол (order → core)")
     @PostMapping("/internal/quote")
     public InternalQuoteResponse quote(@Valid @RequestBody InternalQuoteRequest request) {
-        return quoteService.quote(request);
+        InternalQuoteResponse r = quoteService.quote(request);
+        // причины у позиций — гостю в ответе 200, мимо GlobalExceptionHandler: переводим здесь
+        return new InternalQuoteResponse(r.items(), r.venues(), r.table(), r.errors().stream()
+                .map(e -> new FieldError(e.field(), texts.localize(e.message()))).toList());
     }
 }

@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
+import kg.foodcity.order.common.i18n.ErrorTexts;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.OrderResponse;
 import kg.foodcity.order.order.dto.QuoteRequest;
@@ -31,17 +33,22 @@ public class OrderController {
 
     private final QuoteService quoteService;
     private final OrderService orderService;
+    private final ErrorTexts texts;
 
-    public OrderController(QuoteService quoteService, OrderService orderService) {
+    public OrderController(QuoteService quoteService, OrderService orderService, ErrorTexts texts) {
         this.quoteService = quoteService;
         this.orderService = orderService;
+        this.texts = texts;
     }
 
     @Operation(summary = "Расчёт корзины на сервере")
     @PostMapping("/api/orders/quote")
     public QuoteResponse quote(@Valid @RequestBody QuoteRequest request,
             @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
-        return QuoteResponse.from(quoteService.quote(request), Lang.fromHeader(acceptLanguage));
+        QuoteResponse r = QuoteResponse.from(quoteService.quote(request), Lang.fromHeader(acceptLanguage));
+        // ошибки корзины гостю — в ответе 200, мимо GlobalExceptionHandler: переводим здесь
+        return new QuoteResponse(r.venues(), r.subtotal(), r.deliveryFee(), r.total(), r.errors().stream()
+                .map(e -> new FieldError(e.field(), texts.localize(e.message()))).toList());
     }
 
     @Operation(summary = "Оформить заказ (201 — создан, 200 — повтор с тем же Idempotency-Key)")
