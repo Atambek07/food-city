@@ -1,0 +1,89 @@
+package kg.foodcity.core.seed;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.stream.Collectors;
+import kg.foodcity.core.category.Category;
+import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.dish.Dish;
+import kg.foodcity.core.dish.DishRepository;
+import kg.foodcity.core.file.FileStorage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+/**
+ * Фото-примеры блюд из {@code <app.seed.dir>/photos}: {@code index.json} — «Категория|Блюдо» (по-русски) → файл.
+ * Ставит фото только блюдам без фото, поэтому работает и на уже заполненной базе (прод), и не трогает фото,
+ * которые загрузил менеджер. Вызывает {@link MenuSeedLoader} после загрузки меню.
+ *
+ * <p>shortcut: если менеджер удалит фото-пример, после рестарта он вернётся; когда у всех блюд будут
+ * настоящие фото, папку photos можно убрать.
+ */
+@Component
+@Profile("demo-seed")
+public class DishPhotoSeeder {
+
+    private static final Logger log = LoggerFactory.getLogger(DishPhotoSeeder.class);
+
+    private final ObjectMapper objectMapper;
+    private final CategoryRepository categoryRepository;
+    private final DishRepository dishRepository;
+    private final FileStorage storage;
+    private final Path photosDir;
+
+    public DishPhotoSeeder(ObjectMapper objectMapper, CategoryRepository categoryRepository,
+            DishRepository dishRepository, FileStorage storage, @Value("${app.seed.dir}") String seedDir) {
+        this.objectMapper = objectMapper;
+        this.categoryRepository = categoryRepository;
+        this.dishRepository = dishRepository;
+        this.storage = storage;
+        this.photosDir = Path.of(seedDir, "photos");
+    }
+
+    /** Вызывать в транзакции: изменённые блюда сохраняются при коммите. */
+    void attach() {
+        Path indexFile = photosDir.resolve("index.json");
+        if (!Files.isRegularFile(indexFile)) {
+            log.info("Фото-примеры: нет {} — пропускаю", indexFile.toAbsolutePath());
+            return;
+        }
+        Map<String, String> index = read(indexFile);
+        Map<Long, String> categoryNames = categoryRepository.findAll().stream()
+                .collect(Collectors.toMap(Category::getId, Category::getNameRu, (a, b) -> a));
+        int added = 0;
+        for (Dish dish : dishRepository.findAll()) {
+            if (dish.getImageUrl() != null) {
+                continue;
+            }
+            String file = index.get(categoryNames.get(dish.getCategoryId()) + "|" + dish.getNameRu());
+            if (file == null) {
+                continue;
+            }
+            // имя файла из нашего index.json; getFileName отрезает любые «../»
+            Path source = photosDir.resolve(Path.of(file).getFileName());
+            if (!Files.isRegularFile(source)) {
+                log.warn("Фото-примеры: в index.json есть {}, а файла нет", file);
+                continue;
+            }
+            dish.setImageUrl(storage.saveSample("dishes", String.valueOf(dish.getId()), source));
+            added++;
+        }
+        log.info("Фото-примеры: добавлено {} фото ({} в index.json)", added, index.size());
+    }
+
+    private Map<String, String> read(Path file) {
+        try {
+            return objectMapper.readValue(file.toFile(), new TypeReference<Map<String, String>>() { });
+        } catch (IOException e) {
+            throw new UncheckedIOException("Фото-примеры: не читается " + file, e);
+        }
+    }
+}

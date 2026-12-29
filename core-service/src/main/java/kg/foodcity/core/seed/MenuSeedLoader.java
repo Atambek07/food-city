@@ -72,11 +72,12 @@ public class MenuSeedLoader implements ApplicationRunner {
     private final ModifierGroupRepository groupRepository;
     private final ModifierOptionRepository optionRepository;
     private final Path menuDir;
+    private final DishPhotoSeeder photoSeeder;
 
     public MenuSeedLoader(ObjectMapper objectMapper, Validator validator, VenueRepository venueRepository,
             VenueHoursRepository hoursRepository, CategoryRepository categoryRepository, DishRepository dishRepository,
             ModifierGroupRepository groupRepository, ModifierOptionRepository optionRepository,
-            @Value("${app.seed.dir}") String seedDir) {
+            DishPhotoSeeder photoSeeder, @Value("${app.seed.dir}") String seedDir) {
         // опечатка в имени поля («prepMinute») — ошибка, а не молча пропущенное поле
         this.reader = objectMapper.readerFor(SeedVenue.class).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.validator = validator;
@@ -87,6 +88,7 @@ public class MenuSeedLoader implements ApplicationRunner {
         this.groupRepository = groupRepository;
         this.optionRepository = optionRepository;
         this.menuDir = Path.of(seedDir, "menu");
+        this.photoSeeder = photoSeeder;
     }
 
     @Override
@@ -99,6 +101,8 @@ public class MenuSeedLoader implements ApplicationRunner {
             }
             save(venue);
         }
+        // после меню: на только что созданной базе блюд до этого ещё нет
+        photoSeeder.attach();
     }
 
     /** Все файлы папки — до первой записи в базу; точки — по sortOrder, как в списке точек у гостя. */

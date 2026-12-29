@@ -8,6 +8,7 @@ import { fromCents, toCents } from './money'
 import { invalidGroups, priceWithOptions, type Selection } from './modifiers'
 import { ModifierFields } from './ModifierFields'
 import { Sheet } from '../../components/Sheet'
+import { DishHero } from '../../components/DishPhoto'
 
 /** Карточка блюда: варианты модификаторов (SINGLE — радио, MULTI — флажки) и кнопка «В корзину». */
 export function DishDialog({ dish, venueSlug, onClose, onAdd }: { dish: Schemas['Dish']; venueSlug: string; onClose: () => void; onAdd?: CartState['add'] }) {
@@ -37,6 +38,7 @@ export function DishDialog({ dish, venueSlug, onClose, onAdd }: { dish: Schemas[
 
   return (
     <Sheet titleId="dish-title" title={l(dish.name)} onClose={onClose}>
+        <DishHero url={dish.imageUrl} />
         {dish.weight && <p className="text-sm text-muted tabular-nums">{dish.weight}</p>}
         {dish.description && <p className="mt-1 text-muted">{l(dish.description)}</p>}
 

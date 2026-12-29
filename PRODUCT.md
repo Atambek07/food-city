@@ -56,7 +56,7 @@ The digital face of one specific place: the largest halal food hall in Bishkek, 
 
 - Real menus with names and prices: `СРС/research/menu/*.jpg` (outside the repo), seeded into the database.
 - Rating 2GIS 4.6 with ~2600 reviews (as of 2026-12-20) — may be cited with the date.
-- No dish or venue photos yet: use picture slots, never stock food photos presented as the real thing.
+- No real dish or venue photos yet. Owner's decision (2026-12-29): generated example photos in one style (`seed/photos`), always captioned «Фото для примера» in the dish card; a photo the manager uploads replaces the example. Never present a stock or generated photo as the real dish.
 - No testimonials, press or customer quotes: do not invent them.
 
 ## Product Principles

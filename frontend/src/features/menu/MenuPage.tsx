@@ -12,6 +12,7 @@ import { ComboDialog } from './ComboDialog'
 import { DishDialog } from './DishDialog'
 import { fromCents, toCents } from './money'
 import { Icon } from '../../components/Icon'
+import { DishThumb } from '../../components/DishPhoto'
 
 type Dish = Schemas['Dish']
 
@@ -80,7 +81,10 @@ export function MenuPage() {
               </ul>
             </section>
           )}
-          {menu.data!.categories.map((category) => (
+          {menu.data!.categories.map((category) => {
+            // место под фото — только в разделах, где фото есть хотя бы у одного блюда
+            const withPhotos = category.dishes.some((d) => d.imageUrl)
+            return (
             <section key={category.id} id={`cat-${category.id}`} className="mt-6 scroll-mt-28" aria-labelledby={`cat-${category.id}-title`}>
               <h2 id={`cat-${category.id}-title`} className="mb-2 text-lg font-semibold">{l(category.name)}</h2>
               <ul className="grid gap-2">
@@ -92,9 +96,12 @@ export function MenuPage() {
                       onClick={() => setOpenDish(dish)}
                       className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-xl bg-white px-4 py-3 text-left ring-1 ring-ink/5 hover:ring-ink/15 disabled:opacity-50"
                     >
-                      <span>
-                        <span className="block font-medium">{l(dish.name)}</span>
-                        {dish.weight && <span className="text-sm text-muted tabular-nums">{dish.weight}</span>}
+                      <span className="flex min-w-0 items-center gap-3">
+                        {withPhotos && <DishThumb url={dish.imageUrl} />}
+                        <span>
+                          <span className="block font-medium">{l(dish.name)}</span>
+                          {dish.weight && <span className="text-sm text-muted tabular-nums">{dish.weight}</span>}
+                        </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-3 font-semibold tabular-nums">
                         {dish.available ? t('money', { value: fromCents(toCents(dish.price)) }) : t('menu.soldOut')}
@@ -105,7 +112,8 @@ export function MenuPage() {
                 ))}
               </ul>
             </section>
-          ))}
+            )
+          })}
         </>
       )}
       {openDish && <DishDialog dish={openDish} venueSlug={slug} onClose={() => setOpenDish(null)} />}
