@@ -21,9 +21,9 @@ type Ticket = OrderSchemas['KitchenTicket']
 type Action = { path: string; body?: unknown }
 
 const COLUMNS = [
-  { status: 'NEW', title: 'kitchen.colNew' },
-  { status: 'COOKING', title: 'kitchen.colCooking' },
-  { status: 'READY', title: 'kitchen.colReady' },
+  { status: 'NEW', title: 'kitchen.colNew', empty: 'kitchen.emptyNew' },
+  { status: 'COOKING', title: 'kitchen.colCooking', empty: 'kitchen.emptyCooking' },
+  { status: 'READY', title: 'kitchen.colReady', empty: 'kitchen.emptyReady' },
 ] as const
 
 function readStation(): string {
@@ -149,7 +149,8 @@ export function KitchenPage() {
       {!venueId && <p role="alert" className="p-4">{t('kitchen.noVenue')}</p>}
       <QueryState isLoading={tickets.isLoading} error={tickets.error} onRetry={() => void tickets.refetch()} />
       {action.error && !dialogOpen && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
-      <div className="grid gap-4 p-4 md:grid-cols-3">
+      {/* minmax(0,1fr): длинные русские кнопки не раздвигают колонку и карточка не наезжает на соседнюю */}
+      <div className="grid gap-4 p-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
         {COLUMNS.map((column) => {
           const list = (tickets.data ?? []).filter((x) => x.status === column.status).sort(byPriority)
           return (
@@ -188,7 +189,7 @@ export function KitchenPage() {
                           : undefined}
                       />
                       {ticket.comment && <p className="mt-2 rounded-lg bg-black/30 p-2 italic">«{ticket.comment}»</p>}
-                      <div className="mt-3 flex gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         {ticket.status === 'NEW' && <button type="button" onClick={() => openAccept(ticket)} className="btn btn-primary min-h-12 flex-1">{t('kitchen.accept')}</button>}
                         {ticket.status === 'COOKING' && (
                           <button type="button" disabled={action.isPending} onClick={() => action.mutate({ path: `/api/kitchen/orders/${ticket.id}/ready${stationQuery}` })} className="btn btn-ok min-h-12 flex-1">
@@ -212,7 +213,7 @@ export function KitchenPage() {
                   )
                 })}
               </ul>
-              {list.length === 0 && <p className="opacity-60">{t('staff.empty')}</p>}
+              {list.length === 0 && <p className="opacity-60">{t(column.empty)}</p>}
             </section>
           )
         })}

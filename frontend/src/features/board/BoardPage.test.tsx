@@ -20,6 +20,13 @@ describe('BoardPage', () => {
     expect(within(screen.getByRole('region', { name: /Даярдалууда/ })).getByText('F-0141')).toBeInTheDocument()
     expect(vi.mocked(useStomp).mock.calls[0][0]).toBe('/topic/board')
   })
+
+  it('пустое «Готово» подсказывает гостю, где появится номер', async () => {
+    mockFetch({ 'GET /order/api/board': { preparing: [], ready: [] } })
+    renderWithProviders(<BoardPage />)
+    const ready = await screen.findByRole('region', { name: /^Даяр Готово/ })
+    expect(await within(ready).findByText(/Здесь появится номер вашего заказа/)).toBeInTheDocument()
+  })
 })
 
 describe('useFreshReady', () => {

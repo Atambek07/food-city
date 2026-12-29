@@ -191,7 +191,7 @@ class MenuSeedApiTest {
         mvc.perform(get("/api/venues/kese/menu"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories", hasSize(12)))
-                .andExpect(jsonPath("$.categories[0].name.kg", is("ЭРТЕҢ МЕНЕНКИ ТАМАКТАР")))
+                .andExpect(jsonPath("$.categories[0].name.kg", is("Эртең мененки тамактар")))
                 .andExpect(jsonPath("$.categories[0].name.ru", is("Завтраки")))
                 .andExpect(jsonPath("$.categories[0].dishes", hasSize(12)))
                 .andExpect(jsonPath("$.categories[0].dishes[0].name.kg", is("Коюлтулган сүт менен куймак")))
