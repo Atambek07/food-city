@@ -7,6 +7,7 @@ import { bishkekParts, hhmm } from '../../components/bishkekTime'
 import { Dialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
+import { ShiftBar } from './ShiftBar'
 
 type Request = OrderSchemas['StaffRequestView']
 type Colleague = { userId: number; name: string; status: string }
@@ -115,14 +116,18 @@ export function StaffTasksButton() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const { query, incoming } = useStaffRequests()
+  // поручение дают только сотруднику на смене: без смены его нет в списке «Кому» у администратора
+  const shift = useQuery({ queryKey: ['shift', 'me'], queryFn: () => api<OrderSchemas['MyShifts']>('order', '/api/staff/shifts/me'), refetchInterval: 60_000 })
+  const offShift = shift.isSuccess && !shift.data.current
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
-        className={`btn min-h-12 ${incoming > 0 ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
-        {t('requests.myTasks')}{incoming > 0 && ` · ${incoming}`}
+        className={`btn min-h-12 ${incoming > 0 || offShift ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
+        {t('requests.myTasks')}{incoming > 0 && ` · ${incoming}`}{offShift && ` · ${t('requests.offShift')}`}
       </button>
       {open && (
         <Dialog title={t('requests.myTasks')} onClose={() => setOpen(false)}>
+          <ShiftBar />
           <StaffRequests query={query} compose={false} />
           <button type="button" className="btn btn-secondary mt-3 min-h-12" onClick={() => setOpen(false)}>{t('staff.back')}</button>
         </Dialog>
