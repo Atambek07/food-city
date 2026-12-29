@@ -1,4 +1,5 @@
 import { useCurrentTable } from '../../stores/table'
+import { useCart } from '../../stores/cart'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +12,7 @@ import { Icon } from '../../components/Icon'
 /** Главная (дизайн V2-Home): точки фуд-холла с часами и рейтингом, доставка (GET /api/venues). */
 export function HomePage() {
   const table = useCurrentTable()
+  const hasCart = useCart((s) => s.lines.length > 0)
   const { t } = useTranslation()
   const l = useLocalized()
   const venues = useQuery({ queryKey: ['venues'], queryFn: () => api<Schemas['Venue'][]>('core', '/api/venues') })
@@ -18,6 +20,8 @@ export function HomePage() {
   return (
     <main className="p-4 pb-8">
       <h1 className="text-3xl font-semibold leading-tight tracking-tight">{t('home.title')}</h1>
+      {/* признаки именно этого места — факты владельца (PRODUCT.md), без них главная неотличима от агрегатора */}
+      <p className="mt-2 text-sm font-semibold text-brand">{t('home.claims')}</p>
       <p className="mt-1 text-muted">{t(table ? 'table.waiter' : 'home.subtitle')}</p>
 
       {venues.isLoading && (
@@ -50,11 +54,18 @@ export function HomePage() {
         ))}
       </ul>
 
-      {venues.data && (
-        <>
-          <p className="mt-6 rounded-2xl bg-white p-4 text-sm text-muted">{t('home.playground')}</p>
-          {!table && <Link to="/checkout" className="btn btn-secondary mt-3 w-full">{t('home.delivery')}</Link>}
-        </>
+      {/* с телефона гость делает две вещи: доставку (список точек выше) и бронь; «Доставка» с пустой корзиной вела в «Корзина пуста» */}
+      {venues.data && !table && (
+        <section className="mt-6 grid gap-3">
+          {hasCart && <Link to="/checkout" className="btn btn-secondary min-h-12 w-full">{t('home.delivery')}</Link>}
+          <Link to="/booking" className="press flex min-h-24 items-center justify-between gap-3 rounded-2xl bg-brand p-5 text-cream">
+            <span>
+              <span className="block text-xl font-semibold">{t('booking.title')}</span>
+              <span className="mt-1 block text-sm text-peach">{t('home.bookingHint')}</span>
+            </span>
+            <span className="shrink-0"><Icon name="chevron" /></span>
+          </Link>
+        </section>
       )}
     </main>
   )

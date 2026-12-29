@@ -36,7 +36,7 @@ export function TablePage() {
         <>
           <section className="rounded-2xl bg-white p-6 text-center shadow-sm">
             <p className="font-semibold text-muted">{t('table.youAt')}</p>
-            <h1 className="text-6xl font-semibold tracking-tight tabular-nums text-brand">{table.data.number}</h1>
+            <h1 className="ticket mt-2 text-6xl font-semibold tracking-tight tabular-nums text-brand">{table.data.number}</h1>
             <p className="mt-2">{t('table.hintWaiter', { hall: l(table.data.hall.name) })}</p>
           </section>
           <GuestVisitPanel qrToken={tableToken} />

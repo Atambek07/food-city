@@ -87,8 +87,9 @@ export function GuestVisitPanel({ qrToken }: { qrToken: string }) {
       {v.items.length === 0 ? <p className="text-muted">{t('guestVisit.noItems')}</p> : (
         <ul className="grid gap-2">
           {v.items.map((item) => (
-            <li key={item.id} className="flex items-start justify-between gap-3">
-              <span>{l(item.name)} <span className="text-muted tabular-nums">×{item.qty}</span></span>
+            <li key={item.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              {/* длинное KG-название уходило в три строки рядом с чипом — теперь чип переносится под название */}
+              <span className="min-w-[10rem] flex-1">{l(item.name)} <span className="whitespace-nowrap text-muted tabular-nums">×{item.qty}</span></span>
               <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-medium ${CHIP[item.status]}`}>
                 {t(`guestVisit.item.${item.status}`)}
                 {item.etaAt && ` · ${t('guestVisit.eta', { time: time(item.etaAt) })}`}

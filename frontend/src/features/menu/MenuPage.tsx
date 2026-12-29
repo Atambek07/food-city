@@ -48,7 +48,7 @@ export function MenuPage() {
           {menu.data!.categories.length > 1 && (
             <nav aria-label={t('menu.sections')} className="sticky top-14 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto bg-cream/90 px-4 py-2 backdrop-blur [scrollbar-width:none]">
               {menu.data!.categories.map((category) => (
-                <a key={category.id} href={`#cat-${category.id}`} className="press shrink-0 rounded-full bg-white px-3 py-1.5 text-sm font-medium ring-1 ring-ink/10 hover:bg-peach">
+                <a key={category.id} href={`#cat-${category.id}`} className="press inline-flex min-h-11 shrink-0 items-center rounded-full bg-white px-4 text-sm font-medium ring-1 ring-ink/10 hover:bg-peach">
                   {l(category.name)}
                 </a>
               ))}

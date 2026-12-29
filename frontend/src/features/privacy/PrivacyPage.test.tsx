@@ -5,10 +5,10 @@ import i18n from '../../i18n'
 import { PrivacyPage } from './PrivacyPage'
 
 describe('PrivacyPage', () => {
-  it('заглушка с пометкой ⚠ про юриста, на обоих языках', async () => {
+  it('текст ещё согласует юрист — сноска внизу, на обоих языках', async () => {
     renderWithProviders(<PrivacyPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Политика конфиденциальности' })).toBeInTheDocument()
-    expect(screen.getByRole('note')).toHaveTextContent('⚠ Текст согласует юрист заведения')
+    expect(screen.getByText(/^Текст согласует юрист заведения/)).toBeInTheDocument()
     await i18n.changeLanguage('kg')
     expect(await screen.findByRole('heading', { level: 1, name: 'Купуялуулук саясаты' })).toBeInTheDocument()
     await i18n.changeLanguage('ru')
