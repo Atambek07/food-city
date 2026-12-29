@@ -51,6 +51,7 @@ test('QR → главная → корзина → оформление → оп
   await page.keyboard.press('Escape')
   await expect(page.locator('a[href="/cart"]').first()).toBeHidden()
   await page.getByRole('button', { name: 'Я не за столом' }).click()
+  await page.getByRole('button', { name: 'Да, я не за столом' }).click()
 
   // корзина из меню (экран меню — AT-12a/BK-06): кладём позицию прямо в localStorage
   await page.evaluate(() => localStorage.setItem('fc-cart', JSON.stringify({ state: { lines: [{ key: '101:', venueSlug: 'kese', dishId: 101, name: { kg: 'Ташкент палоосу', ru: 'Плов ташкентский' }, optionIds: [], optionNames: [], unitCents: 35000, qty: 3 }] }, version: 0 })))
