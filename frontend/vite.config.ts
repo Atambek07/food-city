@@ -24,11 +24,20 @@ export default defineConfig({
       // Web Push (AT-14b-webpush): обработчики push и клика по уведомлению — в public/push-sw.js
       workbox: {
         importScripts: ['push-sw.js'],
+        // В precache только то, что нужно гостю сразу, и планшет зала (работает без сети); страницы персонала (отдельные файлы) кэшируются,
+        // когда их откроют, — иначе телефон гостя в фоне докачивает ~650 КБ кода кухни и админки
+        globPatterns: ['index.html', 'assets/index-*.{js,css}', 'assets/TabletPage-*.js'],
         runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/assets/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'assets', expiration: { maxEntries: 100 } },
+          },
           {
             urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/core\/api\/venues(?:\/[^/]+\/menu)?$/.test(url.pathname),
             handler: 'NetworkFirst',
-            options: { cacheName: 'public-menus', cacheableResponse: { statuses: [200] } },
+            // плохая сеть: через 4 с показываем сохранённое меню, а не пустой экран
+            options: { cacheName: 'public-menus', networkTimeoutSeconds: 4, cacheableResponse: { statuses: [200] } },
           },
           {
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/core/files/dishes/'),
