@@ -120,6 +120,44 @@ describe('MenuPage (эталон)', () => {
     expect(line.name.ru).toBe('Обед')
   })
 
+  it('поиск по меню: находит блюдо на любом языке, по разделу и честно говорит, что ничего нет', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(menu), { status: 200 })))
+    const user = userEvent.setup()
+    renderMenu()
+    const search = await screen.findByRole('searchbox', { name: 'Найти блюдо' })
+
+    await user.type(search, 'палоо')
+    expect(screen.getByRole('button', { name: /Плов ташкентский/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Лагман/ })).not.toBeInTheDocument()
+
+    await user.clear(search)
+    await user.type(search, 'горячие')
+    expect(screen.getByRole('button', { name: /Лагман/ })).toBeInTheDocument()
+
+    await user.clear(search)
+    await user.type(search, 'суши')
+    expect(screen.getByText('Ничего не нашлось по запросу «суши»')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Очистить поиск' }))
+    expect(screen.getByRole('button', { name: /Плов ташкентский/ })).toBeInTheDocument()
+  })
+
+  it('корзина сбоку (компьютер): позиции, количество и переход в корзину', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(menu), { status: 200 })))
+    useCart.getState().add({ venueSlug: 'kese', dishId: 101, name: { kg: 'Ташкент палоосу', ru: 'Плов ташкентский' }, optionIds: [12], optionNames: [{ kg: 'Чоң', ru: 'Большая' }], unitCents: 45000 })
+    const user = userEvent.setup()
+    renderMenu()
+    // на телефоне есть ещё полоса корзины внизу (тоже «Корзина»), в jsdom видны обе — берём боковую по заголовку
+    const side = (await screen.findByRole('heading', { name: 'Корзина', level: 2 })).closest('aside')!
+    expect(side).toHaveTextContent('Большая')
+    await user.click(screen.getByRole('button', { name: 'Добавить ещё: Плов ташкентский' }))
+    expect(useCart.getState().lines[0].qty).toBe(2)
+    expect(side).toHaveTextContent('900 сом')
+    await user.click(screen.getByRole('button', { name: 'Убрать одну: Плов ташкентский' }))
+    await user.click(screen.getByRole('button', { name: 'Убрать одну: Плов ташкентский' }))
+    expect(useCart.getState().lines).toHaveLength(0)
+    expect(side).toHaveTextContent('Добавьте блюда — они появятся здесь')
+  })
+
   it('показывает KG-названия при языке kg', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(menu), { status: 200 })))
     await i18n.changeLanguage('kg')
