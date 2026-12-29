@@ -1,41 +1,54 @@
-import { TabletPage } from './features/tablet/TabletPage'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { Route, Routes } from 'react-router'
 import { HomePage } from './features/home/HomePage'
 import { MenuPage } from './features/menu/MenuPage'
 import { GuestLayout } from './features/guest/GuestLayout'
 import { TablePage } from './features/table/TablePage'
 import { CartPage } from './features/cart/CartPage'
-import { CheckoutPage } from './features/checkout/CheckoutPage'
-import { PayPage } from './features/pay/PayPage'
-import { BankPage } from './features/bank/BankPage'
-import { StatusPage } from './features/status/StatusPage'
-import { LoginPage } from './features/account/LoginPage'
-import { RegisterPage } from './features/account/RegisterPage'
-import { MePage } from './features/account/MePage'
-import { PrivacyPage } from './features/privacy/PrivacyPage'
 import { RequireRole } from './auth/RequireRole'
 import { useClearOnLogout } from './auth/useClearOnLogout'
-import { StaffLoginPage } from './features/staff/StaffLoginPage'
-import { KitchenPage } from './features/kitchen/KitchenPage'
-import { ManageCooksPage, ManagerTabs } from './features/manage/ManageCooksPage'
-import { ManageHoursPage } from './features/manage/ManageHoursPage'
-import { ManageMenuPage } from './features/manage/ManageMenuPage'
-import { StopListPage } from './features/manage/StopListPage'
-import { ManageReportPage } from './features/manage/ManageReportPage'
-import { ManageReviewsPage } from './features/reviews/Reviews'
-import { WaiterPage } from './features/waiter/WaiterPage'
-import { CashierPage } from './features/cashier/CashierPage'
-import { AdminPage } from './features/admin/AdminPage'
-import { FloorPage } from './features/floor/FloorPage'
-import { BoardPage } from './features/board/BoardPage'
-import { BookingPage } from './features/booking/BookingPage'
-import { ReservationPage } from './features/booking/ReservationPage'
-import { CashierBookingsPage } from './features/cashier/CashierBookingsPage'
-import { CashierDeliveryPage } from './features/cashier/CashierDeliveryPage'
+
+// Гость с телефона открывает главную, меню, стол и корзину — они в основном файле.
+// Остальное (персонал, админка, оплата, бронь…) грузится отдельным файлом, когда его откроют.
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(() => load().then(m => ({ default: m[name] })))
+}
+
+const TabletPage = page(() => import('./features/tablet/TabletPage'), 'TabletPage')
+const CheckoutPage = page(() => import('./features/checkout/CheckoutPage'), 'CheckoutPage')
+const PayPage = page(() => import('./features/pay/PayPage'), 'PayPage')
+const BankPage = page(() => import('./features/bank/BankPage'), 'BankPage')
+const StatusPage = page(() => import('./features/status/StatusPage'), 'StatusPage')
+const LoginPage = page(() => import('./features/account/LoginPage'), 'LoginPage')
+const RegisterPage = page(() => import('./features/account/RegisterPage'), 'RegisterPage')
+const MePage = page(() => import('./features/account/MePage'), 'MePage')
+const PrivacyPage = page(() => import('./features/privacy/PrivacyPage'), 'PrivacyPage')
+const StaffLoginPage = page(() => import('./features/staff/StaffLoginPage'), 'StaffLoginPage')
+const KitchenPage = page(() => import('./features/kitchen/KitchenPage'), 'KitchenPage')
+const ManageCooksPage = page(() => import('./features/manage/ManageCooksPage'), 'ManageCooksPage')
+const ManageHoursPage = page(() => import('./features/manage/ManageHoursPage'), 'ManageHoursPage')
+const ManageMenuPage = page(() => import('./features/manage/ManageMenuPage'), 'ManageMenuPage')
+const StopListPage = page(() => import('./features/manage/StopListPage'), 'StopListPage')
+const ManageReportPage = page(() => import('./features/manage/ManageReportPage'), 'ManageReportPage')
+const ManageReviewsPage = lazy(async () => {
+  const [{ ManageReviewsPage: Reviews }, { ManagerTabs }] = await Promise.all([
+    import('./features/reviews/Reviews'), import('./features/manage/ManageCooksPage')])
+  return { default: () => <Reviews tabs={<ManagerTabs />} /> }
+})
+const WaiterPage = page(() => import('./features/waiter/WaiterPage'), 'WaiterPage')
+const CashierPage = page(() => import('./features/cashier/CashierPage'), 'CashierPage')
+const AdminPage = page(() => import('./features/admin/AdminPage'), 'AdminPage')
+const FloorPage = page(() => import('./features/floor/FloorPage'), 'FloorPage')
+const BoardPage = page(() => import('./features/board/BoardPage'), 'BoardPage')
+const BookingPage = page(() => import('./features/booking/BookingPage'), 'BookingPage')
+const ReservationPage = page(() => import('./features/booking/ReservationPage'), 'ReservationPage')
+const CashierBookingsPage = page(() => import('./features/cashier/CashierBookingsPage'), 'CashierBookingsPage')
+const CashierDeliveryPage = page(() => import('./features/cashier/CashierDeliveryPage'), 'CashierDeliveryPage')
 
 export default function App() {
   useClearOnLogout()
   return (
+    <Suspense fallback={null}>
     <Routes>
       <Route path="/tablet" element={<TabletPage />} />
       <Route element={<GuestLayout />}>
@@ -61,7 +74,7 @@ export default function App() {
       <Route path="/manage/hours" element={<RequireRole roles={['VENUE_MANAGER']}><ManageHoursPage /></RequireRole>} />
       <Route path="/stop-list" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><StopListPage /></RequireRole>} />
       <Route path="/manage/report" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReportPage /></RequireRole>} />
-      <Route path="/manage/reviews" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReviewsPage tabs={<ManagerTabs />} /></RequireRole>} />
+      <Route path="/manage/reviews" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReviewsPage /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />
       <Route path="/cashier/delivery" element={<RequireRole roles={['CASHIER']}><CashierDeliveryPage /></RequireRole>} />
@@ -70,5 +83,6 @@ export default function App() {
       <Route path="/admin/*" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
       <Route path="/board" element={<BoardPage />} />
     </Routes>
+    </Suspense>
   )
 }
