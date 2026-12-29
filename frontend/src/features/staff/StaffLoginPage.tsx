@@ -8,6 +8,7 @@ import { safeNext } from '../../auth/safeNext'
 import { LangSwitch } from '../../components/LangSwitch'
 import { useAuth } from '../../stores/auth'
 import { nextForRole, ROLE_HOME } from './roles'
+import { problemText } from '../../api/problem'
 
 /** Вход персонала по телефону и паролю (POST /api/auth/login). После входа — `next` или экран роли. */
 export function StaffLoginPage() {
@@ -52,7 +53,7 @@ export function StaffLoginPage() {
         </label>
         {error && (
           <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">
-            {error instanceof ApiError && error.status === 401 ? t('login.invalid') : error instanceof ApiError ? error.message : t('app.error')}
+            {error instanceof ApiError && error.status === 401 ? t('login.invalid') : problemText(error, t)}
           </p>
         )}
         <button type="submit" disabled={login.isPending} className="btn btn-primary min-h-13">

@@ -19,6 +19,7 @@ import { ShiftBar } from '../staff/ShiftBar'
 import { CashRegisterPicker, withRegister } from '../staff/cashRegister'
 import { TablesTab } from './TablesTab'
 import { StaffRequests, useStaffRequests } from '../staff/StaffRequests'
+import { problemText } from '../../api/problem'
 
 type Ticket = OrderSchemas['KitchenTicket']
 type Tab = 'tables' | 'ready' | 'table' | 'order' | 'requests' | 'chat'
@@ -114,7 +115,7 @@ function ReadyList({ tickets, query }: { tickets: Ticket[] | undefined; query: {
   return (
     <>
       <QueryState isLoading={query.isLoading} error={query.error} onRetry={() => void query.refetch()} />
-      {served.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{served.error.message}</p>}
+      {served.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(served.error, t)}</p>}
       {tickets && sorted.length === 0 && <p className="text-muted">{t('staff.emptyReady')}</p>}
       <ul className="grid gap-3">
         {sorted.map((ticket) => (
@@ -164,7 +165,7 @@ function TableBill() {
         <button type="submit" className="btn btn-primary">{t('waiter.show')}</button>
       </form>
       <QueryState isLoading={bill.isLoading} error={bill.error} onRetry={() => void bill.refetch()} />
-      {pay.error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{pay.error.message}</p>}
+      {pay.error && <p role="alert" className="mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(pay.error, t)}</p>}
       {bill.data && (
         <section aria-label={t('staff.table', { n: bill.data.tableNumber })} className="mt-4 rounded-2xl bg-white p-4">
           <h2 className="text-xl font-semibold">{t('staff.table', { n: bill.data.tableNumber })}</h2>

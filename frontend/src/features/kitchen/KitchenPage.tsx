@@ -16,6 +16,7 @@ import { TicketItems } from '../staff/TicketItems'
 import { minutesSince, STATIONS, upsertById } from '../staff/roles'
 import { beep, useSound } from '../staff/sound'
 import { SoundUnlock } from '../staff/SoundUnlock'
+import { problemText } from '../../api/problem'
 
 type Ticket = OrderSchemas['KitchenTicket']
 type Action = { path: string; body?: unknown }
@@ -148,7 +149,7 @@ export function KitchenPage() {
       <SoundUnlock locked={soundLocked} onUnlock={unlockSound} />
       {!venueId && <p role="alert" className="p-4">{t('kitchen.noVenue')}</p>}
       <QueryState isLoading={tickets.isLoading} error={tickets.error} onRetry={() => void tickets.refetch()} />
-      {action.error && !dialogOpen && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{action.error.message}</p>}
+      {action.error && !dialogOpen && <p role="alert" className="mx-4 mt-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(action.error, t)}</p>}
       {/* minmax(0,1fr): длинные русские кнопки не раздвигают колонку и карточка не наезжает на соседнюю */}
       <div className="grid gap-4 p-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
         {COLUMNS.map((column) => {

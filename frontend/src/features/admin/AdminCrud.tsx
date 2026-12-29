@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
 import { QueryState } from '../../components/QueryState'
+import { problemText } from '../../api/problem'
 
 interface Props<T extends { id: number }, R> {
   title: string
@@ -48,7 +49,7 @@ export function AdminCrud<T extends { id: number }, R>({ title, path, listQuery 
         {filters}
         <button type="button" onClick={() => setEditing({ id: null, value: empty })} className="btn btn-primary">{t('admin.add')}</button>
       </div>
-      {error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{error.message}</p>}
+      {error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(error, t)}</p>}
       {editing && (
         <form
           aria-label={editing.id === null ? t('admin.add') : t('admin.edit')}
@@ -81,7 +82,7 @@ export function AdminCrud<T extends { id: number }, R>({ title, path, listQuery 
                   {/* короткие значения (номер, зал, «да») не переносим: таблица прокручивается вбок */}
                   {columns.map((c) => <td key={c.header} className="whitespace-nowrap px-2.5 py-3">{c.cell(row)}</td>)}
                   <td className="p-2">
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 whitespace-nowrap">
                       {rowActions?.(row)}
                       <button type="button" onClick={() => setEditing({ id: row.id, value: toRequest(row) })} className="btn btn-secondary">{t('admin.edit')}</button>
                       {(canDelete?.(row) ?? true) && (

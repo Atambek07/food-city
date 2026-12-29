@@ -10,6 +10,7 @@ import { minutesSince, PAY_METHODS } from '../staff/roles'
 import { useCashAccepted, withRegister } from '../staff/cashRegister'
 import { resolveTableToken } from '../staff/StaffOrderForm'
 import { useColleagues } from '../staff/StaffRequests'
+import { problemText } from '../../api/problem'
 
 type Visit = OrderSchemas['VisitSummary']
 type VisitDetail = OrderSchemas['VisitDetail']
@@ -264,7 +265,7 @@ function Handover({ visitId }: { visitId: number }) {
       <label className="font-medium">{t('requests.textLabel')}
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} className="field mt-1" />
       </label>
-      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{send.error.message}</p>}
+      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(send.error, t)}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={() => setOpen(false)} className="btn btn-secondary min-h-12">{t('staff.back')}</button>
         <button type="submit" disabled={send.isPending} className="btn btn-primary min-h-12 flex-1">{t('requests.handoverSend')}</button>
@@ -300,7 +301,7 @@ function RushToggles({ visitId, orders }: { visitId: number; orders: VisitDetail
           </button>
         </div>
       ))}
-      {rush.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{rush.error.message}</p>}
+      {rush.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(rush.error, t)}</p>}
     </div>
   )
 }
@@ -352,7 +353,7 @@ function MoveMerge({ visitId, onDone }: { visitId: number; onDone: (next: VisitD
             </label>
           )}
           {mode === 'merge' && visits.data && others.length === 0 && <p className="text-sm text-muted">{t('visit.mergeNone')}</p>}
-          {run.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{run.error.message}</p>}
+          {run.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(run.error, t)}</p>}
           <button type="submit" disabled={run.isPending} className="btn btn-primary min-h-12">{t(mode === 'move' ? 'visit.moveSubmit' : 'visit.mergeSubmit')}</button>
         </form>
       )}
@@ -451,7 +452,7 @@ function PartPayment({ visitId, due, orders, onPaid }: {
         </label>
       )}
       {localChange > 0 && <p className="text-lg font-semibold tabular-nums">{t('partPay.change')}: {money(localChange.toFixed(2))}</p>}
-      {pay.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{pay.error.message}</p>}
+      {pay.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(pay.error, t)}</p>}
       {change && <p role="status" className="rounded-xl bg-st-ready p-3 font-semibold text-st-ready-ink">{t('partPay.giveChange', { change: money(change) })}</p>}
       <button type="submit" disabled={pay.isPending || localChange < 0 || (method === 'CASH' && !cashAccepted)} className="btn btn-primary min-h-12">
         {t('partPay.accept', { amount: money(sum.toFixed(2)) })}

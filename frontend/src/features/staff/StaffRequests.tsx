@@ -8,6 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useStomp } from '../../ws/useStomp'
 import { ShiftBar } from './ShiftBar'
+import { problemText } from '../../api/problem'
 
 type Request = OrderSchemas['StaffRequestView']
 type Colleague = { userId: number; name: string; status: string }
@@ -58,7 +59,7 @@ export function StaffRequests({ query, compose = true }: { query: ReturnType<typ
   return (
     <div className="grid gap-4">
       {compose && <NewRequest />}
-      {act.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{act.error.message}</p>}
+      {act.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(act.error, t)}</p>}
       <QueryState isLoading={query.isLoading} error={query.error} onRetry={() => void query.refetch()} />
       {query.data && open.length === 0 && <p className="text-muted">{t('requests.empty')}</p>}
       <ul className="grid gap-3">
@@ -133,7 +134,7 @@ export function StaffTasksButton() {
           {t('shift.start')}
         </button>
       )}
-      {start.error && <span role="alert" className="text-sm">{start.error.message}</span>}
+      {start.error && <span role="alert" className="text-sm">{problemText(start.error, t)}</span>}
       <button type="button" onClick={() => setOpen(true)}
         className={`btn min-h-12 ${incoming > 0 ? 'bg-cream text-brand' : 'border border-cream/60'}`}>
         {t('requests.myTasks')}{incoming > 0 && ` · ${incoming}`}
@@ -185,7 +186,7 @@ function NewRequest() {
       <label className="font-medium">{t('requests.textLabel')}
         <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={500} className="field mt-1" rows={2} />
       </label>
-      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{send.error.message}</p>}
+      {send.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(send.error, t)}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={() => setOpen(false)} className="btn btn-secondary min-h-12">{t('staff.back')}</button>
         <button type="submit" disabled={send.isPending} className="btn btn-primary min-h-12 flex-1">{t('requests.send')}</button>

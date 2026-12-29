@@ -5,6 +5,7 @@ import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { StaffShell } from '../staff/StaffShell'
+import { problemText } from '../../api/problem'
 
 /** Отзыв (схема Review); `hidden` приходит админу и менеджеру. ТЗ §6.10, AT-14b-reviews. */
 export type Review = OrderSchemas['Review'] & { hidden?: boolean }
@@ -64,7 +65,7 @@ export function ReviewForm({ venueOrder }: { venueOrder: OrderSchemas['VenueOrde
       <label className="font-medium">{t('reviews.text')}
         <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} className="field mt-1" />
       </label>
-      {send.error && !already && <p role="alert" className="text-st-cancel-ink">{send.error.message}</p>}
+      {send.error && !already && <p role="alert" className="text-st-cancel-ink">{problemText(send.error, t)}</p>}
       <button type="submit" disabled={value === 0 || send.isPending} className="btn btn-primary">{t('reviews.send')}</button>
     </form>
   )
@@ -102,7 +103,7 @@ export function ManageReviewsPage({ tabs }: { tabs: ReactNode }) {
       <div className="p-4 lg:p-8">
         <h2 className="mb-4 text-2xl font-semibold">{t('reviews.title')}</h2>
         <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} />
-        {reply.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{reply.error.message}</p>}
+        {reply.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(reply.error, t)}</p>}
         {list.data?.length === 0 && <p className="text-muted">{t('reviews.none')}</p>}
         <ul className="grid gap-3">
           {list.data?.map((r) => (

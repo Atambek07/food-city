@@ -5,6 +5,7 @@ import { api, type OrderSchemas } from '../../api/client'
 import { Dialog } from '../../components/Dialog'
 import { useColleagues } from './StaffRequests'
 import { minutesSince } from './roles'
+import { problemText } from '../../api/problem'
 
 type MyShifts = OrderSchemas['MyShifts']
 
@@ -83,7 +84,7 @@ export function ShiftBar() {
           </div>
         </Dialog>
       )}
-      {!choosing && act.error && <p role="alert" className="mt-2 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{act.error.message}</p>}
+      {!choosing && act.error && <p role="alert" className="mt-2 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{problemText(act.error, t)}</p>}
     </section>
   )
 }

@@ -15,6 +15,7 @@ import { FloorCanvas } from '../admin/layout/FloorCanvas'
 import { StaffShell } from '../staff/StaffShell'
 import { beep, useSound } from '../staff/sound'
 import { SoundUnlock } from '../staff/SoundUnlock'
+import { problemText } from '../../api/problem'
 
 type Floor = OrderSchemas['FloorView']
 type FloorTable = OrderSchemas['FloorTable']
@@ -189,7 +190,7 @@ function Alerts({ alerts, onShow }: { alerts: Alert[]; onShow: (table: string) =
   return (
     <section aria-labelledby="floor-alerts" className="rounded-2xl bg-white p-4">
       <h2 id="floor-alerts" className="mb-2 font-semibold">{t('floor.alerts')}{alerts.length > 0 && ` · ${alerts.length}`}</h2>
-      {resolve.error && <p role="alert" className="mb-2 rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{resolve.error.message}</p>}
+      {resolve.error && <p role="alert" className="mb-2 rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{problemText(resolve.error, t)}</p>}
       {alerts.length === 0 ? <p className="text-muted">{t('floor.noAlerts')}</p> : (
         <ul className="grid gap-2">
           {alerts.map((a, i) => (
@@ -245,7 +246,7 @@ function TablePanel({ number, entry, waiters, waiterById, onTask }: { number: st
                 ))}
               </select>
             </label>
-            {reassign.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{reassign.error.message}</p>}
+            {reassign.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{problemText(reassign.error, t)}</p>}
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={reassign.isPending} className="btn btn-primary min-h-11">{t('floor.reassign')}</button>
               <button type="button" onClick={() => onTask(v.id)} className="btn btn-secondary min-h-11">{t('floor.taskForTable')}</button>
@@ -338,14 +339,14 @@ function Tasks({ requests, waiters, staff, hallId, draft }: { requests: Request[
         <label className="font-medium">{t('floor.taskDue')}
           <input type="number" min={1} max={720} required value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} className="field mt-1 w-28" />
         </label>
-        {create.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{create.error.message}</p>}
+        {create.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{problemText(create.error, t)}</p>}
         <div className="flex gap-2">
           <button type="submit" disabled={create.isPending} className="btn btn-primary min-h-11 flex-1">{t('floor.assign')}</button>
           <button type="button" onClick={() => { setOpen(false); create.reset() }} className="btn btn-secondary min-h-11">{t('guestVisit.cancel')}</button>
         </div>
       </form>}
       {!open && shown.length === 0 && <p className="text-muted">{t('floor.noTasks')}</p>}
-      {cancel.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{cancel.error.message}</p>}
+      {cancel.error && <p role="alert" className="rounded-xl bg-st-cancel p-2 text-st-cancel-ink">{problemText(cancel.error, t)}</p>}
       {shown.length > 0 && (
         <ul className="grid gap-2 text-sm">
           {shown.map((r) => (
