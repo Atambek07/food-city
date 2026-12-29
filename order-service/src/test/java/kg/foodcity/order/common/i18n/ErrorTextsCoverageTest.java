@@ -33,7 +33,8 @@ class ErrorTextsCoverageTest {
                     + "|Unauthorized)Exception|FieldError)\\s*\\(");
     private static final Pattern MESSAGE = Pattern.compile("message(?:\\s*=|\\(\\)\\s*default)\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*\\+?\\s*)+)");
     private static final Pattern PROBLEM = Pattern.compile("problem\\(");
-    private static final Pattern RETURN = Pattern.compile("return\\s+([^;]*\"[^;]*);");
+    /** В QuoteService причина у позиции — {@code return "…"} или {@code String error = … ? "…" : …}. */
+    private static final Pattern RETURN = Pattern.compile("(?:return|\\berror\\s*=)\\s+([^;]*\"[^;]*);");
     private static final Pattern STRING = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern CYRILLIC = Pattern.compile("[А-Яа-яЁё]");
     /** Объявление метода: имя и начало тела. */
