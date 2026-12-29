@@ -11,6 +11,8 @@ import { ReasonDialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
+import { StaffChatButton } from '../staff/StaffChat'
+import { StaffTasksButton } from '../staff/StaffRequests'
 import { StaffShell } from '../staff/StaffShell'
 import { formatDate, lateMinutes, maskPhone, minutesOf, NO_SHOW_AFTER_MIN, type Reservation } from '../booking/rules'
 
@@ -22,6 +24,13 @@ const bookingsQuery = (date: string) => ({
 const tab = ({ isActive }: { isActive: boolean }) => `btn ${isActive ? 'bg-peach text-brand-dark' : 'text-cream'}`
 
 /** Вкладки кассы «Заказы | Брони · N» (эталон V2-CashierBookings): N — заявки на сегодня, ждущие подтверждения. */
+/** Чат и поручения — на всех вкладках кассы, а не только на «Заказах». */
+export function CashierStaffButtons() {
+  const { role } = useClaims()
+  if (role !== 'CASHIER') return null
+  return <><StaffChatButton /><StaffTasksButton /></>
+}
+
 export function CashierTabs() {
   const { t } = useTranslation()
   const { role } = useClaims()
@@ -86,6 +95,7 @@ export function CashierBookingsPage() {
       actions={
         <>
           <CashierTabs />
+          <CashierStaffButtons />
           {/* та же форма, что у гостя; кассир подтверждает заявку здесь сразу после отправки */}
           <a href="/booking" target="_blank" rel="noopener" className="btn bg-cream text-brand">{t('cashier.phoneBooking')}</a>
         </>
@@ -93,13 +103,16 @@ export function CashierBookingsPage() {
     >
       <div className="grid gap-4 p-4 lg:grid-cols-[3fr_2fr] lg:p-8">
         <section aria-labelledby="bookings-title">
+          {/* заголовок с датой словами слева, выбор даты справа — по нижнему краю, без «ступеньки» */}
           <div className="flex flex-wrap items-end gap-3">
-            <h2 id="bookings-title" className="mr-auto text-2xl font-semibold">{t('cashier.bookingsDay')}</h2>
+            <div className="mr-auto">
+              <h2 id="bookings-title" className="text-2xl font-semibold">{t('cashier.bookingsDay')}</h2>
+              <p className="text-muted">{formatDate(date, i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            </div>
             <label className="font-medium">{t('cashier.date')}
               <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="field mt-1" />
             </label>
           </div>
-          <p className="mt-1 text-muted">{formatDate(date, i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} />
           {list.data?.length === 0 && <p className="mt-3 text-muted">{t('cashier.noBookings')}</p>}
           {rows.length > 0 && (

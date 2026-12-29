@@ -144,7 +144,7 @@ export function StaffOrderForm({ type, endpoint, markPaidPath, onDone, initialTa
                 <li key={d.id}>
                   <button type="button" disabled={!d.available} onClick={() => setDish(d)} className="flex min-h-11 w-full justify-between gap-2 rounded-xl bg-white p-3 text-left disabled:opacity-50">
                     <span>{l(d.name)}</span>
-                    <span className="font-semibold tabular-nums">{d.available ? t('money', { value: fromCents(toCents(d.price)) }) : t('menu.soldOut')}</span>
+                    <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{d.available ? t('money', { value: fromCents(toCents(d.price)) }) : t('menu.soldOut')}</span>
                   </button>
                 </li>
               ))}

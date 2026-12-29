@@ -6,7 +6,8 @@ import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
 import { useStomp } from '../../ws/useStomp'
 import { StaffShell } from '../staff/StaffShell'
-import { CashierTabs } from './CashierBookingsPage'
+import { CashierStaffButtons, CashierTabs } from './CashierBookingsPage'
+import { useCashierShiftOpen } from './CashShiftPanel'
 
 type Order = OrderSchemas['Order']
 type Courier = OrderSchemas['Courier']
@@ -42,6 +43,7 @@ export function CashierDeliveryPage() {
   const out = delivery.filter((o) => o.status === 'OUT_FOR_DELIVERY')
   const cooking = delivery.filter((o) => o.status === 'ACTIVE' || o.status === 'AWAITING_PAYMENT')
 
+  const shiftOpen = useCashierShiftOpen()
   const card = (o: Order, actions: React.ReactNode) => (
     <li key={o.id} className="rounded-xl bg-white p-3">
       <div className="flex justify-between gap-2">
@@ -56,11 +58,16 @@ export function CashierDeliveryPage() {
   )
 
   return (
-    <StaffShell title={t('delivery.title')} actions={<CashierTabs />}>
+    <StaffShell title={t('cashier.title')} actions={<><CashierTabs /><CashierStaffButtons /></>}>
       <div className="grid gap-6 p-4 lg:grid-cols-3 lg:p-8">
         <QueryState isLoading={orders.isLoading} error={orders.error} onRetry={resync} />
         {act.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink lg:col-span-3">{act.error.message}</p>}
         {couriers.error && <p role="alert" className="rounded-xl bg-white p-3 lg:col-span-3">{t('delivery.noCouriers')}</p>}
+        {/* колонки по ходу работы: готовятся → готовы к отправке → в пути */}
+        <section aria-labelledby="d-cooking">
+          <h2 id="d-cooking" className="mb-2 text-lg font-semibold">{t('delivery.cooking')} · {cooking.length}</h2>
+          <ul className="grid gap-2">{cooking.map((o) => card(o, null))}{cooking.length === 0 && <li className="text-muted">{t('delivery.none')}</li>}</ul>
+        </section>
         <section aria-labelledby="d-ready">
           <h2 id="d-ready" className="mb-2 text-lg font-semibold">{t('delivery.ready')} · {ready.length}</h2>
           <ul className="grid gap-2">
@@ -86,7 +93,7 @@ export function CashierDeliveryPage() {
             {out.map((o) => card(o, (
               <>
                 {o.paymentStatus !== 'PAID' && (
-                  <button type="button" className="btn btn-secondary" disabled={act.isPending}
+                  <button type="button" className="btn btn-secondary" disabled={act.isPending || !shiftOpen} title={shiftOpen ? undefined : t('cashShift.closedHint')}
                     onClick={() => act.mutate({ id: o.id, path: 'mark-paid', body: { method: 'CASH' } })}>{t('delivery.markPaid')}</button>
                 )}
                 <button type="button" className="btn btn-primary" disabled={o.paymentStatus !== 'PAID' || act.isPending}
@@ -95,10 +102,6 @@ export function CashierDeliveryPage() {
             )))}
             {out.length === 0 && <li className="text-muted">{t('delivery.none')}</li>}
           </ul>
-        </section>
-        <section aria-labelledby="d-cooking">
-          <h2 id="d-cooking" className="mb-2 text-lg font-semibold">{t('delivery.cooking')} · {cooking.length}</h2>
-          <ul className="grid gap-2">{cooking.map((o) => card(o, null))}</ul>
         </section>
       </div>
     </StaffShell>
