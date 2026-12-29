@@ -963,7 +963,8 @@
     "due": "Срок {{time}}",
     "inWork": "в работе",
     "acceptTask": "Принять",
-    "myTasks": "Поручения"
+    "myTasks": "Поручения",
+    "offShift": "не на смене"
   },
   "floor": {
     "title": "Зал",

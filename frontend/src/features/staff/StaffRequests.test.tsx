@@ -79,4 +79,19 @@ describe('Запросы сотрудников (R5a)', () => {
     await user.click(screen.getByRole('button', { name: 'Принять' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/requests/9/accept' && init?.method === 'POST')).toBe(true))
   })
+
+  it('повар без смены: на кнопке «не на смене», в окне — «Начать смену» (без смены поручений не будет)', async () => {
+    loginAs({ sub: '80', role: 'COOK', venueId: 3 })
+    const fetchMock = mockFetch({
+      'GET /order/api/staff/requests': [],
+      'GET /order/api/staff/shifts/me': { current: null, history: [] },
+      'POST /order/api/staff/shifts/start': {},
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<StaffTasksButton />)
+    await user.click(await screen.findByRole('button', { name: 'Поручения · не на смене' }))
+    await user.click(await screen.findByRole('button', { name: 'Начать смену' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/order/api/staff/shifts/start' && init?.method === 'POST')).toBe(true))
+  })
 })
+
