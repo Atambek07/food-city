@@ -7,7 +7,7 @@ import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
 import { minutesSince, PAY_METHODS } from '../staff/roles'
-import { withRegister } from '../staff/cashRegister'
+import { useCashAccepted, withRegister } from '../staff/cashRegister'
 import { resolveTableToken } from '../staff/StaffOrderForm'
 import { useColleagues } from '../staff/StaffRequests'
 
@@ -140,6 +140,7 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
   })
   const v = detail.data?.visit
   const busy = act.isPending
+  const cashAccepted = useCashAccepted()
   // R3b: неподанные курсы стола (подзаказы HELD) — по кнопке на курс, по порядку
   const heldCourses = [...new Set((detail.data?.orders ?? []).flatMap((o) => o.venueOrders ?? [])
     .filter((x) => x.status === 'HELD').map((x) => x.course))].sort()
@@ -192,8 +193,9 @@ function VisitDialog({ id, onClose, onAddOrder }: { id: number; onClose: () => v
               <div role="group" aria-label={t('visit.payAll')} className="grid grid-cols-3 gap-2">
                 {/* денежное действие подписано явно: кнопка способа = «гость заплатил всю сумму» */}
                 <p className="col-span-3 text-sm font-semibold">{t('visit.payAll')} · <span className="tabular-nums">{money(v.amountDue)}</span></p>
+                {/* три равных способа — не три бордовых «главных» кнопки; наличные без открытой кассы сдать некуда */}
                 {PAY_METHODS.map((method) => (
-                  <button key={method} type="button" disabled={busy} onClick={() => act.mutate({ path: 'pay', body: withRegister({ method }) })} className="btn btn-primary min-h-12">
+                  <button key={method} type="button" disabled={busy || (method === 'CASH' && !cashAccepted)} onClick={() => act.mutate({ path: 'pay', body: withRegister({ method }) })} className="btn min-h-12 bg-white text-brand ring-2 ring-brand disabled:ring-ink/20 disabled:text-muted">
                     {t(`payMethod.${method}`)}
                   </button>
                 ))}
@@ -288,12 +290,15 @@ function RushToggles({ visitId, orders }: { visitId: number; orders: VisitDetail
   return (
     <div className="grid gap-1">
       {parts.map(({ order, vo }) => (
-        <button key={vo.id} type="button" aria-pressed={!!vo.rush} disabled={rush.isPending}
-          onClick={() => rush.mutate({ id: vo.id, value: !vo.rush })}
-          className={`btn min-h-11 justify-between ${vo.rush ? 'bg-red-600 text-white' : 'btn-secondary'}`}>
-          <span>{order.number} · {l(vo.venueName)}</span>
-          <span>{vo.rush ? t('visit.rushOn') : t('visit.rush')}</span>
-        </button>
+        // строка «заказ · точка» и отдельный переключатель — раньше обе подписи были в одной кнопке и переносились кашей
+        <div key={vo.id} className="flex items-center justify-between gap-3">
+          <span className="text-sm"><span className="font-semibold tabular-nums">{order.number}</span> · {l(vo.venueName)}</span>
+          <button type="button" aria-pressed={!!vo.rush} aria-label={`${vo.rush ? t('visit.rushOn') : t('visit.rush')} · ${order.number} · ${l(vo.venueName)}`} disabled={rush.isPending}
+            onClick={() => rush.mutate({ id: vo.id, value: !vo.rush })}
+            className={`btn min-h-11 shrink-0 px-4 ${vo.rush ? 'bg-st-cancel-ink text-white' : 'btn-secondary'}`}>
+            {vo.rush ? t('visit.rushOn') : t('visit.rush')}
+          </button>
+        </div>
       ))}
       {rush.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{rush.error.message}</p>}
     </div>
@@ -385,7 +390,8 @@ function PartPayment({ visitId, due, orders, onPaid }: {
     setAmount(sum > 0 ? Math.min(sum, Number(due)).toFixed(2) : '')
   }
   const [open, setOpen] = useState(false)
-  const [method, setMethod] = useState<(typeof PAY_METHODS)[number]>('CASH')
+  const cashAccepted = useCashAccepted()
+  const [method, setMethod] = useState<(typeof PAY_METHODS)[number]>(cashAccepted ? 'CASH' : 'CARD')
   const [amount, setAmount] = useState('')
   const [received, setReceived] = useState('')
   const [key, setKey] = useState(() => crypto.randomUUID())
@@ -415,7 +421,7 @@ function PartPayment({ visitId, due, orders, onPaid }: {
       <p className="font-semibold">{t('partPay.parts')} · {t('visit.due')} <span className="tabular-nums">{money(due)}</span></p>
       <div role="group" aria-label={t('partPay.method')} className="grid grid-cols-3 gap-2">
         {PAY_METHODS.map((m) => (
-          <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={`btn min-h-11 ${method === m ? 'btn-primary' : 'btn-secondary'}`}>{t(`payMethod.${m}`)}</button>
+          <button key={m} type="button" aria-pressed={method === m} disabled={m === 'CASH' && !cashAccepted} onClick={() => setMethod(m)} className={`btn min-h-11 ${method === m ? 'btn-primary' : 'btn-secondary'}`}>{t(`payMethod.${m}`)}</button>
         ))}
       </div>
       <div className="flex items-end gap-2">
@@ -447,7 +453,7 @@ function PartPayment({ visitId, due, orders, onPaid }: {
       {localChange > 0 && <p className="text-lg font-semibold tabular-nums">{t('partPay.change')}: {money(localChange.toFixed(2))}</p>}
       {pay.error && <p role="alert" className="rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{pay.error.message}</p>}
       {change && <p role="status" className="rounded-xl bg-st-ready p-3 font-semibold text-st-ready-ink">{t('partPay.giveChange', { change: money(change) })}</p>}
-      <button type="submit" disabled={pay.isPending || localChange < 0} className="btn btn-primary min-h-12">
+      <button type="submit" disabled={pay.isPending || localChange < 0 || (method === 'CASH' && !cashAccepted)} className="btn btn-primary min-h-12">
         {t('partPay.accept', { amount: money(sum.toFixed(2)) })}
       </button>
     </form>

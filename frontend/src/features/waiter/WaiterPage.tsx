@@ -115,7 +115,7 @@ function ReadyList({ tickets, query }: { tickets: Ticket[] | undefined; query: {
     <>
       <QueryState isLoading={query.isLoading} error={query.error} onRetry={() => void query.refetch()} />
       {served.error && <p role="alert" className="mb-3 rounded-xl bg-st-cancel p-3 text-st-cancel-ink">{served.error.message}</p>}
-      {tickets && sorted.length === 0 && <p className="text-muted">{t('staff.empty')}</p>}
+      {tickets && sorted.length === 0 && <p className="text-muted">{t('staff.emptyReady')}</p>}
       <ul className="grid gap-3">
         {sorted.map((ticket) => (
           <li key={ticket.id} className="rounded-2xl bg-white p-4">
