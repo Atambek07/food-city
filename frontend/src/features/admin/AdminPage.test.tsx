@@ -51,6 +51,36 @@ describe('AdminPage', () => {
     expect(bodyOf(fetchMock, 'PUT /order/api/admin/assignments/12')).toEqual({ tables: ['A', 'B', 'C'] })
   })
 
+  it('заказы: фильтры уходят в запрос и сбрасывают страницу, листание страниц', async () => {
+    const order = (id: number, number: string) => ({
+      id, number, source: 'STAFF', publicToken: `t${id}`, type: 'PICKUP', status: 'ACTIVE', paymentMethod: 'CASH',
+      paymentStatus: 'PAID', customerName: 'Айгуль', phone: '+996555700021', serveToTable: false, subtotal: '350.00',
+      deliveryFee: '0.00', total: '350.00', lang: 'ru', createdAt: '2027-01-10T06:30:00Z',
+      venueOrders: [{ venueName: { kg: 'KESE Чайканасы', ru: 'KESE Чайкана' } }],
+    })
+    const fetchMock = mockFetch({
+      'GET /core/api/admin/venues': venues,
+      'GET /order/api/admin/orders?page=0&size=20': { items: [order(2, 'F-0002')], page: 0, totalPages: 2, totalElements: 21 },
+      'GET /order/api/admin/orders?page=1&size=20': { items: [order(1, 'F-0001')], page: 1, totalPages: 2, totalElements: 21 },
+      'GET /order/api/admin/orders?page=0&size=20&venueId=1&status=ACTIVE': { items: [], page: 0, totalPages: 0, totalElements: 0 },
+    })
+    const user = userEvent.setup()
+    page('/admin/orders')
+    const row = (await screen.findByText('F-0002')).closest('tr')!
+    expect(within(row).getByText('10.01 12:30')).toBeInTheDocument()
+    expect(within(row).getByText('KESE Чайкана')).toBeInTheDocument()
+    expect(within(row).getByText('С собой · Персонал')).toBeInTheDocument()
+    expect(screen.getByText('Страница 1 из 2 · найдено 21')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Дальше' }))
+    await screen.findByText('F-0001')
+    await user.selectOptions(screen.getByLabelText('Точка'), '1')
+    await user.selectOptions(screen.getByLabelText('Статус'), 'ACTIVE')
+    await screen.findByText('Заказов по этим условиям нет')
+    // неполный телефон не уходит на сервер
+    await user.type(screen.getByLabelText('Телефон (последние цифры)'), '12')
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((u) => u.includes('phone'))).toEqual([])
+  })
+
   it('сотрудники: «это вы» без удаления, новый официант с залом', async () => {
     const fetchMock = mockFetch({
       'GET /core/api/admin/users': users,

@@ -13,10 +13,11 @@ import { ROLES } from '../staff/roles'
 import { AdminReviewsSection } from '../reviews/Reviews'
 import { AdminCrud } from './AdminCrud'
 import { AnalyticsSection } from './AnalyticsSection'
+import { OrdersSection } from './OrdersSection'
 import { CheckField, SelectField, TextField } from './Fields'
 import { QrDialog, QrPdfButton } from './QrDialog'
 
-const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables', 'assignments', 'analytics', 'reviews'] as const
+const SECTIONS = ['venues', 'users', 'halls', 'zones', 'tables', 'assignments', 'orders', 'analytics', 'reviews'] as const
 
 /** Справочники для выпадающих списков — тот же ключ, что у списка раздела, поэтому обновляются вместе. */
 function useAdminList<T>(path: string) {
@@ -50,6 +51,7 @@ export function AdminPage() {
             <Route path="zones" element={<ZonesSection />} />
             <Route path="tables" element={<TablesSection />} />
             <Route path="assignments" element={<AssignmentsSection />} />
+            <Route path="orders" element={<OrdersSection />} />
             <Route path="analytics" element={<AnalyticsSection />} />
             <Route path="reviews" element={<AdminReviewsSection />} />
           </Routes>

@@ -1186,6 +1186,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Заказы с фильтрами и страницами
+         * @description ЛР 5–6: фильтры собираются через Specification, пустой фильтр не ограничивает. Свежие сверху. Админ видит все
+         *     точки (`venueId` — необязательный фильтр); менеджер — только свою: `venueId` обязателен и равен точке из токена,
+         *     иначе 403 (`@PreAuthorize` с проверкой владельца). `from`/`to` — рабочий день заказа (`businessDate`).
+         */
+        get: operations["adminListOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/couriers": {
         parameters: {
             query?: never;
@@ -2904,9 +2926,11 @@ export interface components {
     };
     parameters: {
         /**
-         * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail и сообщения. Двуязычные поля меню
-         *     всегда приходят парой `{kg, ru}` (см. `LocalizedText`). Нет заголовка → `ru`
-         *     (**ПРЕДЛОЖЕНИЕ — подтвердить**).
+         * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail (`title`, `detail`, `errors[].message`) и причины
+         *     у позиций корзины в quote. `kg` или `ky` → кыргызский (словарь `i18n/errors-kg.json` в core и order),
+         *     иначе и без заголовка → `ru`. Двуязычные поля меню всегда приходят парой `{kg, ru}` (см. `LocalizedText`).
+         *     Во внутренних вызовах order ↔ core заголовок пересылается, поэтому пересланная ошибка соседа приходит
+         *     гостю уже на его языке.
          */
         AcceptLanguage: "kg" | "ru";
         IdPath: components["schemas"]["Id"];
@@ -2957,9 +2981,11 @@ export interface operations {
                 /** @description Случайный ключ на одну попытку оформления (UUID с фронта), против двойного клика (ТЗ §6.3). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /**
-                 * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail и сообщения. Двуязычные поля меню
-                 *     всегда приходят парой `{kg, ru}` (см. `LocalizedText`). Нет заголовка → `ru`
-                 *     (**ПРЕДЛОЖЕНИЕ — подтвердить**).
+                 * @description Язык ответа (ТЗ §11): тексты ошибок ProblemDetail (`title`, `detail`, `errors[].message`) и причины
+                 *     у позиций корзины в quote. `kg` или `ky` → кыргызский (словарь `i18n/errors-kg.json` в core и order),
+                 *     иначе и без заголовка → `ru`. Двуязычные поля меню всегда приходят парой `{kg, ru}` (см. `LocalizedText`).
+                 *     Во внутренних вызовах order ↔ core заголовок пересылается, поэтому пересланная ошибка соседа приходит
+                 *     гостю уже на его языке.
                  */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
             };
@@ -4525,6 +4551,49 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    adminListOrders: {
+        parameters: {
+            query?: {
+                venueId?: number;
+                status?: components["schemas"]["OrderStatus"];
+                type?: components["schemas"]["OrderType"];
+                source?: components["schemas"]["OrderSource"];
+                from?: string;
+                to?: string;
+                /** @description Номер дня (142 для F-0142). */
+                number?: number;
+                /** @description Последние цифры телефона. */
+                phone?: string;
+                /** @description С нуля. */
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница заказов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Order"][];
+                        page: number;
+                        totalPages: number;
+                        /** Format: int64 */
+                        totalElements: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     adminListCouriers: {
