@@ -7,6 +7,7 @@ import { useCart } from '../../stores/cart'
 import { useCurrentTable } from '../../stores/table'
 import { BurgerMenu } from './BurgerMenu'
 import { TableBadge } from './TableBadge'
+import { UserNotifications } from './UserNotifications'
 
 /**
  * Гостевые экраны (дизайн V2-Home, I01-Navigation): шапка ☰ · FOOD CITY · язык · корзина, плашка стола из QR,
@@ -47,6 +48,7 @@ export function GuestLayout() {
       {!online && (
         <p role="status" className="bg-st-cooking px-4 py-2 text-sm font-semibold text-st-cooking-ink">{t('nav.offline')}</p>
       )}
+      <UserNotifications />
       <TableBadge />
       <Outlet />
       </div>
