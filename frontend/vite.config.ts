@@ -42,7 +42,13 @@ export default defineConfig({
           {
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/core/files/dishes/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'dish-photos', expiration: { maxEntries: 150 } },
+            options: {
+              cacheName: 'dish-photos',
+              expiration: { maxEntries: 150 },
+              // ?size=small до готовности копии — редирект на само фото: его не кэшируем под адресом копии,
+              // иначе гость так и не увидел бы лёгкую картинку
+              plugins: [{ cacheWillUpdate: async ({ response }) => (response.status === 200 && !response.redirected ? response : null) }],
+            },
           },
         ],
       },
