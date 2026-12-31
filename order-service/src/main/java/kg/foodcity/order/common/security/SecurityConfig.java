@@ -1,14 +1,11 @@
 package kg.foodcity.order.common.security;
 
-import static org.springframework.http.HttpMethod.GET;
-import static org.springframework.http.HttpMethod.POST;
-
 import jakarta.servlet.Filter;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
+import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.logging.RequestLogFilter;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -32,6 +29,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 
 /**
  * Доступ в order-service (ТЗ §4, x-roles в docs/openapi/order.yaml). order только проверяет подпись JWT общим
@@ -47,7 +46,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
             JwtAuthenticationConverter rolesFromToken,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
-            @Value("${app.internal-key}") String internalKey) throws Exception {
+            AppProperties app) throws Exception {
+        String internalKey = app.internalKey();
         AuthenticationEntryPoint unauthorized = (request, response, ex) ->
                 resolver.resolveException(request, response, null, ex);
         AccessDeniedHandler forbidden = (request, response, ex) ->
@@ -116,8 +116,8 @@ public class SecurityConfig {
 
     /** HS256 тем же секретом, что в core; принимает только access-токены (claim typ=access). */
     @Bean
-    JwtDecoder jwtDecoder(@Value("${app.jwt-secret}") String secret) {
-        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+    JwtDecoder jwtDecoder(AppProperties app) {
+        byte[] bytes = app.jwtSecret().getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalStateException("JWT_SECRET короче 32 байт: задайте длинную случайную строку в .env");
         }

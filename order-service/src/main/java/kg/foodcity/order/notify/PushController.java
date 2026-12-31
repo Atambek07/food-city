@@ -7,12 +7,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.error.ServiceUnavailableException;
 import kg.foodcity.order.order.OrderRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -48,7 +48,8 @@ public class PushController {
     private final String publicKey;
 
     PushController(OrderRepository orders, PushSubscriptions subscriptions,
-            @Value("${app.push.public-key:}") String publicKey) {
+            AppProperties app) {
+        String publicKey = app.push().publicKey();
         this.orders = orders;
         this.subscriptions = subscriptions;
         this.publicKey = publicKey;

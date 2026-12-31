@@ -7,10 +7,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Set;
+import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.security.Hmac;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -54,11 +54,11 @@ public class BankCallbackSender {
     private final RestClient http;
 
     public BankCallbackSender(BankService bankService, ObjectMapper objectMapper, Clock clock,
-            RestClient.Builder builder, @Value("${app.bank.hmac-secret}") String secret) {
+            RestClient.Builder builder, AppProperties app) {
         this.bankService = bankService;
         this.objectMapper = objectMapper;
         this.clock = clock;
-        this.secret = Hmac.requireKey(secret, "BANK_HMAC_SECRET");
+        this.secret = Hmac.requireKey(app.bank().hmacSecret(), "BANK_HMAC_SECRET");
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(5));

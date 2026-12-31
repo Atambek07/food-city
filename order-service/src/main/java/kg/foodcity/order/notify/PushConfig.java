@@ -1,9 +1,9 @@
 package kg.foodcity.order.notify;
 
 import java.security.GeneralSecurityException;
+import kg.foodcity.order.common.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -21,10 +21,8 @@ class PushConfig {
 
     @Bean
     @Conditional(PushEnabled.class)
-    PushGateway webPushGateway(@Value("${app.push.public-key}") String publicKey,
-            @Value("${app.push.private-key}") String privateKey,
-            @Value("${app.push.subject}") String subject) throws GeneralSecurityException {
-        return new WebPushGateway(publicKey, privateKey, subject);
+    PushGateway webPushGateway(AppProperties app) throws GeneralSecurityException {
+        return new WebPushGateway(app.push().publicKey(), app.push().privateKey(), app.push().subject());
     }
 
     /** Свой пул: медленный сервис браузера не мешает Telegram и запросам. Переполнено — уведомление выбрасываем. */

@@ -5,8 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
 import kg.foodcity.order.bank.BankService;
+import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.security.Hmac;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -23,10 +23,10 @@ class TrainingBankProvider implements PaymentProvider {
     private final Environment environment;
     private final byte[] secret;
 
-    TrainingBankProvider(BankService bank, Environment environment, @Value("${app.bank.hmac-secret}") String secret) {
+    TrainingBankProvider(BankService bank, Environment environment, AppProperties app) {
         this.bank = bank;
         this.environment = environment;
-        this.secret = Hmac.requireKey(secret, "BANK_HMAC_SECRET");
+        this.secret = Hmac.requireKey(app.bank().hmacSecret(), "BANK_HMAC_SECRET");
     }
 
     @Override

@@ -1,14 +1,14 @@
 package kg.foodcity.order.common.monitoring;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import kg.foodcity.order.common.config.AppProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.Status;
 import org.springframework.web.client.RestClient;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class CoreServiceHealthIndicatorTest {
 
@@ -46,6 +46,8 @@ class CoreServiceHealthIndicatorTest {
     }
 
     private static CoreServiceHealthIndicator indicator(String url) {
-        return new CoreServiceHealthIndicator(RestClient.builder(), url);
+        return new CoreServiceHealthIndicator(RestClient.builder(), new AppProperties(
+                "test-only-jwt-secret-at-least-32-bytes-long", "test-only-internal-key", url,
+                new AppProperties.Bank(""), new AppProperties.Push("", "", ""), new AppProperties.Telegram("", "")));
     }
 }

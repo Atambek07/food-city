@@ -5,13 +5,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.time.Clock;
+import java.time.LocalDate;
+import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.error.ServiceUnavailableException;
 import kg.foodcity.order.order.Lang;
 import kg.foodcity.order.order.OrderRepository;
-import java.time.Clock;
-import java.time.LocalDate;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,8 +52,8 @@ public class NotifyController {
     private final Clock clock;
 
     NotifyController(OrderRepository orders, TgSubscriptionRepository subscriptions, TelegramTexts texts,
-            ApplicationEventPublisher events, PushNotifier push, @Value("${app.telegram.username:}") String botUsername,
-            Clock clock) {
+            ApplicationEventPublisher events, PushNotifier push, AppProperties app, Clock clock) {
+        String botUsername = app.telegram().username() != null ? app.telegram().username() : "";
         this.clock = clock;
         this.push = push;
         this.orders = orders;
