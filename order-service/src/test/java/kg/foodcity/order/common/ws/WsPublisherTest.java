@@ -26,4 +26,15 @@ class WsPublisherTest {
                 .doesNotThrowAnyException();
         assertThat(output).contains("WebSocket: не удалось отправить в /topic/x");
     }
+
+    @Test
+    void userQueueFailureIsOnlyLogged(CapturedOutput output) {
+        SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
+        doThrow(new IllegalStateException("брокер остановлен")).when(template)
+                .convertAndSendToUser(eq("42"), eq("/queue/notifications"), any(Object.class));
+
+        assertThatCode(() -> new WsPublisher(template).sendToUser(new UserWsEvent("42", "payload")))
+                .doesNotThrowAnyException();
+        assertThat(output).contains("WebSocket: не удалось отправить пользователю 42");
+    }
 }

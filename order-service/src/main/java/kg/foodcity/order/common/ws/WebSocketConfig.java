@@ -8,7 +8,7 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 /**
- * STOMP на {@code /ws} (снаружи {@code /order/ws}, ТЗ §11, architecture.md §5). Брокер в памяти на {@code /topic}:
+ * STOMP на {@code /ws} (снаружи {@code /order/ws}, ТЗ §11, architecture.md §5). Брокер в памяти на {@code /topic} и {@code /queue} (личная очередь {@code /user/queue/notifications}, ЛР 8):
  * сервер один, внешний брокер не нужен. Клиенты только подписываются; кто на что может подписаться — в
  * {@link StompAuthInterceptor}, отправка сообщений — через {@link WsEvent} после коммита.
  */
@@ -30,7 +30,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        registry.enableSimpleBroker("/topic");
+        // /queue — только для личных очередей /user/queue/... : прямую подписку на /queue запрещает StompAuthInterceptor
+        registry.enableSimpleBroker("/topic", "/queue");
     }
 
     @Override

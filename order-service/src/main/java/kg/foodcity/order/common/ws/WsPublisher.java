@@ -17,6 +17,9 @@ public class WsPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(WsPublisher.class);
 
+    /** Личная очередь; клиент подписывается на {@code /user/queue/notifications}. */
+    public static final String USER_QUEUE = "/queue/notifications";
+
     private final SimpMessagingTemplate template;
 
     public WsPublisher(SimpMessagingTemplate template) {
@@ -29,6 +32,16 @@ public class WsPublisher {
             template.convertAndSend(event.destination(), event.payload());
         } catch (RuntimeException e) {
             log.error("WebSocket: не удалось отправить в {}", event.destination(), e);
+        }
+    }
+
+    /** Личная очередь: брокер доставит только в сессии, где Principal = {@code event.user()}. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void sendToUser(UserWsEvent event) {
+        try {
+            template.convertAndSendToUser(event.user(), USER_QUEUE, event.payload());
+        } catch (RuntimeException e) {
+            log.error("WebSocket: не удалось отправить пользователю {}", event.user(), e);
         }
     }
 }
