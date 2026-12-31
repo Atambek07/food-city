@@ -219,6 +219,35 @@ class CashierApiTest extends OrderApiTestBase {
 
     // ───────────── помощники ─────────────
 
+    @Test
+    void adminOrderListFiltersPagesAndShowsPayment() throws Exception {
+        long first = id(cashier(createOrder("PICKUP", "CASH", "+996555700021")));
+        long second = id(cashier(createOrder("PICKUP", "CASH", "+996555700022")));
+        cashier(markPaid(second, "CASH")).andExpect(status().isOk());
+        String admin = "Bearer " + TestJwt.access("1", "ADMIN", Map.of());
+
+        // свежие сверху, номер отформатирован, у оплаченного — id платежа, подзаказы обеих точек на месте
+        mvc.perform(get("/api/admin/orders").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(second))
+                .andExpect(jsonPath("$.items[0].number").value("F-0002"))
+                .andExpect(jsonPath("$.items[0].paymentId").isNumber())
+                .andExpect(jsonPath("$.items[0].venueOrders", hasSize(2)))
+                .andExpect(jsonPath("$.items[1].paymentId").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(get("/api/admin/orders").param("phone", "700021").header("Authorization", admin))
+                .andExpect(jsonPath("$.items", hasSize(1))).andExpect(jsonPath("$.items[0].id").value(first));
+        mvc.perform(get("/api/admin/orders").param("size", "1").param("page", "1").header("Authorization", admin))
+                .andExpect(jsonPath("$.items", hasSize(1))).andExpect(jsonPath("$.items[0].id").value(first))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.totalPages").value(2));
+        // менеджер точки 1 видит заказы своей точки, чужую — нет
+        String manager = "Bearer " + TestJwt.access("9", "VENUE_MANAGER", Map.of("venueId", 1L));
+        mvc.perform(get("/api/admin/orders").param("venueId", "1").header("Authorization", manager))
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get("/api/admin/orders").param("venueId", "2").header("Authorization", manager))
+                .andExpect(status().isForbidden());
+    }
+
     private ResultActions cashier(MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header("Authorization", "Bearer " + CASHIER));
     }

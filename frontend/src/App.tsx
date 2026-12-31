@@ -30,6 +30,7 @@ const ManageHoursPage = page(() => import('./features/manage/ManageHoursPage'), 
 const ManageMenuPage = page(() => import('./features/manage/ManageMenuPage'), 'ManageMenuPage')
 const StopListPage = page(() => import('./features/manage/StopListPage'), 'StopListPage')
 const ManageReportPage = page(() => import('./features/manage/ManageReportPage'), 'ManageReportPage')
+const ManageOrdersPage = page(() => import('./features/manage/ManageOrdersPage'), 'ManageOrdersPage')
 const ManageReviewsPage = lazy(async () => {
   const [{ ManageReviewsPage: Reviews }, { ManagerTabs }] = await Promise.all([
     import('./features/reviews/Reviews'), import('./features/manage/ManageCooksPage')])
@@ -74,6 +75,7 @@ export default function App() {
       <Route path="/manage/hours" element={<RequireRole roles={['VENUE_MANAGER']}><ManageHoursPage /></RequireRole>} />
       <Route path="/stop-list" element={<RequireRole roles={['COOK', 'VENUE_MANAGER']}><StopListPage /></RequireRole>} />
       <Route path="/manage/report" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReportPage /></RequireRole>} />
+      <Route path="/manage/orders" element={<RequireRole roles={['VENUE_MANAGER']}><ManageOrdersPage /></RequireRole>} />
       <Route path="/manage/reviews" element={<RequireRole roles={['VENUE_MANAGER']}><ManageReviewsPage /></RequireRole>} />
       <Route path="/waiter" element={<RequireRole roles={['WAITER']}><WaiterPage /></RequireRole>} />
       <Route path="/cashier" element={<RequireRole roles={['CASHIER']}><CashierPage /></RequireRole>} />

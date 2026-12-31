@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
  * Пример в сервисе кухни: {@code ownershipGuard.checkVenue(venueOrder.getVenueId());} — чужая точка → 403.
  * Копия идеи OwnershipGuard из core-service, плюс зал официанта.
  */
-@Component
+// имя задано явно: на него ссылается @PreAuthorize("@ownershipGuard...") — и при @Import в тестах-срезах
+@Component("ownershipGuard")
 public class OwnershipGuard {
 
     public void checkVenue(Long venueId) {
@@ -24,6 +25,13 @@ public class OwnershipGuard {
         if (hallId == null || !hallId.equals(claim("hallId", "У официанта не указан зал"))) {
             throw new ForbiddenException("Это стол другого зала");
         }
+    }
+
+    /** Для {@code @PreAuthorize}: точка из токена совпадает с {@code venueId}; без точки или без входа — false. */
+    public boolean isOwnVenue(Long venueId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return venueId != null && auth != null && auth.getPrincipal() instanceof Jwt jwt
+                && jwt.getClaim("venueId") instanceof Number own && own.longValue() == venueId;
     }
 
     public Long currentVenueId() {
