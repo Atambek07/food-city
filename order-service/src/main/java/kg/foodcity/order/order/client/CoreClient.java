@@ -1,5 +1,6 @@
 package kg.foodcity.order.order.client;
 
+import kg.foodcity.order.common.error.ApiException;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.error.ServiceUnavailableException;
@@ -9,14 +10,18 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.Recover;
+import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Вызов core {@code POST /internal/quote} (ТЗ §8, architecture.md §4): таймаут 2 с (CoreClientConfig), 1 повтор.
- * core не ответил дважды или ответил 5xx → 503, заказ не создаётся. 400/404 от core — ошибка в данных гостя
+ * Вызов core {@code POST /internal/quote} (ТЗ §8, architecture.md §4): таймаут 2 с (CoreClientConfig), повторы —
+ * {@code @Retryable} (ЛР 7, доп. задание): до 3 попыток с паузой 200, затем 400 мс, только при 5xx, тайм-ауте и
+ * недоступности; ответ 4xx не повторяем — повтор дал бы то же. Попытки кончились → 503, заказ не создаётся. 400/404 от core — ошибка в данных гостя
  * (например, неизвестный стол) → тот же код гостю.
  */
 @Component
@@ -24,8 +29,8 @@ public class CoreClient {
 
     private static final Logger log = LoggerFactory.getLogger(CoreClient.class);
 
-    /** Первая попытка + 1 повтор (ТЗ §8). */
-    static final int ATTEMPTS = 2;
+    /** Первая попытка + 2 повтора с растущей паузой (decisions 01.01.2027: было 1 повтор по ТЗ §8). */
+    static final int ATTEMPTS = 3;
 
     private final RestClient restClient;
 
@@ -33,29 +38,37 @@ public class CoreClient {
         this.restClient = restClient;
     }
 
+    /**
+     * quote только считает цены и ничего не меняет в core — повторять POST безопасно. Ошибки гостя (ApiException из
+     * 4xx) не повторяются и уходят как есть ({@code notRecoverable}).
+     */
+    @Retryable(retryFor = RestClientException.class, noRetryFor = HttpClientErrorException.class,
+            notRecoverable = ApiException.class, maxAttempts = ATTEMPTS,
+            backoff = @Backoff(delay = 200, multiplier = 2))
     public InternalQuoteResponse quote(InternalQuoteRequest request) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                InternalQuoteResponse response = restClient.post()
-                        .uri("/internal/quote")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(request)
-                        .retrieve()
-                        .body(InternalQuoteResponse.class);
-                if (response == null) {
-                    throw new RestClientException("пустой ответ");
-                }
-                return response;
-            } catch (HttpClientErrorException e) {
-                throw clientError(e);
-            } catch (RestClientException e) {
-                if (attempt >= ATTEMPTS) {
-                    log.error("core /internal/quote недоступен после {} попыток", ATTEMPTS, e);
-                    throw new ServiceUnavailableException("Меню сейчас недоступно, попробуйте через минуту");
-                }
-                log.warn("core /internal/quote: попытка {} не удалась ({}), повторяем", attempt, e.getMessage());
+        try {
+            InternalQuoteResponse response = restClient.post()
+                    .uri("/internal/quote")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(InternalQuoteResponse.class);
+            if (response == null) {
+                throw new RestClientException("пустой ответ");
             }
+            return response;
+        } catch (HttpClientErrorException e) {
+            throw clientError(e);
+        } catch (RestClientException e) {
+            log.warn("core /internal/quote: попытка не удалась ({})", e.getMessage());
+            throw e;
         }
+    }
+
+    @Recover
+    public InternalQuoteResponse quoteUnavailable(RestClientException e, InternalQuoteRequest request) {
+        log.error("core /internal/quote недоступен после {} попыток", ATTEMPTS, e);
+        throw new ServiceUnavailableException("Меню сейчас недоступно, попробуйте через минуту");
     }
 
     /** Стол по QR-токену (публичный {@code GET /api/tables/{qrToken}} в core): нет/выключен → 404, core недоступен → 503. */
@@ -65,6 +78,9 @@ public class CoreClient {
     public record HallRef(Long id) {
     }
 
+    @Retryable(retryFor = RestClientException.class, noRetryFor = HttpClientErrorException.class,
+            notRecoverable = ApiException.class, maxAttempts = ATTEMPTS,
+            backoff = @Backoff(delay = 200, multiplier = 2))
     public TablePublic table(String qrToken) {
         try {
             TablePublic table = restClient.get().uri("/api/tables/{token}", qrToken).retrieve().body(TablePublic.class);
@@ -74,10 +90,13 @@ public class CoreClient {
             return table;
         } catch (HttpClientErrorException.NotFound e) {
             throw new kg.foodcity.order.common.error.NotFoundException("Стол не найден");
-        } catch (RestClientException e) {
-            log.error("core /api/tables недоступен", e);
-            throw new ServiceUnavailableException("Сервис столов недоступен, попробуйте через минуту");
         }
+    }
+
+    @Recover
+    public TablePublic tableUnavailable(RestClientException e, String qrToken) {
+        log.error("core /api/tables недоступен", e);
+        throw new ServiceUnavailableException("Сервис столов недоступен, попробуйте через минуту");
     }
 
     public record VenueRatingRequest(java.math.BigDecimal ratingAvg, int ratingCount) {

@@ -35,8 +35,16 @@ describe('DishThumb', () => {
     expect(img.getAttribute('src')).toBe('/core/files/dishes/sample-12.webp')
   })
 
-  it('настоящее фото показывает как есть', () => {
+  it('у настоящего фото просит уменьшенную копию, а если ошибка — полное фото', () => {
     render(<DishThumb url="/files/dishes/2f1c.jpg" />)
-    expect(document.querySelector('img')!.getAttribute('src')).toBe('/core/files/dishes/2f1c.jpg')
+    const img = document.querySelector('img')!
+    expect(img.getAttribute('src')).toBe('/core/files/dishes/2f1c.jpg?size=small')
+    fireEvent.error(img)
+    expect(img.getAttribute('src')).toBe('/core/files/dishes/2f1c.jpg')
+  })
+
+  it('внешнее фото показывает как есть', () => {
+    render(<DishThumb url="https://cdn.example/x.jpg" />)
+    expect(document.querySelector('img')!.getAttribute('src')).toBe('https://cdn.example/x.jpg')
   })
 })

@@ -15,6 +15,7 @@ import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.retry.annotation.EnableRetry;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -24,6 +25,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * заголовок {@code X-Internal-Key} из {@code INTERNAL_KEY}, таймаут 2 с (ТЗ §8). Повтор делает CoreClient.
  */
 @Configuration
+@EnableRetry
 public class CoreClientConfig {
 
     static final Duration TIMEOUT = Duration.ofSeconds(2);

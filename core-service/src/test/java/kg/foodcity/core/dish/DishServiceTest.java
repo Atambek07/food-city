@@ -1,12 +1,5 @@
 package kg.foodcity.core.dish;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
@@ -24,6 +17,7 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.file.ImageSaved;
 import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.ModifierType;
@@ -36,11 +30,18 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit-тест сервиса блюд: репозитории — mock-и, проверка владения — настоящая, «вошёл» менеджер точки {@value #OWN}.
@@ -74,6 +75,9 @@ class DishServiceTest {
 
     @Spy
     OwnershipGuard ownershipGuard = new OwnershipGuard();
+
+    @Mock
+    ApplicationEventPublisher events;
 
     @InjectMocks
     DishService dishService;
@@ -278,6 +282,8 @@ class DishServiceTest {
         verify(fileStorage).deleteOnRollback("/files/dishes/new.png");
         verify(fileStorage, never()).delete(any());
         verify(menuCache).evictAfterCommit(OWN);
+        // уменьшенную копию сделает Thumbnails после коммита
+        verify(events).publishEvent(new ImageSaved("/files/dishes/new.png"));
     }
 
     @Test

@@ -10,9 +10,14 @@ export function isSamplePhoto(url: string | null | undefined) {
   return !!url && url.includes('/sample-')
 }
 
-/** У фото-примера рядом лежит миниатюра 128×128 (~4 КБ вместо ~40): список в 100 блюд не забивает мобильный канал. */
+/**
+ * Лёгкая картинка для строки меню: у фото-примера рядом лежит миниатюра 128×128 (~4 КБ вместо ~40); у фото от
+ * менеджера core сам делает копию шириной 200 px и отдаёт её по ?size=small (пока не готова — само фото).
+ * Список в 100 блюд не забивает мобильный канал.
+ */
 function thumbSrc(url: string) {
-  return isSamplePhoto(url) ? photoSrc(url).replace(/(\.\w+)$/, '-t$1') : photoSrc(url)
+  if (isSamplePhoto(url)) return photoSrc(url).replace(/(\.\w+)$/, '-t$1')
+  return url.startsWith('/files/') ? photoSrc(url) + '?size=small' : url
 }
 
 /** Миниатюра в строке меню; без фото — пустое место того же размера, чтобы названия стояли ровно. */

@@ -23,19 +23,34 @@ import kg.foodcity.order.common.error.NotFoundException;
 import kg.foodcity.order.common.error.ServiceUnavailableException;
 import kg.foodcity.order.order.Station;
 import kg.foodcity.order.order.dto.CartItem;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.retry.annotation.EnableRetry;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** Клиент core: контракт запроса/ответа core.yaml, ключ в заголовке, 1 повтор, 503 и проброс 400/404. */
+/**
+ * Клиент core: контракт запроса/ответа core.yaml, ключ в заголовке, повторы {@code @Retryable} (до 3 попыток, только
+ * 5xx и тайм-аут), 503 и проброс 400/404. Клиент берётся из маленького контекста Spring с {@code @EnableRetry}: без
+ * прокси аннотация не работает.
+ */
 class CoreClientTest {
+
+    @Configuration
+    @EnableRetry
+    static class RetryConfig {
+    }
+
+    private AnnotationConfigApplicationContext context;
 
     private static final String URL = "http://core.test/internal/quote";
     private static final String OK_BODY = """
@@ -54,7 +69,16 @@ class CoreClientTest {
     void setUp() {
         RestClient.Builder builder = CoreClientConfig.configure(RestClient.builder(), "http://core.test", "secret-key");
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new CoreClient(builder.build());
+        context = new AnnotationConfigApplicationContext();
+        context.register(RetryConfig.class);
+        context.registerBean(CoreClient.class, () -> new CoreClient(builder.build()));
+        context.refresh();
+        client = context.getBean(CoreClient.class);
+    }
+
+    @AfterEach
+    void closeContext() {
+        context.close();
     }
 
     @Test
@@ -105,10 +129,34 @@ class CoreClientTest {
     }
 
     @Test
-    void twoFailuresGive503() {
-        server.expect(times(2), requestTo(URL)).andRespond(withServerError());
+    void threeFailuresGive503() {
+        server.expect(times(3), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
         assertThatThrownBy(() -> client.quote(request())).isInstanceOf(ServiceUnavailableException.class);
+        server.verify();
+    }
+
+    @Test
+    void successAfterTwoServerErrors() {
+        server.expect(times(2), requestTo(URL)).andRespond(withServerError());
+        server.expect(once(), requestTo(URL)).andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        assertThat(client.quote(request()).items()).hasSize(1);
+        server.verify();
+    }
+
+    @Test
+    void tableIsRetriedButUnknownTableIsNot() {
+        String tableUrl = "http://core.test/api/tables/qr-1";
+        server.expect(once(), requestTo(tableUrl)).andRespond(withServerError());
+        server.expect(once(), requestTo(tableUrl)).andRespond(withSuccess(
+                "{\"id\":7,\"number\":\"1-07\",\"capacity\":4,\"hall\":{\"id\":1}}", MediaType.APPLICATION_JSON));
+        assertThat(client.table("qr-1").number()).isEqualTo("1-07");
+        server.verify();
+
+        server.reset();
+        server.expect(once(), requestTo(tableUrl)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> client.table("qr-1")).isInstanceOf(NotFoundException.class);
         server.verify();
     }
 

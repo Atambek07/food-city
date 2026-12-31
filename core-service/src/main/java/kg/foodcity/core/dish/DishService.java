@@ -13,9 +13,11 @@ import kg.foodcity.core.common.security.OwnershipGuard;
 import kg.foodcity.core.dish.dto.DishRequest;
 import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.file.FileStorage;
+import kg.foodcity.core.file.ImageSaved;
 import kg.foodcity.core.menu.MenuCache;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -39,9 +41,12 @@ public class DishService {
 
     private final AuditService audit;
 
+    private final ApplicationEventPublisher events;
+
     public DishService(DishRepository dishRepository, CategoryRepository categoryRepository,
             OwnershipGuard ownershipGuard, FileStorage fileStorage, ModifierLoader modifierLoader,
-            MenuCache menuCache, AuditService audit) {
+            MenuCache menuCache, AuditService audit, ApplicationEventPublisher events) {
+        this.events = events;
         this.audit = audit;
         this.dishRepository = dishRepository;
         this.categoryRepository = categoryRepository;
@@ -139,6 +144,8 @@ public class DishService {
         dish.setImageUrl(newUrl);
         dishRepository.flush();
         fileStorage.deleteAfterCommit(oldUrl);
+        // уменьшенная копия для строки меню — после коммита, в отдельном пуле (Thumbnails)
+        events.publishEvent(new ImageSaved(newUrl));
         menuCache.evictAfterCommit(dish.getVenueId());
         return withModifiers(dish);
     }
