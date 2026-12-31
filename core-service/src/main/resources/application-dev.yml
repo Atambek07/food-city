@@ -1,0 +1,17 @@
+# Профиль dev — локальный запуск (compose.yaml, IDE): SQL в лог, подробный лог своего кода, Swagger открыт (ЛР 9, задание 3)
+spring:
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    kg.foodcity: DEBUG
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

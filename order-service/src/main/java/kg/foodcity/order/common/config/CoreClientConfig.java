@@ -1,8 +1,12 @@
 package kg.foodcity.order.common.config;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
+import kg.foodcity.order.common.logging.RequestLogFilter;
+import kg.foodcity.order.common.monitoring.ClientTimer;
 import kg.foodcity.order.common.security.InternalKeyFilter;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,17 +30,20 @@ public class CoreClientConfig {
 
     @Bean
     RestClient coreRestClient(RestClient.Builder builder, @Value("${app.core-url}") String coreUrl,
-            @Value("${app.internal-key}") String internalKey) {
+            @Value("${app.internal-key}") String internalKey, MeterRegistry meters) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(TIMEOUT);
         factory.setReadTimeout(TIMEOUT);
-        return configure(builder.requestFactory(factory), coreUrl, internalKey).build();
+        return configure(builder.requestFactory(factory), coreUrl, internalKey)
+                .requestInterceptor(ClientTimer.of(meters, "foodcity.core.requests"))
+                .build();
     }
 
     /** Адрес и ключ отдельно от таймаутов: тест подменяет транспорт (MockRestServiceServer) и проверяет остальное. */
     public static RestClient.Builder configure(RestClient.Builder builder, String coreUrl, String internalKey) {
         return builder.baseUrl(coreUrl).defaultHeader(InternalKeyFilter.HEADER, internalKey)
-                .requestInterceptor(CoreClientConfig::forwardLanguage);
+                .requestInterceptor(CoreClientConfig::forwardLanguage)
+                .requestInterceptor(CoreClientConfig::forwardRequestId);
     }
 
     /**
@@ -50,6 +57,16 @@ public class CoreClientConfig {
             if (lang != null) {
                 request.getHeaders().set(HttpHeaders.ACCEPT_LANGUAGE, lang);
             }
+        }
+        return execution.execute(request, body);
+    }
+
+    /** Тот же X-Request-Id в core: запрос гостя и вызов core находятся в логах по одному id. */
+    static ClientHttpResponse forwardRequestId(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
+            throws IOException {
+        String requestId = MDC.get(RequestLogFilter.MDC_KEY);
+        if (requestId != null) {
+            request.getHeaders().set(RequestLogFilter.HEADER, requestId);
         }
         return execution.execute(request, body);
     }

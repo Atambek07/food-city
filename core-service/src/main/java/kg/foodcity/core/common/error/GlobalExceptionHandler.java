@@ -7,8 +7,10 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import kg.foodcity.core.common.i18n.ErrorTexts;
+import kg.foodcity.core.common.logging.RequestLogFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -190,6 +192,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         pd.setType(URI.create("/problems/" + code));
         pd.setTitle(texts.localize(TITLES.getOrDefault(status, status.getReasonPhrase())));
         pd.setInstance(URI.create(instance));
+        // по этому id ошибку находят в логе (ЛР 9, задание 7)
+        String requestId = MDC.get(RequestLogFilter.MDC_KEY);
+        if (requestId != null) {
+            pd.setProperty("requestId", requestId);
+        }
         return pd;
     }
 
