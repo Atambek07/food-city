@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -39,6 +40,7 @@ import static org.springframework.http.HttpMethod.POST;
  * Гость без входа: заказ и его статус по секретному токену, оплата, учебный банк, табло, чтение отзывов.
  * 401 и 403 отдаёт общий GlobalExceptionHandler (ProblemDetail).
  */
+@EnableMethodSecurity
 @Configuration
 public class SecurityConfig {
 
@@ -91,6 +93,8 @@ public class SecurityConfig {
                         .requestMatchers(GET, "/api/admin/floor").hasAnyRole("ADMIN", "FLOOR_ADMIN")
                         .requestMatchers(POST, "/api/admin/visits/*/waiter", "/api/admin/tasks", "/api/admin/requests/*/done",
                                 "/api/admin/requests/*/cancel").hasAnyRole("ADMIN", "FLOOR_ADMIN")
+                        // менеджер — только своя точка: проверяет @PreAuthorize в OrderHistoryController
+                        .requestMatchers(GET, "/api/admin/orders").hasAnyRole("ADMIN", "VENUE_MANAGER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
