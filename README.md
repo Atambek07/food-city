@@ -50,7 +50,7 @@ core ⇄ order: /internal/** по X-Internal-Key (расчёт корзины, �
 ## Стек
 
 Java 21, Spring Boot 3.5 (Web, Data JPA, Security + OAuth2 Resource Server, WebSocket/STOMP, Validation), PostgreSQL 16,
-Flyway, springdoc-openapi, Testcontainers, JaCoCo ≥ 70 %. Фронт: React 19, Vite, TypeScript, Tailwind, TanStack Query,
+Flyway, springdoc-openapi, Actuator + Micrometer (Prometheus), Testcontainers, JaCoCo ≥ 70 %. Мониторинг: Prometheus + Grafana. Фронт: React 19, Vite, TypeScript, Tailwind, TanStack Query,
 react-i18next (KG/RU), PWA; тесты — Vitest + Testing Library, e2e — Playwright. Деплой: Docker Compose + Caddy (HTTPS).
 
 ## Структура
@@ -59,7 +59,8 @@ react-i18next (KG/RU), PWA; тесты — Vitest + Testing Library, e2e — Pla
 core-service/   Spring Boot :8081 — пользователи, точки, залы, столы, меню, бронь (kg.foodcity.core)
 order-service/  Spring Boot :8082 — заказы, кухня, касса, оплата, уведомления (kg.foodcity.order)
 frontend/       React 19 + Vite + TypeScript, PWA (эталонный экран — src/features/menu)
-seed/           демо-данные (пока пусто)
+seed/           демо-данные меню
+monitoring/     Prometheus (prometheus.yml) и Grafana: источник данных и дашборд подключаются из файлов
 ```
 
 Эталон модуля для копирования — `core-service/src/main/java/kg/foodcity/core/venue`.
@@ -97,6 +98,7 @@ docker compose up --build       # обе БД, оба сервиса, фронт
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web Push `[Э2]`; пусто — выключен |
 | `CORE_URL`, `ORDER_URL`, `FRONTEND_ORIGIN` | адреса сервисов и сайта |
 | `SITE_ADDRESS` | адрес сайта для Caddy в проде (`<ip>.sslip.io`) |
+| `GRAFANA_ADMIN_PASSWORD` | пароль `admin` в Grafana; локально можно не задавать (будет `admin`), на проде обязателен |
 
 Swagger и healthcheck — по тем же адресам, что в таблице ниже. Остановить: `docker compose down` (данные БД остаются в volume).
 
@@ -115,7 +117,31 @@ cd core-service && mvn spring-boot:run     # во втором терминал�
 | | core-service | order-service |
 |---|---|---|
 | Swagger UI | http://localhost:8081/swagger-ui.html | http://localhost:8082/swagger-ui.html |
-| Healthcheck | http://localhost:8081/actuator/health | http://localhost:8082/actuator/health |
+| Healthcheck | http://localhost:8081/actuator/health/readiness | http://localhost:8082/actuator/health/readiness |
+
+В `docker compose up` ещё Grafana — http://localhost:3000 (дашборд «Food City — сервисы и заказы») и Prometheus — http://localhost:9090.
+
+## Мониторинг и логи
+
+| Адрес | Кому | Что |
+|---|---|---|
+| `/actuator/health`, `/health/liveness`, `/health/readiness` | всем | UP/DOWN; подробности (БД, диск, соседний сервис с временем ответа) — только с токеном `ADMIN` |
+| `/actuator/info` | `ADMIN` | версия и время сборки (`build-info`), версия Java |
+| `/actuator/metrics`, `/actuator/metrics/{имя}` | `ADMIN` | все метрики |
+| `/actuator/prometheus` | Prometheus внутри сети Compose | метрики в формате Prometheus; на проде снаружи 404 (Caddy) |
+
+Свои метрики (Micrometer): `foodcity.orders.created` (Counter, теги `type` и `source`), `foodcity.orders.rejected`
+(Counter, тег `reason` — код ошибки), `foodcity.orders.active` (Gauge), `foodcity.core.requests` и
+`foodcity.order.requests` (Timer вызовов между сервисами, тег `outcome`). Время ответа HTTP пишется гистограммой —
+из неё дашборд считает 95-й процентиль. Readiness не зависит от соседнего сервиса: упал core — order всё равно готов.
+
+Каждый запрос получает `X-Request-Id` (свой или из заголовка клиента): он есть в каждой строке лога, в заголовке
+ответа, в поле `requestId` любой ошибки ProblemDetail и передаётся соседнему сервису. После ответа — одна строка лога:
+метод, шаблон пути (не сам адрес: в адресах гостя секретные токены), код, время, id пользователя.
+
+Профили: `dev` (compose.yaml) — SQL и подробный лог; `prod` (compose.prod.yaml) — лог в JSON (ECS), INFO, Swagger
+закрыт. При остановке сервис доделывает начатые запросы до 20 с (`server.shutdown=graceful`). Образы собираются
+слоями Spring Boot и запускаются не от root (uid 10001).
 
 ## Фронт
 
@@ -157,9 +183,14 @@ Caddy (`Caddyfile`) сам получает сертификат Let's Encrypt �
 | `/core/*` | core-service:8081, префикс `/core` срезается (фото — `/core/files/**`) |
 | `/order/*` | order-service:8082, префикс срезается; WebSocket `/order/ws` тоже здесь |
 | `/core/internal/*`, `/order/internal/*` | 404: межсервисные вызовы только внутри сети Compose |
+| `/core/actuator/prometheus`, `/order/actuator/prometheus` | 404: метрики забирает Prometheus внутри сети |
+| `/grafana/*` | Grafana, вход `admin` / `GRAFANA_ADMIN_PASSWORD` |
 | всё остальное | frontend (nginx со сборкой React) |
 
-Проверка: `curl https://<ip>.sslip.io/core/actuator/health` → `{"status":"UP"}`, `curl -i https://<ip>.sslip.io/core/internal/quote` → 404.
+Проверка: `curl https://<ip>.sslip.io/core/actuator/health/readiness` → `{"status":"UP"}`, `curl -i https://<ip>.sslip.io/core/internal/quote` → 404.
+
+Обновление с версии, где сервисы работали от root: том фото принадлежит root, а core теперь пишет от uid 10001 —
+один раз после выкатки: `docker compose -f compose.yaml -f compose.prod.yaml exec -u root core-service chown -R app:app /app/files`.
 Логи: `docker compose -f compose.yaml -f compose.prod.yaml logs -f caddy`. Фото блюд лежат в volume `core-files`, сертификаты — в `caddy-data`.
 
 Проверка прода на своей машине: `SITE_ADDRESS=localhost` в `.env`, тогда сертификат выдаёт внутренний CA Caddy (`curl -k https://localhost/...`).

@@ -16,14 +16,21 @@
 		# Сайт нельзя встроить в чужую страницу (клик-джекинг по кнопкам оплаты и входа)
 		X-Frame-Options DENY
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-		# Скрипты и запросы — только с нашего адреса; картинки баннеров могут быть с других https-сайтов
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' wss://{host}; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
+	}
+
+	# Скрипты и запросы — только с нашего адреса; картинки баннеров могут быть с других https-сайтов.
+	# Кроме /grafana: её страница — встроенные скрипты, свою CSP с nonce она ставит сама (compose.prod.yaml)
+	@site not path /grafana /grafana/*
+	header @site {
+		defer
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' wss://{host}; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
 	# Межсервисные вызовы только внутри сети Compose; снаружи их как будто нет. Внутри handle_path: верхний
 	# respond не срабатывал — Caddy ставит handle_path раньше respond, и запрос уходил в сервис (там 403 по ключу)
-	@internal path /internal /internal/*
+	# Метрики для Prometheus — тоже только внутри сети (Prometheus ходит к сервисам напрямую, мимо Caddy)
+	@internal path /internal /internal/* /actuator/prometheus
 
 	# Префикс срезается, внутри сервисов пути как в ТЗ (docs/decisions.md 2026-12-21).
 	# WebSocket /order/ws проходит здесь же: reverse_proxy сам поддерживает Upgrade.
@@ -39,6 +46,12 @@
 	handle_path /order/* {
 		respond @internal 404
 		reverse_proxy order-service:8082
+	}
+
+	# Grafana (ЛР 9, доп. задание): вход по паролю самой Grafana; префикс не срезаем — она сама живёт под /grafana
+	redir /grafana /grafana/
+	handle /grafana/* {
+		reverse_proxy grafana:3000
 	}
 
 	# Остальное — SPA (nginx во frontend сам отдаёт index.html на неизвестные пути)

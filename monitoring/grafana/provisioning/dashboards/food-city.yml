@@ -1,0 +1,10 @@
+# Дашборды из monitoring/grafana/dashboards/*.json; правка в интерфейсе не сохраняется — меняйте JSON в репозитории
+apiVersion: 1
+providers:
+  - name: food-city
+    folder: Food City
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

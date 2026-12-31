@@ -34,7 +34,8 @@ class OrderApplicationTests {
 
     @Test
     void healthIsUp() throws Exception {
-        mvc.perform(get("/actuator/health"))
+        // readiness, а не общий health: соседнего сервиса в тестах нет, общий health честно DOWN (ActuatorTest)
+        mvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }

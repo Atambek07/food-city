@@ -69,6 +69,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** Касса без запроса: незавершённые заказы, свежие сверху (иначе 200 зависших старых вытеснят новые). */
     List<Order> findTop200ByStatusNotInOrderByCreatedAtDesc(Collection<OrderStatus> finished);
 
+    /** Gauge {@code foodcity.orders.active} (OrderMetrics). */
+    long countByStatusNotIn(Collection<OrderStatus> finished);
+
     /** Счёт стола: неоплаченные живые заказы стола за рабочий день (номер стола глобально уникален, AT-03 №12). */
     @Query("""
             select o from Order o

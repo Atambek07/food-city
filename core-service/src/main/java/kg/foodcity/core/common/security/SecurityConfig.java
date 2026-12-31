@@ -3,13 +3,18 @@ package kg.foodcity.core.common.security;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PATCH;
 
+import jakarta.servlet.Filter;
+import kg.foodcity.core.common.logging.RequestLogFilter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -49,8 +54,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // ключ X-Internal-Key проверяет InternalKeyFilter ниже
                         .requestMatchers("/internal/**").permitAll()
-                        .requestMatchers("/api/auth/**", "/error", "/actuator/health",
+                        .requestMatchers("/api/auth/**", "/error", "/actuator/health", "/actuator/health/**",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // метрики забирает Prometheus по внутренней сети Compose; снаружи путь закрывает Caddy
+                        .requestMatchers(GET, "/actuator/prometheus").permitAll()
+                        // info, metrics и подробности health — только админ (ЛР 9, задание 5)
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         // гость: меню, стол по QR, баннеры, поиск, свободные места
                         .requestMatchers(GET, "/api/venues", "/api/venues/*/menu", "/api/search", "/api/tables/*",
                                 "/api/banners", "/api/booking/**").permitAll()
@@ -78,8 +87,20 @@ public class SecurityConfig {
                         .authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden))
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
-                .addFilterBefore(new InternalKeyFilter(internalKey, resolver), BearerTokenAuthenticationFilter.class);
+                .addFilterBefore(new InternalKeyFilter(internalKey, resolver), BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(rememberUserForLog(), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Id пользователя из токена — для строки лога RequestLogFilter (номер телефона в лог не пишем). */
+    private static Filter rememberUserForLog() {
+        return (request, response, chain) -> {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
+                request.setAttribute(RequestLogFilter.USER_ATTR, auth.getName());
+            }
+            chain.doFilter(request, response);
+        };
     }
 
     /** Принимает только access-токены; refresh в заголовке Authorization → 401. */

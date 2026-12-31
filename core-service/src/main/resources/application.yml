@@ -1,9 +1,13 @@
 server:
   port: 8081
+  # Остановка (docker compose stop, выкатка): новые запросы не берём, начатые доделываем до 20 с (ЛР 9, задание 8)
+  shutdown: graceful
 
 spring:
   application:
     name: core-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   # Локальный запуск: переменные берутся из корневого .env (в Docker их задаёт Compose, файла нет — это нормально)
   config:
     import: optional:file:../.env[.properties]
@@ -61,8 +65,34 @@ app:
     phone: ${ADMIN_PHONE:}
     password: ${ADMIN_PASSWORD:}
 
+# Мониторинг (ЛР 9, задания 5–6). Наружу через Caddy: health — всем, info/metrics — админу; prometheus Caddy
+# закрывает, его забирает Prometheus внутри сети Compose (monitoring/prometheus.yml)
 management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness и /readiness: по readiness Compose решает, что сервис готов принимать запросы
+      probes:
+        enabled: true
+      # детали (БД, диск, соседний сервис) — только с токеном админа
+      show-details: when-authorized
+      roles: ADMIN
+  info:
+    # версия и время сборки из build-info.properties (цель build-info в pom.xml)
+    java:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # гистограмма времени ответа: из неё Prometheus считает 95-й процентиль (панель Grafana)
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  # id запроса из RequestLogFilter в каждой строке текстового лога; в prod-логе JSON он отдельным полем
+  pattern:
+    level: "%5p [%X{requestId:-}]"

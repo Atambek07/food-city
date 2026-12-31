@@ -40,6 +40,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- /actuator/prometheus: метрики в формате Prometheus для Grafana (ЛР 9, доп. задание) -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
         <!-- Spring Security + проверка JWT (HS256, Nimbus): ADR 0002 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -114,6 +119,14 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <!-- META-INF/build-info.properties: версия и время сборки в /actuator/info (ЛР 9, задание 5) -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <!-- JaCoCo: отчёт покрытия (target/site/jacoco) и порог 70 % строк (ТЗ §3, §14), иначе mvn verify падает -->
             <plugin>

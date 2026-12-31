@@ -3,15 +3,20 @@ package kg.foodcity.order.common.security;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 
+import jakarta.servlet.Filter;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
+import kg.foodcity.order.common.logging.RequestLogFilter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -53,8 +58,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // ключ X-Internal-Key проверяет InternalKeyFilter ниже
                         .requestMatchers("/internal/**").permitAll()
-                        .requestMatchers("/error", "/actuator/health",
+                        .requestMatchers("/error", "/actuator/health", "/actuator/health/**",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // метрики забирает Prometheus по внутренней сети Compose; снаружи путь закрывает Caddy
+                        .requestMatchers(GET, "/actuator/prometheus").permitAll()
+                        // info, metrics и подробности health — только админ (ЛР 9, задание 5)
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         // гость: заказ и статус по секретному токену, оплата, учебный банк (callback проверяет HMAC)
                         .requestMatchers("/api/orders/**", "/api/payments/**", "/bank/**").permitAll()
                         .requestMatchers(GET, "/api/board", "/api/reviews", "/api/config").permitAll()
@@ -89,8 +98,20 @@ public class SecurityConfig {
                         .authenticationEntryPoint(unauthorized)
                         .accessDeniedHandler(forbidden))
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
-                .addFilterBefore(new InternalKeyFilter(internalKey, resolver), BearerTokenAuthenticationFilter.class);
+                .addFilterBefore(new InternalKeyFilter(internalKey, resolver), BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(rememberUserForLog(), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Id пользователя из токена — для строки лога RequestLogFilter (номер телефона в лог не пишем). */
+    private static Filter rememberUserForLog() {
+        return (request, response, chain) -> {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
+                request.setAttribute(RequestLogFilter.USER_ATTR, auth.getName());
+            }
+            chain.doFilter(request, response);
+        };
     }
 
     /** HS256 тем же секретом, что в core; принимает только access-токены (claim typ=access). */

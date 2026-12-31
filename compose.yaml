@@ -36,8 +36,9 @@ services:
       # В .env адреса для запуска с хоста (localhost); внутри Compose сервисы видят друг друга по имени
       CORE_DB_URL: jdbc:postgresql://core-db:5432/core_db
       ORDER_URL: http://order-service:8082
-      # Демо-меню трёх точек из seed/menu при старте (BK-10); точку, которая уже есть в базе, не трогает
-      SPRING_PROFILES_ACTIVE: demo-seed
+      # Демо-меню трёх точек из seed/menu при старте (BK-10); точку, которая уже есть в базе, не трогает.
+      # dev — SQL и подробный лог (ЛР 9, задание 3); на сервере compose.prod.yaml ставит prod
+      SPRING_PROFILES_ACTIVE: demo-seed,dev
     ports:
       - "8081:8081"
     volumes:
@@ -48,6 +49,13 @@ services:
     depends_on:
       core-db:
         condition: service_healthy
+    # Готов, когда readiness = UP (ЛР 9, задание 5): от этого зависят Caddy на проде и Prometheus
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
 
   order-service:
     build: ./order-service
@@ -55,13 +63,19 @@ services:
     environment:
       ORDER_DB_URL: jdbc:postgresql://order-db:5432/order_db
       CORE_URL: http://core-service:8081
-      # Учебный банк включён по умолчанию (решение 2026-12-22)
-      SPRING_PROFILES_ACTIVE: training-bank
+      # Учебный банк включён по умолчанию (решение 2026-12-22); dev — как у core
+      SPRING_PROFILES_ACTIVE: training-bank,dev
     ports:
       - "8082:8082"
     depends_on:
       order-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
 
   # React-сборка + nginx: статика и прокси /core, /order на сервисы
   frontend:
@@ -72,7 +86,49 @@ services:
       - core-service
       - order-service
 
+  # Мониторинг (ЛР 9, доп. задание): Prometheus раз в 15 с забирает метрики сервисов, Grafana рисует дашборд
+  # monitoring/grafana/dashboards/food-city.json. Локально — http://localhost:3000 (admin / GRAFANA_ADMIN_PASSWORD)
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # неделя истории: на ВМ с 4 ГБ хватает и памяти, и диска
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 300m
+    depends_on:
+      - core-service
+      - order-service
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # пароль применяется при первом запуске (пустой том grafana-data); потом меняется в самой Grafana
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/food-city.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 300m
+    depends_on:
+      - prometheus
+
 volumes:
+  prometheus-data:
+  grafana-data:
   core-db-data:
   order-db-data:
   core-files:

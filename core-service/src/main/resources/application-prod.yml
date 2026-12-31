@@ -1,0 +1,19 @@
+# Профиль prod — сервер (compose.prod.yaml, ЛР 9, задание 3): без SQL в логе, уровень INFO, лог в JSON (ECS),
+# Swagger и описание API закрыты — карта всех методов не нужна посторонним
+spring:
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    root: INFO
+    kg.foodcity: INFO
+  structured:
+    format:
+      console: ecs
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

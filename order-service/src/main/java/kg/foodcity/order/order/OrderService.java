@@ -12,15 +12,16 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import kg.foodcity.order.delivery.SavedAddressService;
-import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import kg.foodcity.order.common.error.ApiException;
 import kg.foodcity.order.common.error.BadRequestException;
 import kg.foodcity.order.common.error.ConflictException;
 import kg.foodcity.order.common.error.ForbiddenException;
+import kg.foodcity.order.common.error.GlobalExceptionHandler.FieldError;
 import kg.foodcity.order.common.error.NotFoundException;
+import kg.foodcity.order.delivery.SavedAddressService;
 import kg.foodcity.order.order.QuoteResult.VenueQuote;
 import kg.foodcity.order.order.dto.CreateOrderRequest;
 import kg.foodcity.order.order.dto.DeliveryAddress;
@@ -77,14 +78,16 @@ public class OrderService {
     private final SavedAddressService savedAddresses;
 
     private final VisitService visitService;
+    private final OrderMetrics metrics;
 
     public OrderService(QuoteService quoteService, OrderStatusService statusService, OrderRepository orderRepository,
             StatusHistoryRepository historyRepository, OrderNumberService numbers, DbLock dbLock,
             SettingService settings, ObjectMapper objectMapper, Clock clock, PlatformTransactionManager txManager,
             ApplicationEventPublisher events,
             PaymentService paymentService, PaymentRepository paymentRepository,
-            SavedAddressService savedAddresses, VisitService visitService) {
+            SavedAddressService savedAddresses, VisitService visitService, OrderMetrics metrics) {
         this.visitService = visitService;
+        this.metrics = metrics;
         this.quoteService = quoteService;
         this.statusService = statusService;
         this.orderRepository = orderRepository;
@@ -129,6 +132,15 @@ public class OrderService {
     }
 
     public CreateResult create(CreateOrderRequest request, String idempotencyKey, Lang headerLang, Jwt caller) {
+        try {
+            return doCreate(request, idempotencyKey, headerLang, caller);
+        } catch (ApiException e) {
+            metrics.rejected(e.getCode());
+            throw e;
+        }
+    }
+
+    private CreateResult doCreate(CreateOrderRequest request, String idempotencyKey, Lang headerLang, Jwt caller) {
         if (request.paymentMethod() == PaymentMethod.AGGREGATOR) {
             throw new BadRequestException("Оплата агрегатором доступна только для внешнего заказа");
         }
@@ -354,6 +366,7 @@ public class OrderService {
         } else if (external != null) {
             paymentService.recordAggregator(order, by);
         }
+        metrics.created(order.getType(), order.getSource());
         return new CreateResult(toResponse(order), true);
     }
 

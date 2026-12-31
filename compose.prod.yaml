@@ -14,32 +14,18 @@ services:
     restart: unless-stopped
     environment:
       FRONTEND_ORIGIN: https://${SITE_ADDRESS:?SITE_ADDRESS не задан в .env}
-      # Swagger и описание API на проде закрыты: карта всех методов не нужна посторонним
-      SPRINGDOC_APIDOCS_ENABLED: "false"
-      SPRINGDOC_SWAGGERUI_ENABLED: "false"
+      # prod: лог в JSON, без SQL, Swagger и описание API закрыты (application-prod.yml)
+      SPRING_PROFILES_ACTIVE: demo-seed,prod
     volumes:
       # Фото блюд (BK-04): core пишет в /app/files и отдаёт их по /files/** (снаружи /core/files/**)
       - core-files:/app/files
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 60s
 
   order-service:
     ports: !reset []
     restart: unless-stopped
     environment:
       FRONTEND_ORIGIN: https://${SITE_ADDRESS}
-      SPRINGDOC_APIDOCS_ENABLED: "false"
-      SPRINGDOC_SWAGGERUI_ENABLED: "false"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 60s
+      SPRING_PROFILES_ACTIVE: training-bank,prod
 
   frontend:
     ports: !reset []
@@ -49,6 +35,22 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  prometheus:
+    ports: !reset []
+    restart: unless-stopped
+
+  # Grafana открыта через Caddy: https://<SITE_ADDRESS>/grafana/ , вход admin / GRAFANA_ADMIN_PASSWORD
+  grafana:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD не задан в .env}
+      GF_SERVER_ROOT_URL: https://${SITE_ADDRESS}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      # своя CSP Grafana (с nonce для её скриптов): общая CSP сайта из Caddyfile на /grafana не ставится
+      GF_SECURITY_CONTENT_SECURITY_POLICY: "true"
 
   caddy:
     image: caddy:2
@@ -71,6 +73,8 @@ services:
         condition: service_healthy
       frontend:
         condition: service_healthy
+      grafana:
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
       interval: 10s
