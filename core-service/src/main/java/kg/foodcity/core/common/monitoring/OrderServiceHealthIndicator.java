@@ -2,7 +2,7 @@ package kg.foodcity.core.common.monitoring;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
-import org.springframework.beans.factory.annotation.Value;
+import kg.foodcity.core.common.config.AppProperties;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -22,11 +22,11 @@ public class OrderServiceHealthIndicator implements HealthIndicator {
 
     private final RestClient client;
 
-    public OrderServiceHealthIndicator(RestClient.Builder builder, @Value("${app.order-url}") String url) {
+    public OrderServiceHealthIndicator(RestClient.Builder builder, AppProperties app) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(TIMEOUT);
         factory.setReadTimeout(TIMEOUT);
-        this.client = builder.clone().baseUrl(url).requestFactory(factory).build();
+        this.client = builder.clone().baseUrl(app.orderUrl()).requestFactory(factory).build();
     }
 
     @Override

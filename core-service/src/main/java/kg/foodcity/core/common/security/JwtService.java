@@ -1,16 +1,17 @@
 package kg.foodcity.core.common.security;
 
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import kg.foodcity.core.auth.AppUser;
 import kg.foodcity.core.auth.Role;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.common.error.UnauthorizedException;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -46,8 +47,13 @@ public class JwtService {
     private final Duration accessTtl;
     private final Duration refreshTtl;
 
-    public JwtService(@Value("${app.jwt-secret}") String secret, @Value("${app.access-ttl}") Duration accessTtl,
-            @Value("${app.refresh-ttl}") Duration refreshTtl, Clock clock) {
+    @Autowired
+    public JwtService(AppProperties app, Clock clock) {
+        this(app.jwtSecret(), app.accessTtl(), app.refreshTtl(), clock);
+    }
+
+    /** Значения напрямую — для тестов (свой TTL, чужой секрет). */
+    public JwtService(String secret, Duration accessTtl, Duration refreshTtl, Clock clock) {
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key(secret)));
         this.refreshDecoder = decoder(secret, REFRESH);
         this.clock = clock;

@@ -10,12 +10,13 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.file.FileStorage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -39,8 +40,14 @@ public class DishPhotoSeeder {
     private final FileStorage storage;
     private final Path photosDir;
 
+    @Autowired
     public DishPhotoSeeder(ObjectMapper objectMapper, CategoryRepository categoryRepository,
-            DishRepository dishRepository, FileStorage storage, @Value("${app.seed.dir}") String seedDir) {
+            DishRepository dishRepository, FileStorage storage, AppProperties app) {
+        this(objectMapper, categoryRepository, dishRepository, storage, app.seed().dir());
+    }
+
+    DishPhotoSeeder(ObjectMapper objectMapper, CategoryRepository categoryRepository,
+            DishRepository dishRepository, FileStorage storage, String seedDir) {
         this.objectMapper = objectMapper;
         this.categoryRepository = categoryRepository;
         this.dishRepository = dishRepository;

@@ -6,7 +6,6 @@ import java.time.Duration;
 import kg.foodcity.core.common.logging.RequestLogFilter;
 import kg.foodcity.core.common.monitoring.ClientTimer;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -31,8 +30,9 @@ public class OrderClientConfig {
     public static final String INTERNAL_KEY_HEADER = "X-Internal-Key";
 
     @Bean
-    RestClient orderRestClient(RestClient.Builder builder, @Value("${app.order-url}") String orderUrl,
-            @Value("${app.internal-key}") String internalKey, MeterRegistry meters) {
+    RestClient orderRestClient(RestClient.Builder builder, AppProperties app, MeterRegistry meters) {
+        String orderUrl = app.orderUrl();
+        String internalKey = app.internalKey();
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(TIMEOUT);
         factory.setReadTimeout(TIMEOUT);

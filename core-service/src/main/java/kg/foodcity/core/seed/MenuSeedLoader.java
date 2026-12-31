@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.modifier.ModifierGroup;
@@ -36,7 +37,6 @@ import kg.foodcity.core.venue.VenueRepository;
 import kg.foodcity.core.venue.dto.VenueHoursRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -77,7 +77,8 @@ public class MenuSeedLoader implements ApplicationRunner {
     public MenuSeedLoader(ObjectMapper objectMapper, Validator validator, VenueRepository venueRepository,
             VenueHoursRepository hoursRepository, CategoryRepository categoryRepository, DishRepository dishRepository,
             ModifierGroupRepository groupRepository, ModifierOptionRepository optionRepository,
-            DishPhotoSeeder photoSeeder, @Value("${app.seed.dir}") String seedDir) {
+            DishPhotoSeeder photoSeeder, AppProperties app) {
+        String seedDir = app.seed().dir();
         // опечатка в имени поля («prepMinute») — ошибка, а не молча пропущенное поле
         this.reader = objectMapper.readerFor(SeedVenue.class).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.validator = validator;

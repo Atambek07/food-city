@@ -31,7 +31,7 @@ spring:
     type: caffeine
     cache-names: menu
     caffeine:
-      spec: maximumSize=500,expireAfterWrite=10m
+      spec: maximumSize=500,expireAfterWrite=10m,recordStats
   # Spring пропускает файлы до 10 МБ (больше → 413), а «фото JPEG/PNG/WebP до 5 МБ, иначе 400» проверяет сервис (BK-04)
   servlet:
     multipart:

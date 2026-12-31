@@ -1,12 +1,9 @@
 package kg.foodcity.core.common.security;
 
-import static org.springframework.http.HttpMethod.GET;
-import static org.springframework.http.HttpMethod.PATCH;
-
 import jakarta.servlet.Filter;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.common.logging.RequestLogFilter;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -29,6 +26,8 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.PATCH;
 
 /**
  * Кто куда может (ТЗ §4, x-roles в docs/openapi/core.yaml). Правила — по префиксу пути: /api/manage — менеджер точки,
@@ -43,7 +42,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
-            @Value("${app.internal-key}") String internalKey) throws Exception {
+            AppProperties app) throws Exception {
+        String internalKey = app.internalKey();
         AuthenticationEntryPoint unauthorized = (request, response, ex) ->
                 resolver.resolveException(request, response, null, ex);
         AccessDeniedHandler forbidden = (request, response, ex) ->
@@ -105,8 +105,8 @@ public class SecurityConfig {
 
     /** Принимает только access-токены; refresh в заголовке Authorization → 401. */
     @Bean
-    JwtDecoder jwtDecoder(@Value("${app.jwt-secret}") String secret) {
-        return JwtService.decoder(secret, JwtService.ACCESS);
+    JwtDecoder jwtDecoder(AppProperties app) {
+        return JwtService.decoder(app.jwtSecret(), JwtService.ACCESS);
     }
 
     @Bean

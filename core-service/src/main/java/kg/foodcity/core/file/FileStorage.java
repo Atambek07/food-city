@@ -6,10 +6,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.common.error.BadRequestException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -42,7 +43,13 @@ public class FileStorage {
 
     private final Path root;
 
-    public FileStorage(@Value("${app.files-dir}") String filesDir) {
+    @Autowired
+    public FileStorage(AppProperties app) {
+        this(app.filesDir());
+    }
+
+    /** Папка напрямую — для тестов и сидеров без контекста Spring. */
+    public FileStorage(String filesDir) {
         this.root = Path.of(filesDir).toAbsolutePath().normalize();
     }
 
