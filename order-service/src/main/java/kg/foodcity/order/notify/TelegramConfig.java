@@ -1,10 +1,10 @@
 package kg.foodcity.order.notify;
 
 import java.time.Duration;
+import kg.foodcity.order.common.config.AppProperties;
 import okhttp3.OkHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -48,7 +48,8 @@ class TelegramConfig {
     /** Отправка с явными таймаутами: подключение 5 с, ответ 10 с. */
     @Bean
     @Conditional(TelegramEnabled.class)
-    TelegramClient telegramClient(@Value("${app.telegram.token}") String token) {
+    TelegramClient telegramClient(AppProperties app) {
+        String token = app.telegram().token();
         OkHttpClient http = new OkHttpClient.Builder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .readTimeout(Duration.ofSeconds(10))
@@ -63,8 +64,8 @@ class TelegramConfig {
     @Bean(destroyMethod = "close")
     @Conditional(TelegramEnabled.class)
     @ConditionalOnProperty(name = "app.telegram.polling.enabled", havingValue = "true", matchIfMissing = true)
-    TelegramBotsLongPollingApplication telegramLongPolling(@Value("${app.telegram.token}") String token,
-            TelegramBot bot) {
+    TelegramBotsLongPollingApplication telegramLongPolling(AppProperties app, TelegramBot bot) {
+        String token = app.telegram().token();
         TelegramBotsLongPollingApplication application = new TelegramBotsLongPollingApplication();
         try {
             application.registerBot(token, bot);

@@ -1,9 +1,10 @@
 package kg.foodcity.order.notify;
 
+import kg.foodcity.order.common.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -29,8 +30,14 @@ public class TelegramSender {
     private final TgSubscriptionRepository subscriptions;
     private final String token;
 
+    @Autowired
     public TelegramSender(ObjectProvider<TelegramClient> client, TgSubscriptionRepository subscriptions,
-            @Value("${app.telegram.token:}") String token) {
+            AppProperties app) {
+        this(client, subscriptions, app.telegram().token() != null ? app.telegram().token() : "");
+    }
+
+    /** Токен напрямую — для тестов. */
+    public TelegramSender(ObjectProvider<TelegramClient> client, TgSubscriptionRepository subscriptions, String token) {
         this.client = client;
         this.subscriptions = subscriptions;
         this.token = token;

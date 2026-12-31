@@ -11,9 +11,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.common.error.TooManyRequestsException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -45,10 +46,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private record Rule(int perMinute, String message) {
     }
 
-    public RateLimitFilter(@Value("${app.rate-limit.reservations-per-minute:10}") int reservations,
-            @Value("${app.rate-limit.logins-per-minute:20}") int logins,
-            @Value("${app.rate-limit.registrations-per-minute:5}") int registrations, Clock clock,
+    @Autowired
+    public RateLimitFilter(AppProperties app, Clock clock,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
+        this(app.rateLimit().reservationsPerMinute(), app.rateLimit().loginsPerMinute(),
+                app.rateLimit().registrationsPerMinute(), clock, resolver);
+    }
+
+    RateLimitFilter(int reservations, int logins, int registrations, Clock clock, HandlerExceptionResolver resolver) {
         this.rules = Map.of(
                 "/api/reservations", new Rule(reservations, "Слишком много заявок с вашего адреса, попробуйте через минуту"),
                 "/api/auth/login", new Rule(logins, "Слишком много попыток входа, попробуйте через минуту"),

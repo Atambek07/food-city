@@ -1,15 +1,5 @@
 package kg.foodcity.core.seed;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.groups.Tuple.tuple;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
@@ -20,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import kg.foodcity.core.TestAppProperties;
 import kg.foodcity.core.category.Category;
 import kg.foodcity.core.category.CategoryRepository;
 import kg.foodcity.core.category.Station;
@@ -39,6 +30,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Загрузчик демо-меню без Spring: файлы во временной папке, репозитории — заглушки Mockito. */
 class MenuSeedLoaderTest {
@@ -99,7 +99,8 @@ class MenuSeedLoaderTest {
 
     private MenuSeedLoader loader(String dir) {
         return new MenuSeedLoader(new ObjectMapper(), factory.getValidator(), venueRepository, hoursRepository,
-                categoryRepository, dishRepository, groupRepository, optionRepository, mock(DishPhotoSeeder.class), dir);
+                categoryRepository, dishRepository, groupRepository, optionRepository, mock(DishPhotoSeeder.class),
+                TestAppProperties.withSeedDir(dir));
     }
 
     private void file(String name, String json) throws IOException {

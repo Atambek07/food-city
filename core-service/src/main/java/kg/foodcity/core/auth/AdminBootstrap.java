@@ -1,8 +1,9 @@
 package kg.foodcity.core.auth;
 
+import kg.foodcity.core.common.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,9 +24,13 @@ public class AdminBootstrap implements ApplicationRunner {
     private final String phone;
     private final String password;
 
+    @Autowired
     public AdminBootstrap(AppUserRepository userRepository, PasswordEncoder passwordEncoder,
-            @Value("${app.bootstrap-admin.phone:}") String phone,
-            @Value("${app.bootstrap-admin.password:}") String password) {
+            AppProperties app) {
+        this(userRepository, passwordEncoder, app.bootstrapAdmin().phone(), app.bootstrapAdmin().password());
+    }
+
+    AdminBootstrap(AppUserRepository userRepository, PasswordEncoder passwordEncoder, String phone, String password) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.phone = phone;

@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.hall.Hall;
 import kg.foodcity.core.hall.HallRepository;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -25,7 +26,6 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,7 +51,8 @@ public class QrPdfService {
     private final String frontendOrigin;
 
     public QrPdfService(DiningTableRepository tableRepository, HallRepository hallRepository,
-            @Value("${app.frontend-origin}") String frontendOrigin) {
+            AppProperties app) {
+        String frontendOrigin = app.frontendOrigin();
         this.tableRepository = tableRepository;
         this.hallRepository = hallRepository;
         this.frontendOrigin = frontendOrigin.replaceAll("/+$", "");

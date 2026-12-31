@@ -10,8 +10,9 @@ import java.util.stream.Collectors;
 import kg.foodcity.core.booking.Reservation.DepositAction;
 import kg.foodcity.core.booking.client.OrderClient;
 import kg.foodcity.core.booking.dto.ReservationRequest;
-import kg.foodcity.core.booking.dto.ReservationResponse;
 import kg.foodcity.core.booking.dto.ReservationResponse.Place;
+import kg.foodcity.core.booking.dto.ReservationResponse;
+import kg.foodcity.core.common.config.AppProperties;
 import kg.foodcity.core.common.error.ApiException;
 import kg.foodcity.core.common.error.BadRequestException;
 import kg.foodcity.core.common.error.NotFoundException;
@@ -21,7 +22,6 @@ import kg.foodcity.core.table.DiningTable;
 import kg.foodcity.core.table.DiningTableRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -50,7 +50,8 @@ public class ReservationService {
 
     public ReservationService(ReservationTx tx, ReservationRepository reservationRepository,
             DiningTableRepository tableRepository, ZoneRepository zoneRepository, OrderClient orderClient,
-            Clock clock, @Value("${app.telegram-bot-username:}") String telegramBot) {
+            Clock clock, AppProperties app) {
+        String telegramBot = app.telegramBotUsername() != null ? app.telegramBotUsername() : "";
         this.tx = tx;
         this.reservationRepository = reservationRepository;
         this.tableRepository = tableRepository;
