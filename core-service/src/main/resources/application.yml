@@ -25,6 +25,13 @@ spring:
     locations: classpath:db/migration
     # Миграции AT-10 — V50+, параллельные V5…V9 применяются после них (decisions 2026-12-24)
     out-of-order: true
+  # Кэш меню (MenuCache): Caffeine, запись живёт 10 минут и сбрасывается сразу после изменения меню (evictAfterCommit);
+  # TTL — страховка, если сброс где-то забыт. До 500 записей: меню и комбо каждой точки
+  cache:
+    type: caffeine
+    cache-names: menu
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=10m
   # Spring пропускает файлы до 10 МБ (больше → 413), а «фото JPEG/PNG/WebP до 5 МБ, иначе 400» проверяет сервис (BK-04)
   servlet:
     multipart:
