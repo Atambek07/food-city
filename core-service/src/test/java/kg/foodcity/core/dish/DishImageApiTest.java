@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -111,6 +112,40 @@ class DishImageApiTest {
                 // имя не меняется никогда — браузер хранит фото год и не спрашивает сервер снова
                 .andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"))
                 .andExpect(content().bytes(TestImages.png()));
+    }
+
+    @Test
+    void smallCopyIsMadeInBackgroundAndServedBySizeSmall() throws Exception {
+        String imageUrl = imageUrlOf(upload(dishId, "lagman.png", TestImages.png(), manager(kese)));
+        String fileName = imageUrl.substring(imageUrl.lastIndexOf('/') + 1);
+
+        // пока копии нет — 302 на само фото без кэша; копию делает пул thumbnailExecutor после коммита (до 5 с)
+        long deadline = System.currentTimeMillis() + 5_000;
+        MockHttpServletResponse response;
+        do {
+            response = mvc.perform(get(imageUrl).param("size", "small")).andReturn().getResponse();
+            if (response.getStatus() == 302) {
+                assertThat(response.getHeader("Location")).isEqualTo(fileName);
+                assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+                Thread.sleep(50);
+            }
+        } while (response.getStatus() == 302 && System.currentTimeMillis() < deadline);
+
+        // копия готова — forward на неё (MockMvc forward только записывает, поэтому копию запрашиваем отдельно)
+        String smallUrl = imageUrl.replace(".png", ".small.jpg");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(smallUrl);
+        mvc.perform(get(smallUrl)).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/jpeg"))
+                .andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"));
+        // без параметра — исходное фото, как раньше
+        mvc.perform(get(imageUrl)).andExpect(status().isOk()).andExpect(header().string("Content-Type", "image/png"));
+    }
+
+    @Test
+    void sizeSmallOfUnknownPhotoIs404() throws Exception {
+        mvc.perform(get("/files/dishes/00000000-0000-0000-0000-000000000000.png").param("size", "small"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

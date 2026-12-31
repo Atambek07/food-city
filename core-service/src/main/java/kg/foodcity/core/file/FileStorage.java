@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
 import kg.foodcity.core.common.error.BadRequestException;
 import org.slf4j.Logger;
@@ -25,6 +26,9 @@ public class FileStorage {
 
     /** Начало адреса файла; Caddy снаружи отдаёт его как {@code /core/files/**}. */
     public static final String URL_PREFIX = "/files/";
+
+    /** Уменьшенная копия фото лежит рядом: {@code x.png} → {@code x.small.jpg} (Thumbnails). */
+    public static final String SMALL_SUFFIX = ".small.jpg";
 
     /** Начало имени фото-примера (стоковое или сгенерированное, не настоящее блюдо). */
     public static final String SAMPLE_PREFIX = "sample-";
@@ -146,17 +150,40 @@ public class FileStorage {
      * из-за лишнего файла на диске запрос не должен падать.
      */
     public void delete(String url) {
+        // вместе с фото — его уменьшенная копия
+        for (String target : new String[] {url, smallUrl(url)}) {
+            pathOf(target).ifPresent(file -> {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException e) {
+                    log.warn("Не удалось удалить файл {}", file, e);
+                }
+            });
+        }
+    }
+
+    /**
+     * Файл на диске по адресу {@code /files/...}. Адреса не из {@code /files/} и попытки выйти из папки
+     * ({@code /files/../...}: resolve + normalize, затем startsWith) — пусто.
+     */
+    public Optional<Path> pathOf(String url) {
         if (url == null || !url.startsWith(URL_PREFIX)) {
-            return;
+            return Optional.empty();
         }
         Path file = root.resolve(url.substring(URL_PREFIX.length())).normalize();
         if (!file.startsWith(root) || file.equals(root)) {
-            return;
+            return Optional.empty();
         }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            log.warn("Не удалось удалить файл {}", file, e);
+        return Optional.of(file);
+    }
+
+    /** {@code /files/dishes/x.png} → {@code /files/dishes/x.small.jpg}; null → null. */
+    public static String smallUrl(String url) {
+        if (url == null || url.endsWith(SMALL_SUFFIX)) {
+            return url;
         }
+        int dot = url.lastIndexOf('.');
+        int slash = url.lastIndexOf('/');
+        return (dot > slash ? url.substring(0, dot) : url) + SMALL_SUFFIX;
     }
 }
