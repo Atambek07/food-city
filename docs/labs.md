@@ -19,7 +19,7 @@
 | 7 | `@Cacheable` | ✅ | публичное меню, Caffeine, TTL 10 мин |
 | 7 | `CompletableFuture` + виртуальные потоки, `orTimeout` | ✅ | `BookingScheduler`: ≤ 8 параллельно, 10 с |
 | 7 | Гонки: блокировки `PESSIMISTIC_WRITE` + тест | ✅ | 10 репозиториев, `OrderConcurrencyTest` |
-| 7 | Загрузка файлов: тип по байтам, 413/415, защита от обхода каталогов | ✅ | `file/FileStorage` |
+| 7 | Загрузка файлов: тип по байтам, лимиты 5 МБ (400) и 10 МБ (413), защита от обхода каталогов | ✅ | `file/FileStorage` |
 | 7 | `@Scheduled` | ✅ | 8 задач ([business-logic.md](business-logic.md#9-фоновые-задачи-scheduled)) |
 | 7 | `@EnableAsync`, свой пул, `@Async` | ✅ | уведомления, Telegram, Web Push |
 | 7 | `@Async`-миниатюра (`ImageIO`), `?size=small` | ✅ | фото блюд 200 px |

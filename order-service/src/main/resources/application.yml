@@ -61,6 +61,10 @@ app:
   telegram:
     token: ${TELEGRAM_BOT_TOKEN:}
     username: ${TELEGRAM_BOT_USERNAME:}
+  # Анонимные заказы с одного IP в минуту (аудит 2027-01-01): доставку «наличными» нельзя размножить скриптом → 429.
+  # Официант, кассир и админ — без лимита (в зале все за одним Wi-Fi)
+  rate-limit:
+    orders-per-minute: 10
 
 # Мониторинг (ЛР 9, задания 5–6). Наружу через Caddy: health — всем, info/metrics — админу; prometheus Caddy
 # закрывает, его забирает Prometheus внутри сети Compose (monitoring/prometheus.yml)

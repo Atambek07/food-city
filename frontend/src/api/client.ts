@@ -62,7 +62,15 @@ async function request(service: Service, path: string, { auth = true, ...init }:
   const token = auth && !path.startsWith('/api/auth/') ? await ensureFreshToken() : null
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const response = await fetch(`/${service}${path}`, { ...init, headers })
+  let response = await fetch(`/${service}${path}`, { ...init, headers })
+  // часы устройства отстают (планшет кухни): по ним access ещё жив, а сервер уже отказал — один refresh и повтор
+  if (response.status === 401 && token) {
+    const fresh = await refreshOnce()
+    if (fresh && fresh !== token) {
+      headers.set('Authorization', `Bearer ${fresh}`)
+      response = await fetch(`/${service}${path}`, { ...init, headers })
+    }
+  }
   if (!response.ok) {
     throw new ApiError(await readProblem(response))
   }
@@ -90,6 +98,12 @@ export function ensureFreshToken(): Promise<string | null> {
   const { accessToken, refreshToken } = useAuth.getState()
   const claims = decodeJwt(accessToken)
   if (!claims || !expiresSoon(claims) || !refreshToken) return Promise.resolve(accessToken)
+  return refreshOnce()
+}
+
+/** Один refresh на все параллельные вызовы. */
+function refreshOnce(): Promise<string | null> {
+  if (!useAuth.getState().refreshToken) return Promise.resolve(null)
   refreshing ??= refresh().finally(() => {
     refreshing = null
   })

@@ -24,7 +24,7 @@ Testcontainers сам поднимает PostgreSQL 16 в Docker — нужен 
 | Межсервисные | `CoreClientTest`, `OrderClientTest` (`MockRestServiceServer`) | тайм-ауты, повторы `@Retryable` только на 5xx |
 | N+1 | `MenuQueryCountTest`, `StaffListQueryCountTest` | число SQL-запросов не растёт с объёмом данных |
 | Планировщики | `BookingSchedulerTest`, `PreorderReleaseSchedulerTest`, `StopListSchedulerTest` | переходы по времени (время — бин `Clock`) |
-| Файлы | `DishImageApiTest`, `DishImageSizeLimitTest`, `FileStorageTest`, `ThumbnailsTest` | тип по первым байтам, 413/415, миниатюры |
+| Файлы | `DishImageApiTest`, `DishImageSizeLimitTest`, `FileStorageTest`, `ThumbnailsTest` | тип по первым байтам, лимиты 5 и 10 МБ (400 / 413), миниатюры |
 | Эксплуатация | `ActuatorTest`, `AppPropertiesTest`, `RequestLogFilterTest`, `OrderMetricsTest`, `*HealthIndicatorTest` | health/info, валидация конфигурации, `X-Request-Id`, метрики |
 | Переводы | `ErrorTextsCoverageTest` | у каждого текста ошибки есть кыргызский перевод |
 | Настройки | `SettingDefaultsTest` | миграции положили все ключи `SettingKey` |
