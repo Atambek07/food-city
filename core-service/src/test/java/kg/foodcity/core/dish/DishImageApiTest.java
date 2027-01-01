@@ -245,9 +245,10 @@ class DishImageApiTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 
+    /** Только оригиналы: копии {@code .small.jpg} пул делает после коммита, и они появляются посреди теста. */
     private static long countFiles(Path dir) throws Exception {
         try (Stream<Path> files = Files.list(dir)) {
-            return files.count();
+            return files.filter(f -> !f.getFileName().toString().contains(".small.")).count();
         }
     }
 
