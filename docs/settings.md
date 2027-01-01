@@ -24,6 +24,7 @@
 | `FRONTEND_ORIGIN` | core | CORS и ссылки в QR-кодах столов | `http(s)://...` |
 | `SITE_ADDRESS` | Caddy | адрес сайта на проде (`<ip>.sslip.io` или домен) | — |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana | пароль `admin`; локально по умолчанию `admin` | — |
+| `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID` | Grafana | куда слать алерты; пусто — алерты видны только в Grafana | — |
 
 Сгенерировать секрет: `openssl rand -base64 48`. Пара VAPID: `npx web-push generate-vapid-keys`.
 Файл `.env` в `.gitignore`; в git лежит только `.env.example` со значениями `change-me`.

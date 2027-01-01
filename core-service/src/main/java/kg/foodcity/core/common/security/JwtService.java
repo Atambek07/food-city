@@ -40,6 +40,10 @@ public class JwtService {
     static final String TYPE = "typ";
     static final String ACCESS = "access";
     static final String REFRESH = "refresh";
+    static final String VERSION = "ver";
+
+    public record RefreshClaims(Long userId, int tokenVersion) {
+    }
 
     private final JwtEncoder encoder;
     private final JwtDecoder refreshDecoder;
@@ -77,14 +81,17 @@ public class JwtService {
     }
 
     public String refresh(AppUser user) {
-        return encode(claims(user, REFRESH, refreshTtl));
+        return encode(claims(user, REFRESH, refreshTtl).claim(VERSION, user.getTokenVersion()));
     }
 
-    /** id пользователя из refresh-токена; подпись, срок и тип проверяются здесь. */
-    public Long parseRefresh(String token) {
+    /** id пользователя и версия сессий из refresh-токена; подпись, срок и тип проверяются здесь. */
+    public RefreshClaims parseRefresh(String token) {
         try {
-            return Long.valueOf(refreshDecoder.decode(token).getSubject());
-        } catch (JwtException | NumberFormatException e) {
+            Jwt jwt = refreshDecoder.decode(token);
+            Number version = jwt.getClaim(VERSION);
+            // токены до V67 без версии — версия 0
+            return new RefreshClaims(Long.valueOf(jwt.getSubject()), version == null ? 0 : version.intValue());
+        } catch (JwtException | NumberFormatException | ClassCastException e) {
             throw new UnauthorizedException("Refresh-токен неверен или истёк, войдите заново");
         }
     }

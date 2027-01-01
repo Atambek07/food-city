@@ -39,6 +39,30 @@ Prometheus (`monitoring/prometheus.yml`) забирает `/actuator/prometheus`
 > Локально без ключей Telegram и Web Push кнопки «Уведомления в Telegram» и подписка на push отвечают 503 —
 > это видно на панели «Доля ответов 5xx» и не является ошибкой.
 
+## Алерты
+
+Два уровня: Grafana видит сервисы изнутри, GitHub Actions — сайт снаружи (если упала вся ВМ, Grafana молчит вместе с ней).
+
+| Правило | Где | Когда срабатывает |
+|---|---|---|
+| Сервис не отвечает | Grafana | core или order 2 минуты не отдаёт метрики (`up` = 0) |
+| Много ошибок 5xx | Grafana | 5 минут больше 5% ответов — 5xx и их не меньше 5 |
+| Запросы ждут соединение с БД | Grafana | 5 минут есть очередь за соединением Hikari |
+| Мало места на диске | Grafana | свободно меньше 15% 10 минут |
+| Uptime | GitHub Actions, раз в 10 минут | не открывается сайт или readiness core/order; сертификату меньше 14 дней |
+
+Правила — `monitoring/grafana/provisioning/alerting/alerts.yml`, читаются при старте Grafana; сработавшие видно в
+Grafana → Alerting. Уведомления — в Telegram:
+
+1. Бот у [@BotFather](https://t.me/BotFather) (можно тот же, что для гостей), написать ему любое сообщение и узнать
+   id чата: `https://api.telegram.org/bot<токен>/getUpdates` → `chat.id`.
+2. На сервере в `.env`: `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, затем
+   `docker compose -f compose.yaml -f compose.prod.yaml up -d grafana`.
+3. Для внешней проверки те же два значения — в секреты репозитория (Settings → Secrets → Actions). Без них красный
+   запуск Uptime приходит только письмом GitHub.
+
+Проверено на локальном стенде: остановленный order-service через 2 минуты даёт «order-service не отвечает Prometheus».
+
 ## Логи
 
 - Каждый запрос получает `X-Request-Id` (свой или из заголовка клиента). Он есть в каждой строке лога

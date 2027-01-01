@@ -150,6 +150,27 @@ class AuthApiTest {
     }
 
     @Test
+    void passwordChangeRevokesOldRefreshTokens() throws Exception {
+        String body = register(PHONE, "secret-123").andReturn().getResponse().getContentAsString();
+        String oldRefresh = field(body, "$.refreshToken");
+
+        // другое поле пользователя сессии не рвёт
+        AppUser user = userRepository.findByPhone(PHONE).orElseThrow();
+        user.setName("Новое имя");
+        userRepository.save(user);
+        refresh(oldRefresh).andExpect(status().isOk());
+
+        user = userRepository.findByPhone(PHONE).orElseThrow();
+        user.setPasswordHash(user.getPasswordHash());
+        userRepository.save(user);
+        refresh(oldRefresh).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Пароль изменён, войдите заново"));
+
+        String fresh = login(PHONE, "secret-123").andReturn().getResponse().getContentAsString();
+        refresh(field(fresh, "$.refreshToken")).andExpect(status().isOk());
+    }
+
+    @Test
     void refreshTokenCannotBeUsedAsAccess() throws Exception {
         String body = register(PHONE, "secret-123").andReturn().getResponse().getContentAsString();
 

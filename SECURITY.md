@@ -21,7 +21,8 @@
 
 Кратко; подробно — [docs/architecture.md](docs/architecture.md) и [docs/operations.md](docs/operations.md).
 
-- Вход по JWT (HS256): access 15 минут, refresh 30 дней; пароли — BCrypt.
+- Вход по JWT (HS256): access 15 минут, refresh 30 дней; пароли — BCrypt. Смена пароля отзывает все refresh-токены
+  пользователя (версия сессий в `app_user.token_version`); уже выданный access живёт до своих 15 минут.
 - Лимиты с одного IP: вход, регистрация, брони, анонимные заказы; блокировка номера после 10 неверных паролей.
 - Заголовки защиты (CSP, HSTS, `X-Frame-Options` и др.), Swagger на проде закрыт.
 - Межсервисные вызовы `/internal/**` — только с заголовком `X-Internal-Key`.

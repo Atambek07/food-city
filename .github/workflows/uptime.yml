@@ -1,0 +1,42 @@
+# Внешняя проверка прода раз в 10 минут: сайт, готовность core и order (в ней и база), срок сертификата.
+# Ловит то, чего не видит Grafana на той же ВМ: упала вся машина, Caddy или сеть.
+# Красный запуск — письмо от GitHub автору последней правки этого файла; если заданы секреты
+# ALERT_TELEGRAM_BOT_TOKEN и ALERT_TELEGRAM_CHAT_ID — ещё сообщение в Telegram.
+# GitHub выключает расписание, если в репозитории 60 дней не было коммитов: тогда включить в Actions вручную.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: foodcity-kg.denmarkeast.cloudapp.azure.com
+    steps:
+      - name: Сайт и сервисы отвечают
+        run: |
+          for path in / /core/actuator/health/readiness /order/actuator/health/readiness; do
+            curl -fsS -o /dev/null --max-time 20 --retry 2 --retry-delay 15 --retry-all-errors "https://$HOST$path" \
+              || { echo "::error::$path не отвечает"; exit 1; }
+          done
+      - name: Сертификат действует ещё 14 дней
+        run: |
+          end=$(echo | openssl s_client -connect "$HOST:443" -servername "$HOST" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+          echo "Сертификат до: $end"
+          [ "$(date -d "$end" +%s)" -gt "$(date -d '+14 days' +%s)" ] || { echo "::error::сертификат истекает $end"; exit 1; }
+      - name: Сообщение в Telegram
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.ALERT_TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.ALERT_TELEGRAM_CHAT_ID }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$TOKEN" ] && [ -n "$CHAT" ] || { echo "секреты Telegram не заданы — только письмо GitHub"; exit 0; }
+          curl -fsS -o /dev/null "https://api.telegram.org/bot$TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" --data-urlencode "text=🔴 Food City: прод не прошёл проверку. $RUN"
