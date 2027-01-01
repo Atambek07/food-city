@@ -108,6 +108,36 @@ describe('refresh и next', () => {
     expect(useAuth.getState().accessToken).toBeNull()
   })
 
+  it('часы устройства отстают: сервер ответил 401 — один refresh и повтор запроса', async () => {
+    const stale = fakeJwt({ role: 'COOK' }) // по часам планшета жив ещё 15 минут
+    const fresh = fakeJwt({ role: 'COOK', v: 2 })
+    useAuth.getState().setTokens(stale, 'r1')
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/core/api/auth/refresh') {
+        return new Response(JSON.stringify({ accessToken: fresh, refreshToken: 'r2' }), { status: 200 })
+      }
+      const auth = new Headers(init?.headers).get('Authorization')
+      return auth === `Bearer ${fresh}`
+        ? new Response(JSON.stringify([]), { status: 200 })
+        : new Response(JSON.stringify({ type: 'about:blank', title: 'Токен истёк', status: 401 }), { status: 401 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await api('order', '/api/kitchen/orders')).toEqual([])
+    expect(useAuth.getState().refreshToken).toBe('r2')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('401 и после refresh — ошибка, без бесконечных повторов', async () => {
+    useAuth.getState().setTokens(fakeJwt({ role: 'COOK' }), 'r1')
+    const fetchMock = vi.fn(async (url: string) => url === '/core/api/auth/refresh'
+      ? new Response('{}', { status: 401 })
+      : new Response(JSON.stringify({ type: 'about:blank', title: 'Токен истёк', status: 401 }), { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api('order', '/api/kitchen/orders')).rejects.toMatchObject({ problem: { status: 401 } })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(useAuth.getState().accessToken).toBeNull()
+  })
+
   it('публичный вызов без Authorization и без refresh', async () => {
     useAuth.getState().setTokens(fakeJwt({ role: 'COOK' }, 30), 'r1')
     const fetchMock = mockFetch({ 'GET /order/api/board': { preparing: [], ready: [] } })
