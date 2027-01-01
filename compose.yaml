@@ -119,8 +119,16 @@ services:
       # алерты в Telegram (monitoring/grafana/provisioning/alerting): с пустым токеном Grafana не стартует, поэтому заглушка
       ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-not-configured}
       ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-not-configured}
+    # Grafana превращает подставленный ${VAR} из одних цифр в число, а chatid у Telegram — строка:
+    # копируем provisioning и вписываем chat id до старта, чтобы в YAML он был строкой в кавычках
+    entrypoint:
+      - sh
+      - -c
+      - cp -r /etc/grafana/provisioning-src/. /etc/grafana/provisioning/
+        && sed -i "s|\$${ALERT_TELEGRAM_CHAT_ID}|$$ALERT_TELEGRAM_CHAT_ID|" /etc/grafana/provisioning/alerting/alerts.yml
+        && exec /run.sh
     volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning-src:ro
       - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
