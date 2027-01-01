@@ -90,7 +90,7 @@ public class DishController {
         return dishService.setAvailability(id, request.available());
     }
 
-    @Operation(operationId = "deleteDish", summary = "Удалить блюдо")
+    @Operation(operationId = "deleteDish", summary = "Удалить блюдо (входит в комбо → 409)")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
