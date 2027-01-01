@@ -2,6 +2,7 @@ package kg.foodcity.core.menu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,7 @@ import kg.foodcity.core.menu.dto.MenuResponse;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.ModifierType;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
+import kg.foodcity.core.modifier.dto.ModifierOptionResponse;
 import kg.foodcity.core.venue.VenueService;
 import kg.foodcity.core.venue.dto.VenueResponse;
 import org.junit.jupiter.api.Test;
@@ -219,6 +222,57 @@ class MenuServiceTest {
         assertThat(MenuService.containsPattern("   ")).isEqualTo("%%");
         assertThat(MenuService.containsPattern(" Лагман ")).isEqualTo("%Лагман%");
         assertThat(MenuService.tagFilter(List.of(" ", ""))).isEmpty();
+    }
+
+    /** #116: в каждой группе должно набираться minSelect вариантов не на стопе — как в расчёте корзины. */
+    @Test
+    void modifiersCanBeChosenOnlyIfEveryGroupHasEnoughAvailableOptions() {
+        assertThat(MenuService.canChooseModifiers(List.of())).isTrue();
+        assertThat(MenuService.canChooseModifiers(List.of(group(1, 1)))).as("обязательная без вариантов").isFalse();
+        assertThat(MenuService.canChooseModifiers(List.of(group(1, 1, false)))).as("единственный на стопе").isFalse();
+        assertThat(MenuService.canChooseModifiers(List.of(group(1, 1, false, true)))).isTrue();
+        assertThat(MenuService.canChooseModifiers(List.of(group(2, 2, true, false)))).as("нужно 2, доступен 1").isFalse();
+        assertThat(MenuService.canChooseModifiers(List.of(group(0, 2)))).as("необязательная без вариантов").isTrue();
+        assertThat(MenuService.canChooseModifiers(List.of(group(0, 2), group(1, 1)))).as("одна из групп").isFalse();
+    }
+
+    @Test
+    void dishWithUnchoosableGroupIsUnavailableInMenuAndSearchButStopFlagStays() {
+        Dish lagman = dish(101L, 10L, "Лагман");
+        Dish manty = dish(105L, 10L, "Манты");
+        ModifierGroupResponse empty = group(1, 1);
+        ModifierGroupResponse ok = group(1, 1, true);
+        when(venueService.findBySlug("kese")).thenReturn(venue());
+        when(categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(KESE)).thenReturn(List.of(category(10L, "Горячее")));
+        when(dishRepository.findAllByVenueIdOrderByCategoryIdAscIdAsc(KESE)).thenReturn(List.of(lagman, manty));
+        when(modifierLoader.forDishes(List.of(101L, 105L))).thenReturn(Map.of(101L, List.of(empty), 105L, List.of(ok)));
+
+        List<DishResponse> dishes = menuService.findBySlug("kese").categories().get(0).dishes();
+
+        assertThat(dishes).extracting(DishResponse::id, DishResponse::available)
+                .containsExactly(tuple(101L, false), tuple(105L, true));
+        // остальное в карточке то же: группы видны, чтобы было понятно, почему блюдо недоступно
+        assertThat(dishes.get(0).modifierGroups()).containsExactly(empty);
+        assertThat(dishes.get(0)).usingRecursiveComparison().ignoringFields("available")
+                .isEqualTo(DishResponse.from(lagman, List.of(empty)));
+        // флаг стоп-листа в БД не трогаем
+        assertThat(lagman.isAvailable()).isTrue();
+
+        when(dishRepository.search(any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(lagman), PageRequest.of(0, MenuService.PAGE_SIZE), 1));
+        when(modifierLoader.forDishes(List.of(101L))).thenReturn(Map.of(101L, List.of(empty)));
+        assertThat(menuService.search("Лагман", List.of(), 0).items().get(0).available()).isFalse();
+    }
+
+    /** Группа с minSelect и вариантами: true — вариант доступен, false — на стопе. */
+    private static ModifierGroupResponse group(int minSelect, int maxSelect, boolean... available) {
+        List<ModifierOptionResponse> options = new ArrayList<>();
+        for (int i = 0; i < available.length; i++) {
+            options.add(new ModifierOptionResponse((long) i + 1, 7L, new LocalizedText("Вариант", "Вариант"),
+                    BigDecimal.ZERO, available[i], i));
+        }
+        return new ModifierGroupResponse(7L, 101L, new LocalizedText("Соус", "Соус"), ModifierType.SINGLE, minSelect,
+                maxSelect, minSelect > 0, 0, options);
     }
 
     private static VenueResponse venue() {

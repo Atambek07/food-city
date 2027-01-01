@@ -1,5 +1,6 @@
 package kg.foodcity.core.menu;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -7,11 +8,13 @@ import static org.hamcrest.Matchers.not;
 import static kg.foodcity.core.StaffTokens.manager;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import kg.foodcity.core.TestClock;
@@ -213,6 +216,39 @@ class MenuApiTest {
                 .andExpect(jsonPath("$.categories[1].dishes[0].id").value(tea))
                 .andExpect(jsonPath("$.categories[1].dishes[0].available").value(false))
                 .andExpect(jsonPath("$.categories[2].dishes[0].available").value(true));
+    }
+
+    /**
+     * #116: обязательная группа без вариантов — блюдо в меню и в поиске недоступно (кнопка «В корзину» не сработала
+     * бы); добавили вариант — снова доступно; вариант на стопе — опять нет. Флаг стоп-листа блюда не меняется.
+     */
+    @Test
+    void dishWithRequiredGroupWithoutOptionsIsUnavailableUntilOptionIsAdded() throws Exception {
+        Long sauce = saveGroup(lagman, "Соус");
+
+        mvc.perform(get(MENU))
+                .andExpect(jsonPath("$.categories[2].dishes[0].id").value(lagman))
+                .andExpect(jsonPath("$.categories[2].dishes[0].available").value(false))
+                .andExpect(jsonPath("$.categories[2].dishes[0].modifierGroups[0].id").value(sauce))
+                .andExpect(jsonPath("$.categories[2].dishes[1].available").value(true));
+        mvc.perform(get("/api/search").param("q", "Лагман"))
+                .andExpect(jsonPath("$.items[0].id").value(lagman))
+                .andExpect(jsonPath("$.items[0].available").value(false));
+
+        String created = mvc.perform(post("/api/manage/modifier-options").with(manager(kese))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"groupId":%d,"name":{"kg":"Ачуу","ru":"Острый"},"priceDelta":"0"}""".formatted(sauce)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long spicy = ((Number) JsonPath.read(created, "$.id")).longValue();
+        mvc.perform(get(MENU)).andExpect(jsonPath("$.categories[2].dishes[0].available").value(true));
+
+        mvc.perform(patch("/api/manage/modifier-options/" + spicy + "/availability").with(manager(kese))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"available\": false}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(MENU)).andExpect(jsonPath("$.categories[2].dishes[0].available").value(false));
+        assertThat(dishRepository.findById(lagman).orElseThrow().isAvailable()).isTrue();
     }
 
     @Test

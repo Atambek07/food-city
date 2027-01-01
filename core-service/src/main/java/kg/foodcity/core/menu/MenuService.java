@@ -20,6 +20,7 @@ import kg.foodcity.core.menu.dto.MenuCategoryResponse;
 import kg.foodcity.core.menu.dto.MenuResponse;
 import kg.foodcity.core.modifier.ModifierLoader;
 import kg.foodcity.core.modifier.dto.ModifierGroupResponse;
+import kg.foodcity.core.modifier.dto.ModifierOptionResponse;
 import kg.foodcity.core.venue.VenueService;
 import kg.foodcity.core.venue.dto.VenueResponse;
 import org.springframework.data.domain.Page;
@@ -94,7 +95,7 @@ public class MenuService {
         Map<Long, List<ModifierGroupResponse>> groups =
                 modifierLoader.forDishes(found.getContent().stream().map(Dish::getId).toList());
         List<DishResponse> items = found.getContent().stream()
-                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .map(dish -> forGuest(dish, groups.getOrDefault(dish.getId(), List.of())))
                 .toList();
         return PageResponse.of(found, items);
     }
@@ -135,6 +136,27 @@ public class MenuService {
                 .toList();
     }
 
+    /**
+     * Блюдо, как его видит гость (#116). Если в какой-то группе модификаторов не набрать minSelect доступных
+     * вариантов (группу создали, а варианты не добавили; последний вариант удалили или поставили на стоп), расчёт
+     * корзины всё равно ответит «Выберите в группе … не меньше …». Такое блюдо показываем недоступным, как блюдо на
+     * стопе: гость не нажмёт «В корзину» впустую. Флаг стоп-листа в БД не меняется — менеджер доделает группу, и
+     * блюдо вернётся в меню само.
+     */
+    static DishResponse forGuest(Dish dish, List<ModifierGroupResponse> groups) {
+        DishResponse response = DishResponse.from(dish, groups);
+        return response.available() && !canChooseModifiers(groups) ? response.unavailable() : response;
+    }
+
+    /**
+     * В каждой группе есть хотя бы minSelect вариантов не на стопе — то же правило, что проверяет
+     * {@code QuoteService.pickModifiers} при расчёте корзины.
+     */
+    static boolean canChooseModifiers(List<ModifierGroupResponse> groups) {
+        return groups.stream().allMatch(group ->
+                group.options().stream().filter(ModifierOptionResponse::available).count() >= group.minSelect());
+    }
+
     /** Категории точки (sort_order, id) → их блюда (id) → группы модификаторов с вариантами. */
     private List<MenuCategoryResponse> load(Long venueId) {
         List<Category> categories = categoryRepository.findAllByVenueIdOrderBySortOrderAscIdAsc(venueId);
@@ -143,7 +165,7 @@ public class MenuService {
                 modifierLoader.forDishes(dishes.stream().map(Dish::getId).toList());
         // LinkedHashMap и toList сохраняют порядок из запроса: внутри категории блюда остаются по id
         Map<Long, List<DishResponse>> dishesByCategory = dishes.stream()
-                .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
+                .map(dish -> forGuest(dish, groups.getOrDefault(dish.getId(), List.of())))
                 .collect(Collectors.groupingBy(DishResponse::categoryId, LinkedHashMap::new, Collectors.toList()));
         return categories.stream()
                 .map(category -> MenuCategoryResponse.from(category,

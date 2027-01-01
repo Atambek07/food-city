@@ -57,4 +57,11 @@ public record DishResponse(
                 dish.getVersion(),
                 List.copyOf(modifierGroups));
     }
+
+    /** Та же карточка, но {@code available = false}: гость не может заказать блюдо (#116, меню гостя). */
+    public DishResponse unavailable() {
+        return new DishResponse(id, venueId, categoryId, name, description, ingredients, allergens, isNew,
+                isRecommended, imageUrl, price, weight, prepMinutes, tags, false, availableFrom, availableTo, version,
+                modifierGroups);
+    }
 }
