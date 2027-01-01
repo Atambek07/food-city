@@ -78,9 +78,12 @@ public class AuthService {
      * access, а смена роли или точки попадёт в новый токен.
      */
     public TokenResponse refresh(String refreshToken) {
-        Long userId = jwtService.parseRefresh(refreshToken);
-        AppUser user = userRepository.findById(userId)
+        JwtService.RefreshClaims claims = jwtService.parseRefresh(refreshToken);
+        AppUser user = userRepository.findById(claims.userId())
                 .orElseThrow(() -> new UnauthorizedException("Пользователь не найден, войдите заново"));
+        if (claims.tokenVersion() != user.getTokenVersion()) {
+            throw new UnauthorizedException("Пароль изменён, войдите заново");
+        }
         return tokens(activeOrThrow(user));
     }
 

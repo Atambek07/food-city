@@ -48,6 +48,10 @@ public class AppUser {
     @Column(nullable = false)
     private String lang = "ru";
 
+    /** Растёт при смене пароля; refresh-токен другой версии отклоняется. */
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
+
     public Long getId() {
         return id;
     }
@@ -80,8 +84,14 @@ public class AppUser {
         return passwordHash;
     }
 
+    /** Новый пароль — все выданные refresh-токены отозваны (сущность читается по полям, Hibernate этот метод не зовёт). */
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+        this.tokenVersion++;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
     }
 
     public Role getRole() {
