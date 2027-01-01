@@ -15,7 +15,7 @@ import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.dish.DishSchedule;
 import kg.foodcity.core.dish.dto.DishResponse;
-import kg.foodcity.core.menu.dto.DishPageResponse;
+import kg.foodcity.core.common.PageResponse;
 import kg.foodcity.core.menu.dto.MenuCategoryResponse;
 import kg.foodcity.core.menu.dto.MenuResponse;
 import kg.foodcity.core.modifier.ModifierLoader;
@@ -88,7 +88,7 @@ public class MenuService {
      * @param tags коды тегов ({@code spicy}, {@code vegetarian}); пустые значения и повторы отбрасываем
      * @param page номер страницы с 0 (проверен в контроллере)
      */
-    public DishPageResponse search(String q, List<String> tags, int page) {
+    public PageResponse<DishResponse> search(String q, List<String> tags, int page) {
         Page<Dish> found = dishRepository.search(containsPattern(q), tagFilter(tags), LocalTime.now(clock),
                 PageRequest.of(page, PAGE_SIZE));
         Map<Long, List<ModifierGroupResponse>> groups =
@@ -96,7 +96,7 @@ public class MenuService {
         List<DishResponse> items = found.getContent().stream()
                 .map(dish -> DishResponse.from(dish, groups.getOrDefault(dish.getId(), List.of())))
                 .toList();
-        return DishPageResponse.from(found, items);
+        return PageResponse.of(found, items);
     }
 
     /**

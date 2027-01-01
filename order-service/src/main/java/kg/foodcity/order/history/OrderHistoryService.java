@@ -6,6 +6,7 @@ import java.util.Map;
 import kg.foodcity.order.order.Order;
 import kg.foodcity.order.order.OrderNumberService;
 import kg.foodcity.order.order.OrderRepository;
+import kg.foodcity.order.common.PageResponse;
 import kg.foodcity.order.order.dto.StaffOrderResponse;
 import kg.foodcity.order.payment.PaymentRepository;
 import org.springframework.data.domain.Page;
@@ -35,7 +36,7 @@ public class OrderHistoryService {
     }
 
     @Transactional(readOnly = true)
-    public OrderPageResponse find(OrderFilter filter, int page, int size) {
+    public PageResponse<StaffOrderResponse> find(OrderFilter filter, int page, int size) {
         PageRequest request = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_SIZE),
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         Page<Order> found = orders.findAll(OrderSpecs.of(filter), request);
@@ -46,6 +47,6 @@ public class OrderHistoryService {
         }
         List<StaffOrderResponse> items = found.map(o ->
                 StaffOrderResponse.from(o, numbers.format(o.getNumber()), paymentIds.get(o.getId()))).getContent();
-        return new OrderPageResponse(items, found.getNumber(), found.getTotalPages(), found.getTotalElements());
+        return PageResponse.of(found, items);
     }
 }

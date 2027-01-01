@@ -7,7 +7,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import kg.foodcity.core.menu.dto.DishPageResponse;
+import kg.foodcity.core.common.PageResponse;
+import kg.foodcity.core.dish.dto.DishResponse;
 import kg.foodcity.core.menu.dto.MenuResponse;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,7 +47,7 @@ public class MenuController {
     @Operation(operationId = "searchDishes",
             summary = "Поиск блюд во всех точках: по названию KG/RU и тегам (все теги сразу), 20 на страницу")
     @GetMapping("/api/search")
-    public DishPageResponse search(
+    public PageResponse<DishResponse> search(
             @Parameter(description = "Текст в названии блюда, без учёта регистра")
             @RequestParam(required = false) @Size(max = 100, message = "Текст поиска — не длиннее 100 символов")
             String q,

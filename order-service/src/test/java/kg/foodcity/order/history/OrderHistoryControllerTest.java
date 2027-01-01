@@ -13,11 +13,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import kg.foodcity.order.TestJwt;
+import kg.foodcity.order.common.PageResponse;
 import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.i18n.ErrorTexts;
 import kg.foodcity.order.common.security.OwnershipGuard;
 import kg.foodcity.order.common.security.SecurityConfig;
 import kg.foodcity.order.order.OrderStatus;
+import kg.foodcity.order.order.dto.StaffOrderResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -35,7 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @EnableConfigurationProperties(AppProperties.class)
 class OrderHistoryControllerTest {
 
-    private static final OrderPageResponse EMPTY = new OrderPageResponse(List.of(), 0, 0, 0);
+    private static final PageResponse<StaffOrderResponse> EMPTY = new PageResponse<>(List.of(), 0, 0, 0);
 
     @Autowired
     MockMvc mvc;
