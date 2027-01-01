@@ -1,0 +1,104 @@
+# Алерты Food City (Grafana Alerting, читается из файла при старте). Уведомления — в Telegram: ALERT_TELEGRAM_BOT_TOKEN и
+# ALERT_TELEGRAM_CHAT_ID из .env (docs/settings.md); без них правила видны в Grafana → Alerting, но не доходят. Падение всей ВМ отсюда не видно — его ловит внешняя проверка
+# .github/workflows/uptime.yml. Знак доллара в этом файле — только у переменных окружения: Grafana подставляет их сама.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: food-city
+    folder: Food City
+    interval: 1m
+    rules:
+      - uid: fc-service-down
+        title: Сервис не отвечает
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ index .Labels "job" }} не отвечает Prometheus уже 2 минуты'
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 600, to: 0}
+            model: {refId: A, instant: true, expr: 'up{job=~"core-service|order-service"}'}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [1]}}]}
+
+      - uid: fc-5xx
+        title: Много ошибок 5xx
+        condition: C
+        for: 5m
+        # нет ни одной 5xx — у деления нет рядов, это норма; меньше 5 ошибок за 5 минут (503 Telegram без ключей) — не тревога
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ index .Labels "application" }}: больше 5% запросов заканчиваются ошибкой сервера'
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (application) (rate(http_server_requests_seconds_count{status=~"5..",uri!~"/actuator.*"}[5m])) / sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m])) and on (application) sum by (application) (increase(http_server_requests_seconds_count{status=~"5..",uri!~"/actuator.*"}[5m])) >= 5'
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [0.05]}}]}
+
+      - uid: fc-db-pool
+        title: Запросы ждут соединение с БД
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ index .Labels "application" }}: запросы 5 минут ждут свободное соединение с базой'
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 600, to: 0}
+            model: {refId: A, instant: true, expr: 'max by (application) (hikaricp_connections_pending)'}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [0]}}]}
+
+      - uid: fc-disk
+        title: Мало места на диске
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: 'На диске сервера свободно меньше 15%: скоро перестанут писаться бэкапы и база'
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 600, to: 0}
+            model: {refId: A, instant: true, expr: 'min(disk_free_bytes / disk_total_bytes)'}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [0.15]}}]}
+
+contactPoints:
+  - orgId: 1
+    name: telegram
+    receivers:
+      - uid: fc-telegram
+        type: telegram
+        settings:
+          bottoken: ${ALERT_TELEGRAM_BOT_TOKEN}
+          chatid: ${ALERT_TELEGRAM_CHAT_ID}
+
+policies:
+  - orgId: 1
+    receiver: telegram
+    group_by: [alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
