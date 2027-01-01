@@ -33,7 +33,17 @@ d = json.load(sys.stdin)
 ids = [u[\"message\"][\"chat\"][\"id\"] for u in d.get(\"result\", []) if u.get(\"message\", {}).get(\"chat\", {}).get(\"type\") == \"private\"]
 print(ids[-1] if ids else \"\")" <<< "$updates")
 fi
-[ -n "$CHAT" ] || { echo "Нет сообщений боту: напишите @$USERNAME любое сообщение и запустите снова" >&2; exit 1; }
+if [ -z "$CHAT" ]; then
+  # почему пусто: webhook, чужой опрос (сообщения уже забраны) или просто нет сообщений — без токена в выводе
+  api getWebhookInfo | python3 -c "
+import json, sys
+r = json.load(sys.stdin)[\"result\"]
+print(\"webhook:\", r.get(\"url\") or \"нет\", \"| в очереди:\", r.get(\"pending_update_count\"),
+      \"| ошибка:\", r.get(\"last_error_message\") or \"нет\")" >&2 || true
+  echo "Нет сообщений боту в очереди. Напишите @$USERNAME любое сообщение и сразу запустите снова;" >&2
+  echo "если опять пусто — их забирает другой процесс с этим токеном. Тогда: FC_CHAT_ID=<ваш id> ops/telegram-connect.sh" >&2
+  exit 1
+fi
 cd ~/food-city
 cp .env ".env.bak.$(date +%Y%m%d%H%M%S)"
 set_var() { grep -v "^$1=" .env > .env.tmp || true; printf "%s=%s\n" "$1" "$2" >> .env.tmp; mv .env.tmp .env; }
