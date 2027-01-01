@@ -1,3 +1,25 @@
+<p align="center"><img src="docs/assets/banner.png" alt="Food City — заказы, кухня, зал, касса, бронь и доставка фуд-холла в одной системе"></p>
+
+<p align="center">
+  <a href="https://github.com/Atambek07/food-city/actions/workflows/ci.yml"><img src="https://github.com/Atambek07/food-city/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Atambek07/food-city/actions/workflows/e2e.yml"><img src="https://github.com/Atambek07/food-city/actions/workflows/e2e.yml/badge.svg?branch=main" alt="E2E"></a>
+  <img src="https://img.shields.io/badge/Java-21-b07219?logo=openjdk&logoColor=white" alt="Java 21">
+  <img src="https://img.shields.io/badge/Spring%20Boot-3.5-6db33f?logo=springboot&logoColor=white" alt="Spring Boot 3.5">
+  <img src="https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white" alt="React 19">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/Docker-Compose-2496ed?logo=docker&logoColor=white" alt="Docker Compose">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-%D0%B2%D1%81%D0%B5%20%D0%BF%D1%80%D0%B0%D0%B2%D0%B0%20%D0%B7%D0%B0%D1%89%D0%B8%D1%89%D0%B5%D0%BD%D1%8B-761e37" alt="Лицензия: все права защищены"></a>
+</p>
+
+<p align="center">
+  <a href="https://foodcity-kg.denmarkeast.cloudapp.azure.com"><b>Открыть стенд</b></a> ·
+  <a href="#-в-действии">В действии</a> ·
+  <a href="#-быстрый-старт">Быстрый старт</a> ·
+  <a href="docs/README.md">Документация</a> ·
+  <a href="docs/api.md">API</a> ·
+  <a href="CHANGELOG.md">Изменения</a>
+</p>
+
 # Food City — система ресторана для фуд-холла
 
 Учебный проект (СРС, курс Java): единая система фуд-холла **Food City** в Бишкеке — самого большого халал
@@ -24,21 +46,35 @@
 
 ---
 
-## Содержание
+## 🎬 В действии
 
-- [Возможности по ролям](#возможности-по-ролям)
-- [Быстрый старт](#быстрый-старт)
-- [Как это работает: сквозные сценарии](#как-это-работает-сквозные-сценарии)
-- [Экраны](#экраны)
-- [Архитектура](#архитектура)
-- [Стек](#стек)
-- [Структура репозитория](#структура-репозитория)
-- [Тесты](#тесты)
-- [Мониторинг и API](#мониторинг-и-api)
-- [Документация](#документация)
-- [Команда](#команда)
+**Повар принимает заказ — статус у гостя меняется сразу**, без перезагрузки (STOMP поверх WebSocket):
 
-## Возможности по ролям
+![Кухня и гость в реальном времени](docs/demo/demo-live.gif)
+
+| Заказ и оплата через учебный банк | Бронь стола |
+|---|---|
+| <img src="docs/demo/demo-order.gif" width="300" alt="Заказ доставки и оплата"> | <img src="docs/demo/demo-booking.gif" width="300" alt="Бронь стола"> |
+
+---
+
+## 📑 Содержание
+
+- [В действии](#-в-действии)
+- [Возможности по ролям](#-возможности-по-ролям)
+- [Быстрый старт](#-быстрый-старт)
+- [Как это работает: сквозные сценарии](#-как-это-работает-сквозные-сценарии)
+- [Экраны](#-экраны)
+- [Архитектура](#-архитектура)
+- [Стек](#-стек)
+- [Структура репозитория](#-структура-репозитория)
+- [Тесты](#-тесты)
+- [Мониторинг и API](#-мониторинг-и-api)
+- [Документация](#-документация)
+- [Команда](#-команда)
+- [Лицензия](#-лицензия)
+
+## 👥 Возможности по ролям
 
 | Роль | Код | Что делает | Руководство |
 |---|---|---|---|
@@ -54,7 +90,7 @@
 
 Полная матрица прав — [docs/roles.md](docs/roles.md).
 
-## Быстрый старт
+## 🚀 Быстрый старт
 
 Нужен Docker с Compose 2.24+.
 
@@ -82,7 +118,7 @@ docker compose up --build
 
 Разработка без Docker, прод на VPS с HTTPS, Cloudflare Tunnel — [docs/deployment.md](docs/deployment.md).
 
-## Как это работает: сквозные сценарии
+## 🔄 Как это работает: сквозные сценарии
 
 ### Заказ за столом
 
@@ -120,7 +156,7 @@ docker compose up --build
 
 Все статусы, переходы и правила — [docs/business-logic.md](docs/business-logic.md).
 
-## Экраны
+## 📱 Экраны
 
 ### Гость
 
@@ -160,7 +196,7 @@ docker compose up --build
 
 Все 70+ скриншотов с описанием каждого экрана — в [руководствах](docs/README.md#для-пользователей-как-работать-с-системой).
 
-## Архитектура
+## 🧱 Архитектура
 
 ```
 Браузер (React SPA, PWA)
@@ -185,7 +221,7 @@ core_db (PostgreSQL 16)                                   order_db (PostgreSQL 1
 
 Подробно — [docs/architecture.md](docs/architecture.md).
 
-## Стек
+## 🧰 Стек
 
 | Слой | Технологии |
 |---|---|
@@ -194,7 +230,7 @@ core_db (PostgreSQL 16)                                   order_db (PostgreSQL 1
 | Тесты | JUnit 5, Mockito, MockMvc, Testcontainers, JaCoCo ≥ 70 %; Vitest + Testing Library; Playwright |
 | Инфраструктура | Docker Compose, Caddy (HTTPS), nginx, Prometheus, Grafana, GitHub Actions |
 
-## Структура репозитория
+## 📂 Структура репозитория
 
 ```
 core-service/   Spring Boot :8081 — kg.foodcity.core (эталон модуля — venue/)
@@ -207,7 +243,7 @@ docs/           документация и скриншоты
 compose.yaml    локальный стек · compose.prod.yaml + Caddyfile — прод
 ```
 
-## Тесты
+## ✅ Тесты
 
 ```bash
 cd core-service && mvn verify
@@ -221,7 +257,7 @@ cd frontend && npm ci && npm test && npm run e2e
 Testcontainers и требует покрытие ≥ 70 %. CI (GitHub Actions) гоняет всё на каждый PR.
 Подробно — [docs/testing.md](docs/testing.md).
 
-## Мониторинг и API
+## 📈 Мониторинг и API
 
 | Grafana | Swagger (order-service) |
 |---|---|
@@ -234,7 +270,7 @@ Testcontainers и требует покрытие ≥ 70 %. CI (GitHub Actions) 
 
 Подробно — [docs/operations.md](docs/operations.md).
 
-## Документация
+## 📚 Документация
 
 | Раздел | Что внутри |
 |---|---|
@@ -247,11 +283,18 @@ Testcontainers и требует покрытие ≥ 70 %. CI (GitHub Actions) 
 | [Разработка](docs/development.md) · [Тестирование](docs/testing.md) | как устроен код и как его проверять |
 | [Развёртывание](docs/deployment.md) · [Эксплуатация](docs/operations.md) | запуск, прод, мониторинг, бэкапы |
 | [ЛР 3–10](docs/labs.md) | соответствие требованиям лабораторных работ |
+| [Как вносить изменения](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md) | порядок работы, отчёт об уязвимости, история этапов |
 
-## Команда
+## 🤝 Команда
 
 | Участник | Что делал |
 |---|---|
 | Атамбек | архитектура и ТЗ, order-service (заказы, кухня, касса, оплата и учебный банк, уведомления, зал, отчёты), бронь в core, фронтенд, деплой, ревью |
 | Бекболот | модули core: залы и столы с QR, категории и блюда, модификаторы, публичное меню и поиск, стоп-лист, часы работы, курьеры, баннеры, демо-меню |
 | Бегимай | меню Food City из фото в таблицу KG/RU, тест-кейсы всех сценариев и прав ролей, тестирование |
+
+## 📜 Лицензия
+
+© 2026–2027 команда Food City (Атамбек, Бекболот, Бегимай). Все права защищены — см. [LICENSE](LICENSE).
+Код открыт для просмотра и оценки учебной работы; копирование и использование — только с письменного
+разрешения авторов. Название, меню и фирменный стиль Food City принадлежат заведению.
