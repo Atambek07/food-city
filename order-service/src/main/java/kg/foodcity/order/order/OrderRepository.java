@@ -25,6 +25,9 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     Optional<Order> findByPublicToken(String publicToken);
 
+    /** Заказы подписок Telegram-чата для {@code /status} (их не больше 20 — лимит чата). */
+    List<Order> findByPublicTokenInOrderByIdDesc(Collection<String> publicTokens);
+
     Optional<Order> findByIdempotencyKey(String idempotencyKey);
 
     /** Последний предзаказ брони (AT-10b): живой, а если все отменены — последний отменённый. */

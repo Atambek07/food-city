@@ -10,6 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
@@ -51,8 +54,15 @@ public class TelegramSender {
             return;
         }
         try {
-            telegram.execute(SendMessage.builder().chatId(String.valueOf(message.chatId())).text(message.text())
-                    .build());
+            SendMessage.SendMessageBuilder<?, ?> send = SendMessage.builder().chatId(String.valueOf(message.chatId()))
+                    .text(message.text());
+            if (!message.buttons().isEmpty()) {
+                send.replyMarkup(InlineKeyboardMarkup.builder().keyboard(message.buttons().stream()
+                        .map(b -> new InlineKeyboardRow(InlineKeyboardButton.builder().text(b.text()).url(b.url())
+                                .build()))
+                        .toList()).build());
+            }
+            telegram.execute(send.build());
         } catch (TelegramApiRequestException e) {
             Integer code = e.getErrorCode();
             if (code != null && code == 403) {

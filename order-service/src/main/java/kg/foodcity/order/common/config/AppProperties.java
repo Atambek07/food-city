@@ -43,6 +43,7 @@ public record AppProperties(
     }
 
     /** Telegram-бот: без токена выключен; username — имя бота без @ для ссылки t.me. */
-    public record Telegram(String token, String username) {
+    /** {@code siteUrl} — адрес сайта для кнопки «Открыть заказ» (только https: Telegram не принимает localhost). */
+    public record Telegram(String token, String username, String siteUrl) {
     }
 }

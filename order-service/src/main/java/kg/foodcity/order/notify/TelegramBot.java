@@ -1,5 +1,7 @@
 package kg.foodcity.order.notify;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import kg.foodcity.order.order.Lang;
@@ -26,6 +28,8 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
     /** Токен — base64url 32 символа (common.yaml {@code Token}); у брони префикс {@code r_}. */
     private static final Pattern START = Pattern.compile("^/start(?:@\\w+)?\\s+(r_)?([A-Za-z0-9_-]{32})\\s*$");
     private static final Pattern STOP = Pattern.compile("^/stop(?:@\\w+)?\\s*$");
+    private static final Pattern STATUS = Pattern.compile("^/status(?:@\\w+)?\\s*$");
+    private static final Pattern HELP = Pattern.compile("^/help(?:@\\w+)?\\s*$");
 
     /**
      * Подписок на один чат не больше 20: гостю хватит с запасом (заказы и брони за месяц), а таблицу не забить
@@ -39,14 +43,16 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
     private final TgSubscriptionRepository subscriptions;
     private final TelegramTexts texts;
     private final ApplicationEventPublisher events;
+    private final TgOrderButton orderButton;
 
     TelegramBot(OrderRepository orders, OrderNumberService numbers, TgSubscriptionRepository subscriptions,
-            TelegramTexts texts, ApplicationEventPublisher events) {
+            TelegramTexts texts, ApplicationEventPublisher events, TgOrderButton orderButton) {
         this.orders = orders;
         this.numbers = numbers;
         this.subscriptions = subscriptions;
         this.texts = texts;
         this.events = events;
+        this.orderButton = orderButton;
     }
 
     @Override
@@ -64,6 +70,11 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
         if (STOP.matcher(message.getText()).matches()) {
             subscriptions.deleteByChat(chatId);
             reply = texts.get(userLang, "tg.stop.ok");
+        } else if (STATUS.matcher(message.getText()).matches()) {
+            events.publishEvent(status(chatId, userLang));
+            return;
+        } else if (HELP.matcher(message.getText()).matches()) {
+            reply = texts.get(userLang, "tg.help");
         } else if (!start.matches()) {
             reply = texts.get(userLang, "tg.start.help");
         } else if (start.group(1) != null) {
@@ -81,6 +92,37 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
             }
         }
         events.publishEvent(new TgMessage(chatId, reply));
+    }
+
+    /**
+     * {@code /status}: заказы, на которые подписан чат (свежие сверху), и сколько броней с уведомлениями. Статус брони
+     * живёт в core — здесь только их число. Язык — Telegram гостя: в чате могут быть заказы на разных языках.
+     */
+    private TgMessage status(long chatId, Lang lang) {
+        List<String> orderTokens = subscriptions.findTokens(chatId, TgSubscription.SubjectType.ORDER);
+        int reservations = subscriptions.findTokens(chatId, TgSubscription.SubjectType.RESERVATION).size();
+        if (orderTokens.isEmpty() && reservations == 0) {
+            return new TgMessage(chatId, texts.get(lang, "tg.status.none"));
+        }
+        StringBuilder reply = new StringBuilder();
+        List<TgMessage.Button> buttons = new ArrayList<>();
+        List<Order> found = orderTokens.isEmpty() ? List.of() : orders.findByPublicTokenInOrderByIdDesc(orderTokens);
+        if (!found.isEmpty()) {
+            reply.append(texts.get(lang, "tg.status.title"));
+            for (Order order : found) {
+                String number = numbers.format(order.getNumber());
+                reply.append('\n').append(texts.get(lang, "tg.status.line", number,
+                        texts.get(lang, "tg.status." + order.getStatus().name())));
+                TgMessage.Button button = orderButton.forOrder(lang, number, order.getPublicToken());
+                if (button != null) {
+                    buttons.add(button);
+                }
+            }
+        }
+        if (reservations > 0) {
+            reply.append(reply.isEmpty() ? "" : "\n\n").append(texts.get(lang, "tg.status.reservations", reservations));
+        }
+        return new TgMessage(chatId, reply.toString(), buttons);
     }
 
     /** false — лимит чата исчерпан (повторная подписка на тот же токен проходит всегда). */

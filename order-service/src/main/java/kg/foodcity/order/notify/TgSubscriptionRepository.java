@@ -22,6 +22,9 @@ public interface TgSubscriptionRepository extends JpaRepository<TgSubscription, 
 
     long countByChatId(long chatId);
 
+    @Query("select s.subjectToken from TgSubscription s where s.chatId = :chatId and s.subjectType = :type")
+    List<String> findTokens(long chatId, TgSubscription.SubjectType type);
+
     boolean existsBySubjectTypeAndSubjectTokenAndChatId(TgSubscription.SubjectType type, String token, long chatId);
 
     /** {@code /stop} и «бот заблокирован» (403): чат больше ничего не получает. */
