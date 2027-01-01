@@ -1,0 +1,38 @@
+name: Ошибка
+description: Что-то работает не так, как описано в документации
+title: "fix: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Об уязвимостях — не здесь, а по [SECURITY.md](../blob/main/SECURITY.md)."
+  - type: dropdown
+    id: role
+    attributes:
+      label: Где
+      options: [Гость (меню, заказ, оплата), Гость за столом по QR, Бронь, Кухня или табло, Официант, Касса, «Зал» администратора этажа, Менеджер точки, Администратор, API или сервер, Другое]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги
+      placeholder: "1. Открыть /v/kese\n2. Добавить «Лагман»\n3. …"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидалось и что произошло
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Где воспроизводится
+      placeholder: "стенд / локально; телефон или браузер; язык KG или RU"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Скриншоты, номер заказа, id запроса (X-Request-Id)
+      description: Без паролей и личных данных гостей.
