@@ -1,5 +1,12 @@
 package kg.foodcity.order.notify;
 
+import java.util.List;
+import java.util.stream.Stream;
+import kg.foodcity.order.order.Lang;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
+import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands;
+import org.telegram.telegrambots.meta.api.objects.commands.BotCommand;
 import java.time.Duration;
 import kg.foodcity.order.common.config.AppProperties;
 import okhttp3.OkHttpClient;
@@ -55,6 +62,32 @@ class TelegramConfig {
                 .readTimeout(Duration.ofSeconds(10))
                 .build();
         return new OkHttpTelegramClient(http, token);
+    }
+
+    /**
+     * Меню команд бота на двух языках (русский по умолчанию, кыргызский — у кого Telegram на кыргызском): список в
+     * коде, а не только в @BotFather, чтобы не расходился с тем, что бот умеет. Ошибка — только в лог.
+     */
+    @Bean
+    @Conditional(TelegramEnabled.class)
+    ApplicationListener<ApplicationReadyEvent> telegramCommands(TelegramClient client, TelegramTexts texts,
+            AppProperties app) {
+        return event -> {
+            for (Lang lang : Lang.values()) {
+                List<BotCommand> commands = Stream.of("status", "help", "stop")
+                        .map(c -> new BotCommand(c, texts.get(lang, "tg.command." + c))).toList();
+                SetMyCommands.SetMyCommandsBuilder<?, ?> request = SetMyCommands.builder().commands(commands);
+                if (lang == Lang.kg) {
+                    request.languageCode("ky");
+                }
+                try {
+                    client.execute(request.build());
+                } catch (Exception e) {
+                    log.warn("Telegram: меню команд ({}) не обновлено: {}", lang,
+                            TelegramSender.describe(e, app.telegram().token()));
+                }
+            }
+        };
     }
 
     /**

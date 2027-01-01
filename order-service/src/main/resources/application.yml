@@ -61,6 +61,7 @@ app:
   telegram:
     token: ${TELEGRAM_BOT_TOKEN:}
     username: ${TELEGRAM_BOT_USERNAME:}
+    site-url: ${FRONTEND_ORIGIN:http://localhost:5173}
   # Анонимные заказы с одного IP в минуту (аудит 2027-01-01): доставку «наличными» нельзя размножить скриптом → 429.
   # Официант, кассир и админ — без лимита (в зале все за одним Wi-Fi)
   rate-limit:

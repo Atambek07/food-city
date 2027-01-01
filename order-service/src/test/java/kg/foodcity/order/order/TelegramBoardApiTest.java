@@ -44,6 +44,7 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.chat.Chat;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
@@ -101,6 +102,34 @@ class TelegramBoardApiTest extends OrderApiTestBase {
                 .containsEntry("chat_id", CHAT);
         assertThat(count()).as("повторный /start не дублирует").isEqualTo(1);
         verify(telegramClient, timeout(3000).times(2)).execute(sent("F-0001 буйрутмасына жазылдыңыз"));
+    }
+
+    @Test
+    void statusListsSubscribedOrdersAndReservationsAndHelpListsCommands() throws Exception {
+        bot.consume(update("/status"));
+        verify(telegramClient, timeout(3000)).execute(sent("Подписок нет"));
+
+        String token = token(order("ru"));
+        bot.consume(update("/start " + token));
+        bot.consume(update("/start r_" + "G".repeat(32)));
+        bot.consume(update("/status"));
+        verify(telegramClient, timeout(3000)).execute(sentWithButton("F-0001 — готовится",
+                "https://foodcity.test/o/" + token));
+        verify(telegramClient, timeout(3000)).execute(sent("Брони с уведомлениями: 1"));
+
+        bot.consume(update("/help"));
+        verify(telegramClient, timeout(3000)).execute(sent("/status — статус"));
+    }
+
+    @Test
+    void cancelledOrderIsReportedWithOrderButton() throws Exception {
+        long id = id(order("ru"));
+        bot.consume(update("/start " + token(id)));
+        mvc.perform(post("/api/cashier/orders/{id}/cancel", id).header("Authorization", "Bearer " + CASHIER)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Гость ушёл\"}"))
+                .andExpect(status().isOk());
+        verify(telegramClient, timeout(3000)).execute(sentWithButton("F-0001 отменён",
+                "https://foodcity.test/o/" + token(id)));
     }
 
     @Test
@@ -302,6 +331,13 @@ class TelegramBoardApiTest extends OrderApiTestBase {
 
     private static SendMessage sent(String fragment) {
         return argThat(m -> m != null && m.getChatId().equals(String.valueOf(CHAT)) && m.getText().contains(fragment));
+    }
+
+    /** Текст и инлайн-кнопка со ссылкой на страницу заказа. */
+    private static SendMessage sentWithButton(String fragment, String url) {
+        return argThat(m -> m != null && m.getChatId().equals(String.valueOf(CHAT)) && m.getText().contains(fragment)
+                && m.getReplyMarkup() instanceof InlineKeyboardMarkup keyboard && keyboard.getKeyboard().stream()
+                        .flatMap(java.util.Collection::stream).anyMatch(button -> url.equals(button.getUrl())));
     }
 
     private static Update update(String text) {

@@ -31,14 +31,16 @@ class TelegramNotifier {
     private final TgSubscriptionRepository subscriptions;
     private final TelegramTexts texts;
     private final ApplicationEventPublisher events;
+    private final TgOrderButton orderButton;
 
     TelegramNotifier(OrderRepository orders, OrderNumberService numbers, TgSubscriptionRepository subscriptions,
-            TelegramTexts texts, ApplicationEventPublisher events) {
+            TelegramTexts texts, ApplicationEventPublisher events, TgOrderButton orderButton) {
         this.orders = orders;
         this.numbers = numbers;
         this.subscriptions = subscriptions;
         this.texts = texts;
         this.events = events;
+        this.orderButton = orderButton;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -50,7 +52,8 @@ class TelegramNotifier {
                 return;
             }
             List<Long> chats = subscriptions.findChatIds(TgSubscription.SubjectType.ORDER, order.getPublicToken());
-            chats.forEach(chatId -> events.publishEvent(new TgMessage(chatId, text)));
+            List<TgMessage.Button> buttons = orderButton.forOrder(order.getLang(), order.getPublicToken());
+            chats.forEach(chatId -> events.publishEvent(new TgMessage(chatId, text, buttons)));
         } catch (RuntimeException e) {
             log.error("Telegram: не удалось собрать уведомление заказа {}", event.orderId(), e);
         }
@@ -60,7 +63,12 @@ class TelegramNotifier {
         Lang lang = order.getLang();
         String number = numbers.format(order.getNumber());
         if (event.venueOrderId() == null) {
-            return "OUT_FOR_DELIVERY".equals(event.toStatus()) ? texts.get(lang, "tg.order.out", number) : null;
+            return switch (event.toStatus()) {
+                case "OUT_FOR_DELIVERY" -> texts.get(lang, "tg.order.out", number);
+                case "CANCELLED" -> texts.get(lang, "tg.order.cancelled", number);
+                case "COMPLETED" -> texts.get(lang, "tg.order.completed", number);
+                default -> null;
+            };
         }
         VenueOrder venueOrder = order.getVenueOrders().stream()
                 .filter(v -> v.getId().equals(event.venueOrderId())).findFirst().orElseThrow();
