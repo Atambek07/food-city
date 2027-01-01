@@ -2,6 +2,7 @@ package kg.foodcity.order.common.security;
 
 import jakarta.servlet.Filter;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import javax.crypto.spec.SecretKeySpec;
 import kg.foodcity.order.common.config.AppProperties;
 import kg.foodcity.order.common.logging.RequestLogFilter;
@@ -103,7 +104,11 @@ public class SecurityConfig {
                         .accessDeniedHandler(forbidden))
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .addFilterBefore(new InternalKeyFilter(internalKey, resolver), BearerTokenAuthenticationFilter.class)
-                .addFilterAfter(rememberUserForLog(), BearerTokenAuthenticationFilter.class);
+                .addFilterAfter(rememberUserForLog(), BearerTokenAuthenticationFilter.class)
+                // после проверки токена: сотрудникам в зале лимит не нужен. Окну в минуту хватает системных часов — так
+                // SecurityConfig не тянет бин Clock в срезы @WebMvcTest
+                .addFilterAfter(new OrderRateLimitFilter(app.rateLimit().ordersPerMinute(), Clock.systemUTC(), resolver),
+                        BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -26,7 +27,8 @@ public record AppProperties(
         @NotBlank @Pattern(regexp = "https?://.+") String coreUrl,
         @Valid @NotNull Bank bank,
         @Valid @NotNull Push push,
-        @Valid @NotNull Telegram telegram) {
+        @Valid @NotNull Telegram telegram,
+        @Valid @NotNull RateLimit rateLimit) {
 
     /** Учебный банк: ключ подписи callback (длину проверяет Hmac.requireKey там, где банк включён). */
     public record Bank(String hmacSecret) {
@@ -34,6 +36,10 @@ public record AppProperties(
 
     /** Web Push: VAPID-ключи base64url; пусто — выключен. subject — адрес сайта. */
     public record Push(String publicKey, String privateKey, String subject) {
+    }
+
+    /** Анонимных заказов с одного IP в минуту → больше — 429 (OrderRateLimitFilter). */
+    public record RateLimit(@Positive int ordersPerMinute) {
     }
 
     /** Telegram-бот: без токена выключен; username — имя бота без @ для ссылки t.me. */

@@ -25,7 +25,8 @@ class AppPropertiesTest {
                     "app.push.private-key=",
                     "app.push.subject=http://localhost:5173",
                     "app.telegram.token=",
-                    "app.telegram.username=foodcity_test_bot");
+                    "app.telegram.username=foodcity_test_bot",
+                    "app.rate-limit.orders-per-minute=10");
 
     @Test
     void validValuesAreBound() {

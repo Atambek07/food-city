@@ -48,6 +48,7 @@ class CoreServiceHealthIndicatorTest {
     private static CoreServiceHealthIndicator indicator(String url) {
         return new CoreServiceHealthIndicator(RestClient.builder(), new AppProperties(
                 "test-only-jwt-secret-at-least-32-bytes-long", "test-only-internal-key", url,
-                new AppProperties.Bank(""), new AppProperties.Push("", "", ""), new AppProperties.Telegram("", "")));
+                new AppProperties.Bank(""), new AppProperties.Push("", "", ""), new AppProperties.Telegram("", ""),
+                new AppProperties.RateLimit(10)));
     }
 }
