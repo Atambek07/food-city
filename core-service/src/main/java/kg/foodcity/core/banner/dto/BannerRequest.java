@@ -39,8 +39,11 @@ public record BannerRequest(
     /**
      * Только http(s) и пути своего сайта (BK-11a). Фронт кладёт ссылку в {@code href} и {@code src}:
      * {@code javascript:} или {@code data:} там выполнили бы чужой код в браузере гостя (XSS).
+     * Путь — один {@code /}, за ним не {@code /} и не {@code \} (#120): {@code //evil.example} и
+     * {@code /\evil.example} браузер открывает как чужой сайт. Табуляции нет нигде: браузер выбрасывает её из
+     * ссылки, и {@code /<tab>/evil.example} стал бы тем же {@code //evil.example}.
      */
-    static final String URL_PATTERN = "^(https?://|/).*";
+    static final String URL_PATTERN = "^(?!.*\\t)(https?://|/(?![/\\\\])).*";
 
     static final String URL_MESSAGE = "Ссылка должна начинаться с http://, https:// или /";
 }

@@ -203,7 +203,12 @@ class BannerApiTest {
                 // схема в любом регистре и с пробелом впереди — браузер всё равно выполнит её
                 "JavaScript:alert(1)",
                 " javascript:alert(1)",
-                "data:text/html,<script>alert(1)</script>"};
+                "data:text/html,<script>alert(1)</script>",
+                // #120: браузер открывает их как чужой сайт; строки идут в JSON как есть, поэтому \\ — это один \
+                "//evil.example",
+                "/\\\\evil.example",
+                // \t в JSON — табуляция: браузер её выбрасывает, и получилось бы //evil.example
+                "/\\t/evil.example"};
 
         for (String bad : badUrls) {
             for (String field : List.of("imageUrl", "link")) {
@@ -224,6 +229,15 @@ class BannerApiTest {
         assertThat(saved.getLink()).isEqualTo("/promo/ny");
     }
 
+    // текст ошибки — в константе URL_MESSAGE, а ErrorTextsCoverageTest ищет только литералы: перевод проверяем здесь
+    @Test
+    void linkErrorIsInKyrgyzForKgRequest() throws Exception {
+        send(post(URL).header("Accept-Language", "kg"), admin(), banner("https://example.com/a.jpg", "//evil.example"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("link"))
+                .andExpect(jsonPath("$.errors[0].message").value("Шилтеме http://, https:// же / менен башталышы керек"));
+    }
+
     @Test
     void httpHttpsAndSitePathsPassAndLinkMayBeNull() throws Exception {
         long id = create(null);
@@ -231,7 +245,8 @@ class BannerApiTest {
         String[][] goodUrls = {
                 {"https://example.com/a.jpg", "https://example.com/promo"},
                 {"http://example.com/a.jpg", "http://example.com/promo"},
-                {"/files/banners/ny.jpg", "/promo/ny"}};
+                {"/files/banners/ny.jpg", "/promo/ny"},
+                {"/files/banners/ny.jpg", "/v/kese"}};
 
         for (String[] urls : goodUrls) {
             send(post(URL), admin(), banner(urls[0], urls[1]))
