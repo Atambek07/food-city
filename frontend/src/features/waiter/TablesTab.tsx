@@ -6,6 +6,7 @@ import { Dialog } from '../../components/Dialog'
 import { QueryState } from '../../components/QueryState'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
+import { decimalInput, splitEqually } from '../menu/money'
 import { minutesSince, PAY_METHODS } from '../staff/roles'
 import { useCashAccepted, withRegister } from '../staff/cashRegister'
 import { resolveTableToken } from '../staff/StaffOrderForm'
@@ -429,7 +430,7 @@ function PartPayment({ visitId, due, orders, onPaid }: {
         <label className="flex-1 font-medium">{t('partPay.equally')}
           <input value={people} onChange={(e) => setPeople(e.target.value)} inputMode="numeric" placeholder="2" className="field mt-1 tabular-nums" />
         </label>
-        <button type="button" disabled={!(Number(people) >= 2)} onClick={() => { setPicked(new Set()); setAmount((Math.round(Number(due) * 100 / Number(people)) / 100).toFixed(2)) }} className="btn btn-secondary min-h-11">{t('partPay.split')}</button>
+        <button type="button" disabled={!(Number(people) >= 2)} onClick={() => { setPicked(new Set()); setAmount(splitEqually(due, Number(people))) }} className="btn btn-secondary min-h-11">{t('partPay.split')}</button>
       </div>
       {items.length > 1 && (
         <fieldset className="grid gap-1">
@@ -444,11 +445,11 @@ function PartPayment({ visitId, due, orders, onPaid }: {
         </fieldset>
       )}
       <label className="font-medium">{t('partPay.amount')}
-        <input value={amount} onChange={(e) => { setPicked(new Set()); setAmount(e.target.value) }} inputMode="decimal" placeholder={due} className="field mt-1 tabular-nums" />
+        <input value={amount} onChange={(e) => { setPicked(new Set()); setAmount(decimalInput(e.target.value)) }} inputMode="decimal" placeholder={due} className="field mt-1 tabular-nums" />
       </label>
       {method === 'CASH' && (
         <label className="font-medium">{t('partPay.received')}
-          <input value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" className="field mt-1 tabular-nums" />
+          <input value={received} onChange={(e) => setReceived(decimalInput(e.target.value))} inputMode="decimal" className="field mt-1 tabular-nums" />
         </label>
       )}
       {localChange > 0 && <p className="text-lg font-semibold tabular-nums">{t('partPay.change')}: {money(localChange.toFixed(2))}</p>}

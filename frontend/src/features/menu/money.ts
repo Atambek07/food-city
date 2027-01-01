@@ -14,3 +14,16 @@ export function fromCents(cents: number): string {
   const frac = abs % 100
   return `${sign}${Math.floor(abs / 100)}${frac ? '.' + String(frac).padStart(2, '0') : ''}`
 }
+
+/**
+ * Доля «поровну на people» — вверх до тыйына: 1000 / 3 = 333.34, а не 333.33. Иначе после всех долей стол должен 0.01
+ * и не закрывается; переплату последней доли сервер не возьмёт — он принимает не больше остатка.
+ */
+export function splitEqually(due: string, people: number): string {
+  return (Math.ceil(toCents(due) / people) / 100).toFixed(2)
+}
+
+/** Поле суммы: на телефоне с русской раскладкой десятичный разделитель — запятая, сервер ждёт точку. */
+export function decimalInput(value: string): string {
+  return value.replace(',', '.')
+}
