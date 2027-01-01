@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, Navigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, type OrderSchemas, type Schemas } from '../../api/client'
 import { problemText } from '../../api/problem'
+import { decodeJwt } from '../../auth/jwt'
 import { isFullPhone, PhoneField } from '../../components/PhoneField'
 import { useLocalized } from '../../components/useLocalized'
 import { useMoney } from '../../components/useMoney'
@@ -11,12 +12,31 @@ import { useOnline } from '../../components/useOnline'
 import { useAuth } from '../../stores/auth'
 import { useCart } from '../../stores/cart'
 import { saveCartBackup } from '../../stores/cartBackup'
+import { useCheckoutDraft, type DraftAddress } from '../../stores/checkoutDraft'
 import { useMyOrders } from '../../stores/myOrders'
 import { useCurrentTable } from '../../stores/table'
 import { cartItems, splitErrors } from '../cart/quote'
 import { attemptKey, finishAttempt } from './attempt'
 
-const emptyAddress = { address: '', entrance: '', floor: '', apartment: '', landmark: '' }
+type SavedAddress = OrderSchemas['SavedAddress']
+
+/** Адрес для заказа и quote: без улицы — null, пустые поля — null. */
+function toDelivery(a: DraftAddress) {
+  return a.address.trim()
+    ? {
+        address: a.address.trim(),
+        entrance: a.entrance.trim() || null,
+        floor: a.floor.trim() || null,
+        apartment: a.apartment.trim() || null,
+        landmark: a.landmark.trim() || null,
+      }
+    : null
+}
+
+/** Сохранённый адрес → поля формы. */
+function fromSaved(a: SavedAddress): DraftAddress {
+  return { address: a.address, entrance: a.entrance ?? '', floor: a.floor ?? '', apartment: a.apartment ?? '', landmark: a.landmark ?? '' }
+}
 
 /**
  * Оформление доставки с телефона клиента.
@@ -33,26 +53,26 @@ function DeliveryForm() {
   const online = useOnline()
   const navigate = useNavigate()
   const { lines, clear } = useCart()
+  const queryClient = useQueryClient()
   const loggedIn = useAuth((s) => !!s.accessToken)
+  const customer = useAuth((s) => decodeJwt(s.accessToken)?.role === 'CUSTOMER')
   const addOrder = useMyOrders((s) => s.add)
-  const [address, setAddress] = useState(emptyAddress)
-  const [contact, setContact] = useState({ name: '', phone: '+996', comment: '' })
-  const [payment, setPayment] = useState<OrderSchemas['CreateOrderRequest']['paymentMethod']>('ONLINE')
+  // адрес, контакты и оплата — в черновике (localStorage): уход в меню и обратно их не стирает
+  const { address, contact, payment, setAddress: setAddr, setContact: set, setPayment } = useCheckoutDraft()
   const [consent, setConsent] = useState(false)
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Schemas['User']>('core', '/api/me'), enabled: loggedIn })
   useEffect(() => {
-    if (me.data) setContact((c) => ({ ...c, name: c.name || me.data.name, phone: isFullPhone(c.phone) ? c.phone : me.data.phone }))
-  }, [me.data])
+    if (!me.data) return
+    const c = useCheckoutDraft.getState().contact
+    set({ name: c.name || me.data.name, phone: isFullPhone(c.phone) ? c.phone : me.data.phone })
+  }, [me.data, set])
+  const saved = useQuery({ queryKey: ['me', 'addresses'], queryFn: () => api<SavedAddress[]>('order', '/api/me/addresses'), enabled: customer })
+  const removeSaved = useMutation({
+    mutationFn: (id: number) => api<void>('order', `/api/me/addresses/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['me', 'addresses'] }),
+  })
 
-  const delivery = address.address.trim()
-    ? {
-        address: address.address.trim(),
-        entrance: address.entrance.trim() || null,
-        floor: address.floor.trim() || null,
-        apartment: address.apartment.trim() || null,
-        landmark: address.landmark.trim() || null,
-      }
-    : null
+  const delivery = toDelivery(address)
   // quote доставки — по полному адресу: через 600 мс после ввода или сразу при уходе из поля, а не на каждую букву
   const [quotedDelivery, setQuotedDelivery] = useState(delivery)
   const deliveryJson = JSON.stringify(delivery)
@@ -61,6 +81,18 @@ function DeliveryForm() {
     return () => clearTimeout(timer)
   }, [deliveryJson])
   const commitAddress = () => setQuotedDelivery(delivery)
+  const pickSaved = (a: SavedAddress) => {
+    setAddr(fromSaved(a))
+    setQuotedDelivery(toDelivery(fromSaved(a)))
+  }
+  // как в приложениях доставки: пустая форма сама берёт последний адрес
+  useEffect(() => {
+    const first = saved.data?.[0]
+    if (first && !useCheckoutDraft.getState().address.address.trim()) {
+      setAddr(fromSaved(first))
+      setQuotedDelivery(toDelivery(fromSaved(first)))
+    }
+  }, [saved.data, setAddr])
   const orderBody: OrderSchemas['QuoteRequest'] = {
     type: 'DELIVERY',
     serveToTable: false,
@@ -92,6 +124,10 @@ function DeliveryForm() {
     },
     onSuccess: (order) => {
       finishAttempt()
+      // адрес в «Мои адреса» записал сервер вместе с заказом — список устарел
+      void queryClient.invalidateQueries({ queryKey: ['me', 'addresses'] })
+      // адрес и контакты остаются для следующего заказа, комментарий — только к этому
+      set({ comment: '' })
       addOrder({ token: order.publicToken, number: order.number, createdAt: order.createdAt })
       // корзину чистим сразу: «Назад» или новая вкладка не оформят второй заказ; копия — для «Вернуть корзину» на /pay
       if (order.paymentMethod === 'ONLINE') saveCartBackup(order.publicToken, lines)
@@ -120,8 +156,6 @@ function DeliveryForm() {
   // адрес поменяли после расчёта — ждём новый quote, чтобы гость видел верную доставку
   const addressQuoted = deliveryJson === JSON.stringify(quotedDelivery)
   const canSubmit = consent && ready && addressQuoted && online && !submit.isPending && !!quote.data && !quote.isPlaceholderData && !blockingQuote
-  const set = (patch: Partial<typeof contact>) => setContact((c) => ({ ...c, ...patch }))
-  const setAddr = (patch: Partial<typeof address>) => setAddress((a) => ({ ...a, ...patch }))
 
   return (
     <main className="p-4 pb-36">
@@ -150,6 +184,20 @@ function DeliveryForm() {
       >
         <fieldset className="grid gap-3 rounded-2xl bg-white p-4">
           <legend className="float-left font-semibold">{t('checkout.address')}</legend>
+          {!!saved.data?.length && (
+            <ul aria-label={t('checkout.savedAddresses')} className="clear-both -mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+              {saved.data.map((a) => {
+                const label = [a.address, a.apartment && `${t('checkout.apartment')} ${a.apartment}`].filter(Boolean).join(', ')
+                const active = JSON.stringify(toDelivery(fromSaved(a))) === deliveryJson
+                return (
+                  <li key={a.id} className={`flex shrink-0 items-center rounded-full border ${active ? 'border-brand bg-brand/10' : 'border-muted/30 bg-cream'}`}>
+                    <button type="button" aria-pressed={active} onClick={() => pickSaved(a)} className="min-h-11 max-w-56 truncate pl-4 pr-1 text-sm font-medium">{label}</button>
+                    <button type="button" aria-label={t('checkout.deleteAddress', { address: label })} onClick={() => removeSaved.mutate(a.id)} disabled={removeSaved.isPending} className="flex h-11 w-10 items-center justify-center text-muted"><span aria-hidden="true">×</span></button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           <label className="clear-both block font-medium">{t('checkout.street')}
             <input value={address.address} onChange={(e) => setAddr({ address: e.target.value })} onBlur={commitAddress} required maxLength={300} autoComplete="street-address" className="field mt-1" />
           </label>
