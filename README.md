@@ -1,278 +1,257 @@
-# Food City — система заказа еды
+# Food City — система ресторана для фуд-холла
 
-Учебный проект (СРС, Java): система заказа еды для фуд-холла Food City (Бишкек) — три точки (KESE Чайкана,
-Tez Tez Pizza, Напитки) и три этажа. С телефона гость может заказать доставку от 1000 сом или забронировать стол.
-За столом QR открывает меню, заказ принимает официант. Самовывоз и предзаказ оформляют на кассе.
-Интерфейс и меню — на кыргызском и русском.
+Учебный проект (СРС, курс Java): единая система фуд-холла **Food City** в Бишкеке — самого большого халал
+фуд-холла города, открытого круглосуточно. Три точки — **KESE Чайкана** (национальная кухня, 24/7),
+**Tez Tez Pizza** (10:00–00:00) и **Напитки** (бар на каждом этаже) — на трёх этажах.
 
-> Черновик README (AT-16). Скриншоты (BG-09), тестовые аккаунты (BG-05) и итоги тестирования (BG-10) добавим,
-> когда они будут готовы. Документы проекта — ТЗ, архитектура (C4, потоки), ADR, решения, описание каждой фичи и
-> CHANGELOG — хранятся вне репозитория, в общей папке команды (решение 2026-12-21); описание фичи есть и в теле её PR.
+Гости, официанты, кухни, касса, администраторы, бронь и доставка работают с одними данными и видят изменения
+в реальном времени. Интерфейс и меню — на **кыргызском и русском**.
+
+- С телефона гость заказывает **доставку** (от 1000 сом, бесплатно) и **бронирует стол или зону**.
+- За столом **QR** открывает меню, статус своих блюд и кнопки «Позвать официанта» и «Попросить счёт»;
+  заказ принимает **официант**.
+- Самовывоз, предзаказ и заказы Glovo / Яндекс оформляет **касса**.
+
+**Стенд:** https://foodcity-kg.denmarkeast.cloudapp.azure.com (Azure, до конца января 2027).
+
+| Меню гостя | Статус доставки | Экран кухни | Официант |
+|---|---|---|---|
+| ![Меню](docs/screenshots/guest-04-menu-kese.png) | ![Статус](docs/screenshots/guest-20-status-delivery.png) | ![Кухня](docs/screenshots/kitchen-01-board.png) | ![Официант](docs/screenshots/waiter-05-visit.png) |
+
+| «Зал» администратора этажа | Касса |
+|---|---|
+| ![Зал](docs/screenshots/floor-01-hall.png) | ![Касса](docs/screenshots/cashier-04-order.png) |
+
+---
+
+## Содержание
+
+- [Возможности по ролям](#возможности-по-ролям)
+- [Быстрый старт](#быстрый-старт)
+- [Как это работает: сквозные сценарии](#как-это-работает-сквозные-сценарии)
+- [Экраны](#экраны)
+- [Архитектура](#архитектура)
+- [Стек](#стек)
+- [Структура репозитория](#структура-репозитория)
+- [Тесты](#тесты)
+- [Мониторинг и API](#мониторинг-и-api)
+- [Документация](#документация)
+- [Команда](#команда)
 
 ## Возможности по ролям
 
-| Роль | Что делает |
-|---|---|
-| Гость (без входа) | меню точек с комбо (фикс. цена, выбор в слотах, окно времени), одна корзина из всех точек, просмотр меню по QR за столом, доставка от 1000 сом, оплата через учебный банк по QR или на месте, статус заказа по секретной ссылке в реальном времени, бронь стола или зоны на любом этаже, Telegram-уведомления |
-| Клиент (`CUSTOMER`) | всё, что гость, плюс история заказов, мои брони, отзывы `[Э2]` |
-| Повар (`COOK`) | экран кухни своей точки: Новые → Готовятся → Готовы, время готовности, фильтр по цеху; стоп-лист блюд и вариантов одной кнопкой (`/stop-list`), в начале рабочего дня он сбрасывается сам |
-| Менеджер точки (`VENUE_MANAGER`) | кухня своей точки; меню своей точки на KG/RU (`/manage/menu`): категории, блюда с фото и расписанием, модификаторы, комбо; стоп-лист; часы работы; повара своей точки; ответы на отзывы `[Э2]` |
-| Официант (`WAITER`) | готовые заказы своего зала, «Подано», счёт стола по точкам, отметка оплаты, заказ за гостя |
-| Кассир-оператор (`CASHIER`) | поиск заказов, оплата, отмена и возврат, заказ «с собой», брони на день |
-| Админ (`ADMIN`) | точки и их часы работы, сотрудники, залы, зоны, столы и QR (PDF для печати), аналитика и CSV `[Э2]` |
-| Табло в зале | номера «Готовится / Готово» без входа |
+| Роль | Код | Что делает | Руководство |
+|---|---|---|---|
+| Гость (без входа) | — | меню трёх точек, комбо, одна корзина на все точки, доставка с оплатой через учебный банк или наличными, живой статус по ссылке, бронь стола или зоны с депозитом, QR за столом: статус блюд, вызов официанта, счёт | [guest.md](docs/user-guide/guest.md) |
+| Клиент | `CUSTOMER` | всё, что гость, плюс история заказов и броней, отзывы, личные уведомления | [guest.md](docs/user-guide/guest.md#9-вход-регистрация-личный-кабинет) |
+| Повар / бармен | `COOK` | экран кухни своей точки: Новые → Готовятся → Готовы, время готовности, задержка с причиной, откат, фильтр по цеху; стоп-лист, который сам сбрасывается утром | [kitchen.md](docs/user-guide/kitchen.md) |
+| Менеджер точки | `VENUE_MANAGER` | меню своей точки KG/RU: категории, блюда с фото и расписанием, модификаторы, комбо; часы работы, повара, заказы, отчёты с CSV, ответы на отзывы | [manager.md](docs/user-guide/manager.md) |
+| Официант | `WAITER` | смена, столы своего зала, заказ за гостя по курсам, «К подаче», оплата стола целиком или частями, передача, пересадка и объединение столов, вызовы гостей | [waiter.md](docs/user-guide/waiter.md) |
+| Кассир-оператор | `CASHIER` | кассовая смена, поиск заказов, оплата, отмена и возврат, «с собой» и предзаказ, внешние заказы Glovo / Яндекс, доставка и курьеры, брони на день | [cashier.md](docs/user-guide/cashier.md) |
+| Администратор этажа | `FLOOR_ADMIN` | экран «Зал» своего этажа: план столов, предупреждения, брони на 2 часа, поручения сотрудникам | [floor.md](docs/user-guide/floor.md) |
+| Администратор | `ADMIN` | точки, сотрудники, залы и редактор планировки, зоны, столы и QR в PDF, назначения официантов, все заказы, аналитика и CSV, модерация отзывов, «Зал» любого этажа | [admin.md](docs/user-guide/admin.md) |
+| Табло в зале | — | номера «Готовится / Готово» на ТВ без входа | [kitchen.md](docs/user-guide/kitchen.md#табло-выдачи) |
 
-Сценарии целиком — ТЗ §5 (С1–С10). `[Э2]` — второй этап: часть этих фич ещё в ветках и PR.
+Полная матрица прав — [docs/roles.md](docs/roles.md).
+
+## Быстрый старт
+
+Нужен Docker с Compose 2.24+.
+
+```bash
+cp .env.example .env
+```
+
+В `.env` замените все `change-me`: секреты — случайные строки не короче 32 символов (`openssl rand -base64 48`),
+`ADMIN_PHONE` / `ADMIN_PASSWORD` — первый админ. Затем:
+
+```bash
+docker compose up --build
+```
+
+| Адрес | Что |
+|---|---|
+| http://localhost:5173 | сайт гостя |
+| http://localhost:5173/staff/login | вход сотрудников (первый админ — из `.env`) |
+| http://localhost:8081/swagger-ui.html, http://localhost:8082/swagger-ui.html | Swagger core и order |
+| http://localhost:3000 | Grafana, дашборд «Food City — сервисы и заказы» |
+
+При старте загружается демо-меню трёх точек (263 блюда с фото-примерами) и демо-этажи со столами.
+Остальных сотрудников админ заводит в «Админка → Сотрудники». Пароли тестовых аккаунтов в репозиторий не
+кладём — их выдаёт админ стенда.
+
+Разработка без Docker, прод на VPS с HTTPS, Cloudflare Tunnel — [docs/deployment.md](docs/deployment.md).
+
+## Как это работает: сквозные сценарии
+
+### Заказ за столом
+
+1. Официант начинает смену и **открывает стол** 1-01 → **добавляет заказ**: плов из KESE и чай из бара.
+2. Заказ делится на **подзаказы по точкам**; каждая кухня видит свою часть и нажимает «Принять» с временем готовности.
+3. Гость по **QR на столе** видит статус каждого блюда и может позвать официанта или попросить счёт.
+4. Кухня нажимает «Готово» → у официанта на вкладке «К подаче» — «готово, стол 1-01» → «Подано».
+5. Оплата стола целиком или частями (наличные, карта, QR) → «Гости ушли» → «Стол убран».
+
+| Официант: стол | Кухня | Гость за столом | Официант: к подаче |
+|---|---|---|---|
+| ![Визит стола](docs/screenshots/waiter-05-visit.png) | ![Кухня](docs/screenshots/kitchen-01-board.png) | ![Гость за столом](docs/screenshots/guest-25-table-qr.png) | ![К подаче](docs/screenshots/waiter-03-ready.png) |
+
+### Доставка с онлайн-оплатой
+
+1. Гость собирает **одну корзину** из трёх точек; сервер пересчитывает цены, стоп-лист и часы работы.
+2. Оформление: адрес, телефон, «Онлайн — QR банка» → страница оплаты с QR.
+3. **Учебный банк** (имитация внешнего банка) → «Оплатить» → callback с подписью HMAC-SHA256 → заказ оплачен.
+4. Кухни готовят → касса назначает курьера → гость видит «Курьер в пути» и кнопку «Позвонить» → «Доставлено».
+
+| Корзина | Оформление | Оплата | Учебный банк | Статус |
+|---|---|---|---|---|
+| ![Корзина](docs/screenshots/guest-12-cart.png) | ![Оформление](docs/screenshots/guest-13-checkout.png) | ![Оплата](docs/screenshots/guest-14-pay.png) | ![Учебный банк](docs/screenshots/guest-15-bank.png) | ![Доставлено](docs/screenshots/guest-21-status-completed.png) |
+
+### Бронь с депозитом
+
+1. Гость выбирает этаж, дату, гостей, длительность и время → свободные столы и зоны.
+2. От 8 гостей или для зоны — депозит 500 сом × гостей через учебный банк.
+3. Кассир подтверждает бронь → «Гости пришли»; без отметки через 30 минут — «Не пришли».
+4. Две брони одного стола на одно время невозможны даже при гонке: `EXCLUDE USING gist` в PostgreSQL.
+
+| Шаг 1 | Шаг 2 | Бронь ждёт депозит | Касса: брони на день |
+|---|---|---|---|
+| ![Бронь, шаг 1](docs/screenshots/guest-16-booking.png) | ![Бронь, шаг 2](docs/screenshots/guest-17-booking-places.png) | ![Депозит](docs/screenshots/guest-19-reservation-deposit.png) | ![Брони на кассе](docs/screenshots/cashier-03-bookings.png) |
+
+Все статусы, переходы и правила — [docs/business-logic.md](docs/business-logic.md).
+
+## Экраны
+
+### Гость
+
+| Главная | Главная (KG) | Карточка блюда | Комбо |
+|---|---|---|---|
+| ![Главная](docs/screenshots/guest-01-home.png) | ![Главная KG](docs/screenshots/guest-02-home-kg.png) | ![Блюдо с добавками](docs/screenshots/guest-08b-dish-modifiers.png) | ![Комбо](docs/screenshots/guest-11-combo-sheet.png) |
+
+| Поиск | Бронь ждёт подтверждения | Кабинет клиента | Вход |
+|---|---|---|---|
+| ![Поиск](docs/screenshots/guest-07-menu-search.png) | ![Бронь](docs/screenshots/guest-18-reservation.png) | ![Кабинет](docs/screenshots/guest-32-me.png) | ![Вход](docs/screenshots/guest-30-login.png) |
+
+Планшет-меню в зале:
+
+![Планшет-меню](docs/screenshots/guest-26-tablet.png)
+
+### Персонал
+
+| Стоп-лист | «Зал» администратора |
+|---|---|
+| ![Стоп-лист](docs/screenshots/kitchen-03-stop-list.png) | ![Зал](docs/screenshots/floor-02-admin.png) |
+
+| Менеджер: блюда | Менеджер: форма блюда |
+|---|---|
+| ![Блюда](docs/screenshots/manager-02-dishes.png) | ![Форма блюда](docs/screenshots/manager-11-dish-form.png) |
+
+| Админ: сотрудники | Админ: планировка зала |
+|---|---|
+| ![Сотрудники](docs/screenshots/admin-02-users.png) | ![Планировка](docs/screenshots/admin-10-layout.png) |
+
+| Касса: доставка | Касса: внешний заказ |
+|---|---|
+| ![Доставка](docs/screenshots/cashier-02-delivery.png) | ![Внешний заказ](docs/screenshots/cashier-06-external.png) |
+
+Табло выдачи на ТВ:
+
+![Табло](docs/screenshots/board-01-tv.png)
+
+Все 70+ скриншотов с описанием каждого экрана — в [руководствах](docs/README.md#для-пользователей-как-работать-с-системой).
 
 ## Архитектура
 
 ```
-Браузер (React, PWA) ──/core──▶ core-service :8081 ──▶ core_db (PostgreSQL)
-        │                       пользователи и JWT, точки, залы, столы, меню, бронь
-        └──────────/order──▶ order-service :8082 ──▶ order_db (PostgreSQL)
-                                заказы и подзаказы, кухня, касса, официант, оплата и учебный банк,
-                                уведомления (WebSocket, Telegram, Web Push), отчёты
-core ⇄ order: /internal/** по X-Internal-Key (расчёт корзины, предзаказ брони, депозит, рейтинг)
+Браузер (React SPA, PWA)
+   │  /core/*  REST + JWT                      /order/*  REST + JWT, /order/ws STOMP
+   ▼                                             ▼
+core-service :8081  ◀── /internal/** + X-Internal-Key ──▶  order-service :8082
+пользователи и JWT, точки, часы,                          заказы и подзаказы, кухня, официант, визиты,
+залы, столы и QR, меню, модификаторы,                     касса и смены, доставка, оплата + учебный банк,
+комбо, стоп-лист, бронь, фото                             отзывы, уведомления, «Зал», отчёты
+   │                                                       │
+core_db (PostgreSQL 16)                                   order_db (PostgreSQL 16)
 ```
 
-- Два сервиса, у каждого своя БД; JWT выдаёт core, order проверяет подпись тем же секретом (ADR 0002).
-- Одна корзина → один заказ → подзаказы по точкам, у каждого свой статус и время готовки; цены и названия
-  сохраняются снимком в заказе (ADR 0005).
-- Оплата — интерфейс `PaymentProvider`: наличные/на месте и учебный банк с QR и HMAC-callback (ADR 0003).
-- Расчёт корзины — в core (`POST /internal/quote`): цены и доплаты из БД, правила модификаторов, стоп-лист,
-  расписание блюд и часы работы точек на момент заказа (у предзаказа — его время). Комбо раскладывается на блюда по
-  цехам: цена комбо у первого блюда, у всех — название комбо.
-- Бронь без пересечений на уровне БД: `EXCLUDE USING gist` (ADR 0004). Все «временные» значения — в настройках,
-  не в коде (ADR 0006).
+- **Два сервиса, у каждого своя БД** (ADR 0001). JWT выдаёт core, order проверяет подпись тем же секретом (ADR 0002).
+- **Одна корзина → один заказ → подзаказы по точкам**, у каждого свой статус и время. Цены и названия
+  сохраняются **снимком** в заказе (ADR 0005), поэтому при падении core кухня и касса работают.
+- **Оплата** — интерфейс `PaymentProvider`: на месте и учебный банк с QR и HMAC-callback (ADR 0003).
+- **Бронь без пересечений на уровне БД** — `EXCLUDE USING gist` (ADR 0004).
+- **Бизнес-значения** (сроки, суммы, пороги) — в таблице `setting`, не в коде (ADR 0006).
+- **Реальное время** — STOMP после коммита транзакции: кухня, официант, касса, зал, табло, гость.
+- На проде впереди **Caddy**: HTTPS, маршруты `/core` и `/order`, закрывает `/internal/**`, заголовки безопасности.
 
-Подробно — документ архитектуры и ADR в папке документов; API — Swagger каждого сервиса (таблица ниже).
+Подробно — [docs/architecture.md](docs/architecture.md).
 
 ## Стек
 
-Java 21, Spring Boot 3.5 (Web, Data JPA, Security + OAuth2 Resource Server, WebSocket/STOMP, Validation), PostgreSQL 16,
-Flyway, springdoc-openapi, Actuator + Micrometer (Prometheus), Testcontainers, JaCoCo ≥ 70 %. Мониторинг: Prometheus + Grafana. Фронт: React 19, Vite, TypeScript, Tailwind, TanStack Query,
-react-i18next (KG/RU), PWA; тесты — Vitest + Testing Library, e2e — Playwright. Деплой: Docker Compose + Caddy (HTTPS).
-
-## Структура
-
-```
-core-service/   Spring Boot :8081 — пользователи, точки, залы, столы, меню, бронь (kg.foodcity.core)
-order-service/  Spring Boot :8082 — заказы, кухня, касса, оплата, уведомления (kg.foodcity.order)
-frontend/       React 19 + Vite + TypeScript, PWA (эталонный экран — src/features/menu)
-seed/           демо-данные меню
-monitoring/     Prometheus (prometheus.yml) и Grafana: источник данных и дашборд подключаются из файлов
-```
-
-Эталон модуля для копирования — `core-service/src/main/java/kg/foodcity/core/venue`.
-
-## Сборка и тесты
-
-Нужны JDK 21, Maven 3.8+ и Docker (тесты поднимают PostgreSQL 16 через Testcontainers).
-
-```bash
-cd core-service && mvn verify    # то же для order-service
-```
-
-`mvn verify` прогоняет тесты и проверяет покрытие JaCoCo ≥ 70 % (отчёт: `target/site/jacoco/index.html`).
-Если по умолчанию стоит другая Java: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn verify`.
-
-## Запуск через Docker
-
-```bash
-cp .env.example .env            # заменить change-me на свои значения
-docker compose up --build       # обе БД, оба сервиса, фронт на http://localhost:5173
-```
-
-Первый админ создаётся при старте core из `ADMIN_PHONE` / `ADMIN_PASSWORD` в `.env` (если админа ещё нет); остальных сотрудников он заводит в «Админка → Сотрудники» (`/staff/login` → `/admin`).
-
-Переменные `.env` (образец и пояснения — `.env.example`):
-
-| Переменная | Зачем |
+| Слой | Технологии |
 |---|---|
-| `CORE_DB_*`, `ORDER_DB_*` | подключение каждого сервиса к своей БД |
-| `JWT_SECRET` | подпись токенов, общий для обоих сервисов, не короче 32 символов |
-| `INTERNAL_KEY` | ключ вызовов `/internal/**` между сервисами |
-| `BANK_HMAC_SECRET` | подпись callback учебного банка |
-| `ADMIN_PHONE`, `ADMIN_PASSWORD` | первый админ |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | Telegram-бот; пусто — бот выключен |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web Push `[Э2]`; пусто — выключен |
-| `CORE_URL`, `ORDER_URL`, `FRONTEND_ORIGIN` | адреса сервисов и сайта |
-| `SITE_ADDRESS` | адрес сайта для Caddy в проде (`<ip>.sslip.io`) |
-| `GRAFANA_ADMIN_PASSWORD` | пароль `admin` в Grafana; локально можно не задавать (будет `admin`), на проде обязателен |
+| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security + OAuth2 Resource Server, WebSocket/STOMP, Validation, Actuator, Cache), PostgreSQL 16, Flyway, springdoc-openapi, Micrometer, Caffeine, spring-retry |
+| Frontend | React 19, Vite, TypeScript, Tailwind 4, TanStack Query, Zustand, react-i18next (KG/RU), STOMP, PWA |
+| Тесты | JUnit 5, Mockito, MockMvc, Testcontainers, JaCoCo ≥ 70 %; Vitest + Testing Library; Playwright |
+| Инфраструктура | Docker Compose, Caddy (HTTPS), nginx, Prometheus, Grafana, GitHub Actions |
 
-Swagger и healthcheck — по тем же адресам, что в таблице ниже. Остановить: `docker compose down` (данные БД остаются в volume).
+## Структура репозитория
 
-## Локальный запуск
-
-```bash
-cp .env.example .env    # заменить change-me на свои значения
-docker run -d --name core-db  -e POSTGRES_DB=core_db  -e POSTGRES_USER=foodcity -e POSTGRES_PASSWORD=<пароль> -p 5432:5432 postgres:16
-docker run -d --name order-db -e POSTGRES_DB=order_db -e POSTGRES_USER=foodcity -e POSTGRES_PASSWORD=<пароль> -p 5433:5432 postgres:16
-cd core-service && mvn spring-boot:run     # во втором терминале: cd order-service && mvn spring-boot:run
+```
+core-service/   Spring Boot :8081 — kg.foodcity.core (эталон модуля — venue/)
+order-service/  Spring Boot :8082 — kg.foodcity.order
+frontend/       React 19 + Vite + TypeScript, PWA
+seed/           демо-меню трёх точек и фото-примеры блюд
+monitoring/     Prometheus и Grafana (источник и дашборд из файлов)
+ops/            бэкап БД и фото, забор бэкапов на свой компьютер
+docs/           документация и скриншоты
+compose.yaml    локальный стек · compose.prod.yaml + Caddyfile — прод
 ```
 
-`<пароль>` — тот же, что `CORE_DB_PASSWORD` / `ORDER_DB_PASSWORD` в `.env`.
-Запускайте сервис из его папки: он читает `../.env` относительно неё. Таблицы создаёт Flyway при старте.
-
-| | core-service | order-service |
-|---|---|---|
-| Swagger UI | http://localhost:8081/swagger-ui.html | http://localhost:8082/swagger-ui.html |
-| Healthcheck | http://localhost:8081/actuator/health/readiness | http://localhost:8082/actuator/health/readiness |
-
-В `docker compose up` ещё Grafana — http://localhost:3000 (дашборд «Food City — сервисы и заказы») и Prometheus — http://localhost:9090.
-
-## Мониторинг и логи
-
-| Адрес | Кому | Что |
-|---|---|---|
-| `/actuator/health`, `/health/liveness`, `/health/readiness` | всем | UP/DOWN; подробности (БД, диск, соседний сервис с временем ответа) — только с токеном `ADMIN` |
-| `/actuator/info` | `ADMIN` | версия и время сборки (`build-info`), версия Java |
-| `/actuator/metrics`, `/actuator/metrics/{имя}` | `ADMIN` | все метрики |
-| `/actuator/prometheus` | Prometheus внутри сети Compose | метрики в формате Prometheus; на проде снаружи 404 (Caddy) |
-
-Свои метрики (Micrometer): `foodcity.orders.created` (Counter, теги `type` и `source`), `foodcity.orders.rejected`
-(Counter, тег `reason` — код ошибки), `foodcity.orders.active` (Gauge), `foodcity.core.requests` и
-`foodcity.order.requests` (Timer вызовов между сервисами, тег `outcome`). Время ответа HTTP пишется гистограммой —
-из неё дашборд считает 95-й процентиль. Readiness не зависит от соседнего сервиса: упал core — order всё равно готов.
-
-Каждый запрос получает `X-Request-Id` (свой или из заголовка клиента): он есть в каждой строке лога, в заголовке
-ответа, в поле `requestId` любой ошибки ProblemDetail и передаётся соседнему сервису. После ответа — одна строка лога:
-метод, шаблон пути (не сам адрес: в адресах гостя секретные токены), код, время, id пользователя.
-
-Профили: `dev` (compose.yaml) — SQL и подробный лог; `prod` (compose.prod.yaml) — лог в JSON (ECS), INFO, Swagger
-закрыт. При остановке сервис доделывает начатые запросы до 20 с (`server.shutdown=graceful`). Образы собираются
-слоями Spring Boot и запускаются не от root (uid 10001).
-
-## Параметры приложения
-
-Все параметры `app.*` каждого сервиса собраны в `AppProperties` (`common/config`) и проверяются при старте. Если в `.env`
-не задан или неверен обязательный параметр (короткий `JWT_SECRET`, `ORDER_URL` без `http://` и т. п.), сервис не
-стартует и пишет в лог, какой именно.
-
-## Список заказов
-
-`GET /order/api/admin/orders` — все заказы с фильтрами (точка, статус, тип, канал, дни, номер, последние цифры
-телефона) и страницами; раздел «Заказы» в админке. Менеджер видит только свою точку (`/manage/orders`): чужая
-`venueId` или запрос без неё — 403 (`@PreAuthorize` с проверкой владельца).
-
-## Фоновые задачи и повторы
-
-- **Пулы** (`AsyncConfig`): `taskExecutor` — `@Async` уведомлений и отмен в order; `thumbnailExecutor` — один поток для
-  сжатия фото; `virtualThreadExecutor` — виртуальные потоки для параллельных HTTP-вызовов.
-- **Планировщик броней** раз в минуту возвращает депозиты и отменяет предзаказы в order параллельно
-  (`CompletableFuture` на виртуальных потоках, не больше 8 сразу, у каждого вызова предел 10 с); сбой одной брони не
-  мешает остальным, время запуска — в логе.
-- **Миниатюры фото**: после загрузки фото блюда core в фоне делает копию шириной 200 px рядом с фото
-  (`x.small.jpg`). `GET /core/files/...?size=small` отдаёт её, а пока её нет — 302 на само фото. При старте копии
-  досоздаются для старых фото. Меню гостя показывает в строке именно копию.
-- **Кэш меню** — Caffeine, запись живёт 10 минут (и сбрасывается сразу после правки меню).
-- **Повторы**: order повторяет вызовы core (`quote`, стол по QR) до 3 раз с паузой 200 → 400 мс, только при 5xx и
-  тайм-ауте; ответ 4xx не повторяется. Попытки кончились — 503.
-
-## Фронт
-
-Нужен Node 22+. Сервисы должны работать на 8081 и 8082: Vite проксирует `/core` и `/order` на них.
+## Тесты
 
 ```bash
-cd frontend
-npm ci
-npm run dev      # http://localhost:5173
-npm test         # Vitest + Testing Library
-npm run build    # проверка типов и сборка в dist/
+cd core-service && mvn verify
 ```
 
 ```bash
-npx playwright install chromium   # один раз: браузер для e2e
-npm run e2e                       # Playwright: главная и меню, путь гостя по QR, комбо, меню менеджера, стоп-лист повара; бэкенд мокается (page.route)
+cd frontend && npm ci && npm test && npm run e2e
 ```
 
-Если Chromium не скачивается, а Google Chrome установлен: `PW_CHANNEL=chrome npm run e2e`.
+Около 540 тестов в core, 380 в order, 190 во фронте и 6 e2e-сценариев. `mvn verify` поднимает PostgreSQL через
+Testcontainers и требует покрытие ≥ 70 %. CI (GitHub Actions) гоняет всё на каждый PR.
+Подробно — [docs/testing.md](docs/testing.md).
 
-Типы API генерируются из OpenAPI: `OPENAPI_DIR=<папка со спекой> npm run api:types` → `src/api/core.d.ts`;
-для order: `npx openapi-typescript <папка со спекой>/order.yaml -o src/api/order.d.ts`.
+## Мониторинг и API
 
-## Деплой на VPS
-
-Нужен VPS с Docker (Compose 2.24+) и открытыми портами 80 и 443. Домен не покупаем: `<ip>.sslip.io` сам указывает на IP сервера.
-
-```bash
-git clone <репозиторий> food-city && cd food-city
-cp .env.example .env    # change-me → случайные строки (openssl rand -base64 48), SITE_ADDRESS=<ip>.sslip.io
-docker compose -f compose.yaml -f compose.prod.yaml up -d --build
-```
-
-`compose.prod.yaml` — надстройка над `compose.yaml`: наружу открыт только Caddy (80/443), у сервисов и баз портов нет, у всех `restart: unless-stopped` и healthcheck.
-Caddy (`Caddyfile`) сам получает сертификат Let's Encrypt и раскладывает запросы:
-
-| Путь | Куда |
+| Grafana | Swagger (order-service) |
 |---|---|
-| `/core/*` | core-service:8081, префикс `/core` срезается (фото — `/core/files/**`) |
-| `/order/*` | order-service:8082, префикс срезается; WebSocket `/order/ws` тоже здесь |
-| `/core/internal/*`, `/order/internal/*` | 404: межсервисные вызовы только внутри сети Compose |
-| `/core/actuator/prometheus`, `/order/actuator/prometheus` | 404: метрики забирает Prometheus внутри сети |
-| `/grafana/*` | Grafana, вход `admin` / `GRAFANA_ADMIN_PASSWORD` |
-| всё остальное | frontend (nginx со сборкой React) |
+| ![Grafana](docs/screenshots/ops-01-grafana.png) | ![Swagger](docs/screenshots/ops-03-swagger-order.png) |
 
-Проверка: `curl https://<ip>.sslip.io/core/actuator/health/readiness` → `{"status":"UP"}`, `curl -i https://<ip>.sslip.io/core/internal/quote` → 404.
+- Actuator: health (liveness / readiness), info и metrics (только ADMIN), Prometheus; свои метрики `foodcity.orders.*`.
+- `X-Request-Id` в каждой строке лога, в ответе и в любой ошибке; JSON-логи на проде; graceful shutdown.
+- Ошибки — ProblemDetail (RFC 9457) на кыргызском и русском.
+- 191 операция API — [docs/api.md](docs/api.md); полные схемы — Swagger каждого сервиса.
 
-Обновление с версии, где сервисы работали от root: том фото принадлежит root, а core теперь пишет от uid 10001 —
-один раз после выкатки: `docker compose -f compose.yaml -f compose.prod.yaml exec -u root core-service chown -R app:app /app/files`.
-Логи: `docker compose -f compose.yaml -f compose.prod.yaml logs -f caddy`. Фото блюд лежат в volume `core-files`, сертификаты — в `caddy-data`.
+Подробно — [docs/operations.md](docs/operations.md).
 
-Проверка прода на своей машине: `SITE_ADDRESS=localhost` в `.env`, тогда сертификат выдаёт внутренний CA Caddy (`curl -k https://localhost/...`).
+## Документация
 
-### Запасной вариант: cloudflared
-
-Если VPS нет или порты 80/443 закрыты, временный HTTPS-адрес даёт Cloudflare Tunnel (аккаунт не нужен, адрес меняется при каждом запуске).
-
-1. Поднять систему обычным `docker compose up --build` (фронт на http://localhost:5173, nginx внутри уже проксирует `/core` и `/order`).
-2. Установить `cloudflared` ([инструкция Cloudflare](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)) и запустить:
-   ```bash
-   cloudflared tunnel --url http://localhost:5173
-   ```
-3. Открыть адрес `https://<слова>.trycloudflare.com` из вывода команды.
-
-В этом режиме Caddy нет: `/core/internal/**` и `/order/internal/**` закрывает (404) nginx фронта, а Swagger и `/actuator/health` открыты так же, как на VPS. Держите туннель только на время показа.
-
-### Бэкапы и восстановление
-
-`ops/backup-db.sh` (запуск из корня репозитория на сервере) снимает обе БД (`pg_dump -Fc`) и фото блюд в
-`/var/backups/food-city/<дата>`, сразу проверяет каждый дамп (`pg_restore --list`) и удаляет копии старше 14 дней
-(`BACKUP_DIR`, `KEEP_DAYS` — переменные окружения). Пароли скрипту не нужны.
-
-Ежедневно в 05:30 по Бишкеку (после смены рабочего дня в 05:00), cron пользователя на сервере. Часы сервера — UTC,
-поэтому 23:30 UTC (так стоит на прод-сервере с 27.12):
-
-```
-30 23 * * * cd $HOME/food-city && BACKUP_DIR=$HOME/backups/food-city ops/backup-db.sh >> $HOME/food-city-backup.log 2>&1
-```
-
-Восстановление БД из дампа (сервисы остановлены, пример для core):
-
-```bash
-docker compose -f compose.yaml -f compose.prod.yaml stop core-service
-docker compose -f compose.yaml -f compose.prod.yaml exec -T core-db sh -c 'dropdb -U "$POSTGRES_USER" core_db && createdb -U "$POSTGRES_USER" core_db'
-docker compose -f compose.yaml -f compose.prod.yaml exec -T core-db sh -c 'pg_restore -U "$POSTGRES_USER" -d core_db --no-owner' < /var/backups/food-city/<дата>/core_db.dump
-docker compose -f compose.yaml -f compose.prod.yaml start core-service
-```
-
-Фото: `docker compose ... exec -T core-service tar -C /app/files -xf - < core-files.tar`.
-⚠ Копии лежат на том же сервере: хранение вне сервера — после решения владельца (ТЗ v1.0 §7).
-
-## Тестовые аккаунты
-
-Будут после BG-05: по аккаунту каждой роли на стенде. Пароли в README не пишем — их выдаёт админ стенда.
-
-## Скриншоты
-
-Будут после BG-09.
+| Раздел | Что внутри |
+|---|---|
+| [Руководства по ролям](docs/README.md#для-пользователей-как-работать-с-системой) | гость, кухня, официант, касса, зал, менеджер, админ — со скриншотами |
+| [Архитектура](docs/architecture.md) · [ADR](docs/adr/) | устройство системы и решения |
+| [Бизнес-логика](docs/business-logic.md) | статусы и правила заказов, визитов, броней, оплаты |
+| [Роли и права](docs/roles.md) | кто что может |
+| [API](docs/api.md) · [БД](docs/database.md) | справочники, сгенерированные из кода |
+| [Настройки](docs/settings.md) | `.env`, `app.*`, таблица `setting` |
+| [Разработка](docs/development.md) · [Тестирование](docs/testing.md) | как устроен код и как его проверять |
+| [Развёртывание](docs/deployment.md) · [Эксплуатация](docs/operations.md) | запуск, прод, мониторинг, бэкапы |
+| [ЛР 3–10](docs/labs.md) | соответствие требованиям лабораторных работ |
 
 ## Команда
 
 | Участник | Что делал |
 |---|---|
-| Атамбек | архитектура и ТЗ, order-service (заказы, кухня, касса, оплата и учебный банк, уведомления, отчёты), бронь в core, фронтенд, деплой, ревью |
-| Бекболот | модули core: залы и столы с QR, категории и блюда, модификаторы, публичное меню и поиск |
+| Атамбек | архитектура и ТЗ, order-service (заказы, кухня, касса, оплата и учебный банк, уведомления, зал, отчёты), бронь в core, фронтенд, деплой, ревью |
+| Бекболот | модули core: залы и столы с QR, категории и блюда, модификаторы, публичное меню и поиск, стоп-лист, часы работы, курьеры, баннеры, демо-меню |
 | Бегимай | меню Food City из фото в таблицу KG/RU, тест-кейсы всех сценариев и прав ролей, тестирование |
-
-Задачи и статусы — доска в Notion; правила работы — страница «Правила команды» там же.
