@@ -266,6 +266,23 @@ class DishServiceTest {
     }
 
     @Test
+    void dishInComboIsNotDeletedAndConflictNamesTheCombos() {
+        Dish own = dish(100L, OWN, 0L);
+        own.setImageUrl("/files/dishes/old.png");
+        when(dishRepository.findById(100L)).thenReturn(Optional.of(own));
+        when(dishRepository.findComboNamesByDishId(100L)).thenReturn(List.of("Бизнес-ланч", "Обед"));
+
+        assertThatThrownBy(() -> dishService.delete(100L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Блюдо входит в комбо «Бизнес-ланч», «Обед»: сначала уберите его из комбо или выключите блюдо");
+
+        verify(dishRepository, never()).delete(any());
+        verify(fileStorage, never()).deleteAfterCommit(any());
+        verify(audit, never()).record(any(), any(), any(), any());
+        verify(menuCache, never()).evictAfterCommit(any());
+    }
+
+    @Test
     void uploadImageStoresFileReplacesOldPhotoAndFlushes() {
         Dish own = dish(100L, OWN, 0L);
         own.setImageUrl("/files/dishes/old.png");

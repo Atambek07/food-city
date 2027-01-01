@@ -85,6 +85,8 @@ class DishApiTest {
     // БД общая для всех тестов: категории и блюда не оставляем, иначе чужие тесты не смогут удалить точки
     @AfterEach
     void cleanUp() {
+        // комбо ссылаются на блюда и точки (тест удаления блюда из комбо): удаляем первыми
+        jdbc.update("DELETE FROM combo");
         dishRepository.deleteAll();
         categoryRepository.deleteAll();
     }
@@ -467,6 +469,35 @@ class DishApiTest {
         send(put(URL + "/" + id), manager(kese), withVersion(dish(keseHot, "1"), 0))
                 .andExpect(status().isNotFound());
         mvc.perform(delete(URL + "/" + id).with(manager(kese))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void dishInComboIs409AndStaysUntilRemovedFromCombo() throws Exception {
+        long shorpo = createdId(send(post(URL), manager(kese), dish(keseHot, "250")));
+        Long lunch = jdbc.queryForObject("INSERT INTO combo (venue_id, name_kg, name_ru, price)"
+                + " VALUES (?, 'Бизнес-ланч', 'Бизнес-ланч', 450) RETURNING id", Long.class, kese);
+        Long soup = jdbc.queryForObject("INSERT INTO combo_slot (combo_id, name_kg, name_ru)"
+                + " VALUES (?, 'Шорпо', 'Суп') RETURNING id", Long.class, lunch);
+        jdbc.update("INSERT INTO combo_slot_dish (slot_id, dish_id) VALUES (?, ?)", soup, shorpo);
+
+        mvc.perform(delete(URL + "/" + shorpo).with(manager(kese)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("/problems/conflict"))
+                .andExpect(jsonPath("$.detail").value(
+                        "Блюдо входит в комбо «Бизнес-ланч»: сначала уберите его из комбо или выключите блюдо"));
+        mvc.perform(delete(URL + "/" + shorpo).with(manager(kese)).header("Accept-Language", "kg"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "Тамак «Бизнес-ланч» комбосуна кирет: адегенде аны комбодон алыңыз же тамакты өчүрүп коюңуз"));
+        // блюдо и слот комбо на месте: база ничего не удалила
+        assertThat(dishRepository.existsById(shorpo)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM combo_slot_dish WHERE dish_id = ?", Integer.class,
+                shorpo)).isEqualTo(1);
+
+        // убрали из комбо — удаляется, как раньше
+        jdbc.update("DELETE FROM combo_slot_dish WHERE dish_id = ?", shorpo);
+        mvc.perform(delete(URL + "/" + shorpo).with(manager(kese))).andExpect(status().isNoContent());
+        assertThat(dishRepository.existsById(shorpo)).isFalse();
     }
 
     @Test
