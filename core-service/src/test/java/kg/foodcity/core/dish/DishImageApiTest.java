@@ -15,6 +15,9 @@ import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import kg.foodcity.core.TestcontainersConfiguration;
 import kg.foodcity.core.auth.AppUserRepository;
@@ -222,7 +225,7 @@ class DishImageApiTest {
     void whenTransactionRollsBackOldPhotoStaysAndNewFileIsRemoved() throws Exception {
         String oldUrl = imageUrlOf(upload(dishId, "a.png", TestImages.png(), manager(kese)));
         Path dishes = Path.of(filesDir).toAbsolutePath().resolve("dishes");
-        long filesBefore = countFiles(dishes);
+        Set<String> filesBefore = originals(dishes);
         loginAsManager(kese);
         try {
             // загрузка прошла, но транзакция вокруг неё откатилась (например, упал следующий шаг)
@@ -236,7 +239,11 @@ class DishImageApiTest {
 
         assertThat(dishRepository.findById(dishId)).get().extracting(Dish::getImageUrl).isEqualTo(oldUrl);
         mvc.perform(get(oldUrl)).andExpect(status().isOk());
-        assertThat(countFiles(dishes)).isEqualTo(filesBefore);
+        // новых оригиналов нет; целиком каталог не сравниваем: пул после прошлых тестов дописывает копии
+        // и удаляет заменённые фото, и число файлов плавает на ±1
+        Set<String> added = new HashSet<>(originals(dishes));
+        added.removeAll(filesBefore);
+        assertThat(added).as("файл откатившейся загрузки удалён").isEmpty();
     }
 
     private static void loginAsManager(Long venueId) {
@@ -245,9 +252,11 @@ class DishImageApiTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 
-    private static long countFiles(Path dir) throws Exception {
+    /** Имена оригиналов: копии {@code .small.jpg} пул делает после коммита, и они появляются посреди теста. */
+    private static Set<String> originals(Path dir) throws Exception {
         try (Stream<Path> files = Files.list(dir)) {
-            return files.count();
+            return files.map(f -> f.getFileName().toString()).filter(n -> !n.contains(".small."))
+                    .collect(Collectors.toSet());
         }
     }
 

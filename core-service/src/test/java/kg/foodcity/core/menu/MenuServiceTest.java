@@ -24,7 +24,7 @@ import kg.foodcity.core.common.i18n.LocalizedText;
 import kg.foodcity.core.dish.Dish;
 import kg.foodcity.core.dish.DishRepository;
 import kg.foodcity.core.dish.dto.DishResponse;
-import kg.foodcity.core.menu.dto.DishPageResponse;
+import kg.foodcity.core.common.PageResponse;
 import kg.foodcity.core.menu.dto.MenuCategoryResponse;
 import kg.foodcity.core.menu.dto.MenuResponse;
 import kg.foodcity.core.modifier.ModifierLoader;
@@ -187,7 +187,7 @@ class MenuServiceTest {
                 ModifierType.MULTI, 0, 2, false, 0, List.of());
         when(modifierLoader.forDishes(List.of(101L))).thenReturn(Map.of(101L, List.of(extras)));
 
-        DishPageResponse result = menuService.search("  50%_\\ ", Arrays.asList(" spicy ", "", "spicy", "vegetarian"), 2);
+        PageResponse<DishResponse> result = menuService.search("  50%_\\ ", Arrays.asList(" spicy ", "", "spicy", "vegetarian"), 2);
 
         // % и _ ищутся как обычные символы; пробелы по краям, пустые теги и повторы отброшены
         verify(dishRepository).search("%50\\%\\_\\\\%", "spicy,vegetarian", LocalTime.of(12, 30),
@@ -205,7 +205,7 @@ class MenuServiceTest {
         when(modifierLoader.forDishes(List.of())).thenReturn(Map.of());
         clock.setTime(LocalTime.of(7, 15));
 
-        DishPageResponse result = menuService.search(null, null, 0);
+        PageResponse<DishResponse> result = menuService.search(null, null, 0);
 
         // время для окна расписания — из часов (Бишкек), а не из системы
         verify(dishRepository).search("%%", "", LocalTime.of(7, 15), PageRequest.of(0, 20));
