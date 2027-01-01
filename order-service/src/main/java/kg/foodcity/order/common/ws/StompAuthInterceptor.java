@@ -141,6 +141,11 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             staff(user, "ADMIN", "FLOOR_ADMIN");
             return;
         }
+        // ЛР 8: личная очередь клиента; брокер сам отдаёт в неё только сообщения для Principal этой сессии
+        if (destination.equals("/user/queue/notifications")) {
+            staff(user, "CUSTOMER");
+            return;
+        }
         if (destination.equals("/topic/cashier")) {
             staff(user, "CASHIER", "ADMIN");
             return;
