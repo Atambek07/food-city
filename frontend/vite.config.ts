@@ -19,7 +19,13 @@ export default defineConfig({
         background_color: '#FDF1EA',
         display: 'standalone',
         start_url: '/',
-        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+        icons: [
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
+          { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512.png', sizes: '512x512', type: 'image/png' },
+          // знак в безопасной зоне 80 %: Android обрезает иконку кругом или «каплей»
+          { src: '/pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       // Web Push (AT-14b-webpush): обработчики push и клика по уведомлению — в public/push-sw.js
       workbox: {

@@ -1,0 +1,22 @@
+name: Предложение
+description: Новая возможность или улучшение
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какая проблема у пользователя
+      description: Кто (роль) и в какой ситуации сталкивается с ней.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Что предлагаете
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Как это решают сейчас

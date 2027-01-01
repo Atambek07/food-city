@@ -12,6 +12,8 @@ CLAUDE.md
 AGENTS.md
 team/
 CHANGELOG*
+# публичная история этапов — в репозитории
+!/CHANGELOG.md
 test-results/
 playwright-report/
 
