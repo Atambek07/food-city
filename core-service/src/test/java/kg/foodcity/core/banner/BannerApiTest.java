@@ -229,6 +229,15 @@ class BannerApiTest {
         assertThat(saved.getLink()).isEqualTo("/promo/ny");
     }
 
+    // текст ошибки — в константе URL_MESSAGE, а ErrorTextsCoverageTest ищет только литералы: перевод проверяем здесь
+    @Test
+    void linkErrorIsInKyrgyzForKgRequest() throws Exception {
+        send(post(URL).header("Accept-Language", "kg"), admin(), banner("https://example.com/a.jpg", "//evil.example"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("link"))
+                .andExpect(jsonPath("$.errors[0].message").value("Шилтеме http://, https:// же / менен башталышы керек"));
+    }
+
     @Test
     void httpHttpsAndSitePathsPassAndLinkMayBeNull() throws Exception {
         long id = create(null);
