@@ -92,7 +92,7 @@
 | Что | Где |
 |---|---|
 | Журнал действий сотрудников (кто, что, над чем, когда) | `GET /core/api/admin/audit`, `GET /order/api/admin/audit` |
-| Баннеры акций на главной | `/core/api/admin/banners` |
+| Баннеры акций (API готово, на главной сайта пока не показываются) | `/core/api/admin/banners` |
 | Курьеры (список видит и касса при назначении) | `/order/api/admin/couriers` |
 | Часы работы любой точки | `PUT /core/api/admin/venues/{id}/hours` |
 | Смены сотрудников | `GET /order/api/admin/shifts` |

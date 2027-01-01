@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type Schemas } from '../../api/client'
 import { useLocalized } from '../../components/useLocalized'
+import { decimalInput } from '../menu/money'
 import { AdminCrud } from '../admin/AdminCrud'
 import { CheckField, SelectField, TextField } from '../admin/Fields'
 import { StaffShell } from '../staff/StaffShell'
@@ -137,7 +138,7 @@ function DishesSection() {
           <SelectField label={t('manage.category')} value={d.categoryId} onChange={(v) => set({ categoryId: Number(v) })} required>
             {categories.data?.map((c) => <option key={c.id} value={c.id}>{l(c.name)}</option>)}
           </SelectField>
-          <TextField label={t('manage.price')} inputMode="decimal" value={d.price} onChange={(price) => set({ price })} required pattern="\d{1,8}(\.\d{1,2})?" />
+          <TextField label={t('manage.price')} inputMode="decimal" value={d.price} onChange={(price) => set({ price: decimalInput(price) })} required pattern="\d{1,8}(\.\d{1,2})?" />
           <NameFields value={d.name} onChange={(name) => set({ name })} labelKg={t('admin.nameKg')} labelRu={t('admin.nameRu')} />
           <TextField label={t('manage.descKg')} value={d.descKg} onChange={(descKg) => set({ descKg })} maxLength={1000} />
           <TextField label={t('manage.descRu')} value={d.descRu} onChange={(descRu) => set({ descRu })} maxLength={1000} />
@@ -259,7 +260,7 @@ function ModifiersSection() {
           form={(o, set) => (
             <>
               <NameFields value={o.name} onChange={(name) => set({ name })} labelKg={t('admin.nameKg')} labelRu={t('admin.nameRu')} />
-              <TextField label={t('manage.priceDelta')} inputMode="decimal" value={o.priceDelta} onChange={(priceDelta) => set({ priceDelta })} required pattern="\d{1,8}(\.\d{1,2})?" />
+              <TextField label={t('manage.priceDelta')} inputMode="decimal" value={o.priceDelta} onChange={(priceDelta) => set({ priceDelta: decimalInput(priceDelta) })} required pattern="\d{1,8}(\.\d{1,2})?" />
               <TextField label={t('admin.sortOrder')} type="number" value={o.sortOrder} onChange={(v) => set({ sortOrder: Number(v) })} />
             </>
           )}
@@ -290,7 +291,7 @@ function CombosSection() {
       form={(c, set) => (
         <>
           <NameFields value={c.name} onChange={(name) => set({ name })} labelKg={t('admin.nameKg')} labelRu={t('admin.nameRu')} />
-          <TextField label={t('manage.price')} inputMode="decimal" value={c.price} onChange={(price) => set({ price })} required pattern="\d{1,8}(\.\d{1,2})?" />
+          <TextField label={t('manage.price')} inputMode="decimal" value={c.price} onChange={(price) => set({ price: decimalInput(price) })} required pattern="\d{1,8}(\.\d{1,2})?" />
           <span />
           <TextField label={t('manage.from')} type="time" value={c.activeFrom ?? ''} onChange={(v) => set({ activeFrom: v || null })} />
           <TextField label={t('manage.to')} type="time" value={c.activeTo ?? ''} onChange={(v) => set({ activeTo: v || null })} />

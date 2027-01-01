@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type OrderSchemas } from '../../api/client'
 import { QueryState } from '../../components/QueryState'
 import { useMoney } from '../../components/useMoney'
+import { decimalInput } from '../menu/money'
 import { problemText } from '../../api/problem'
 
 type Report = OrderSchemas['CashShiftReport']
@@ -92,7 +93,7 @@ export function CashShiftPanel() {
                 ))}
               </div>
               <label className="font-medium">{t('cashShift.amount')}
-                <input required value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="field mt-1 tabular-nums" />
+                <input required value={amount} onChange={(e) => setAmount(decimalInput(e.target.value))} inputMode="decimal" className="field mt-1 tabular-nums" />
               </label>
               <label className="font-medium">{t('cashShift.reason')}
                 <input required value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className="field mt-1" />
@@ -103,7 +104,7 @@ export function CashShiftPanel() {
           {mode === 'close' && (
             <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); send.mutate({ path: 'close', body: { counted: amount } }) }}>
               <label className="font-medium">{t('cashShift.counted')}
-                <input required value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="field mt-1 tabular-nums" />
+                <input required value={amount} onChange={(e) => setAmount(decimalInput(e.target.value))} inputMode="decimal" className="field mt-1 tabular-nums" />
               </label>
               <button type="submit" disabled={send.isPending} className="btn btn-primary">{t('cashShift.closeConfirm')}</button>
             </form>
@@ -113,7 +114,7 @@ export function CashShiftPanel() {
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); send.mutate({ path: 'open', body: { openingFloat: amount || '0' } }) }}>
           <p className="w-full font-semibold">{t('cashShift.notOpen')}</p>
           <label className="flex-1 font-medium">{t('cashShift.float')}
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0" className="field mt-1 tabular-nums" />
+            <input value={amount} onChange={(e) => setAmount(decimalInput(e.target.value))} inputMode="decimal" placeholder="0" className="field mt-1 tabular-nums" />
           </label>
           <button type="submit" disabled={send.isPending} className="btn btn-primary">{t('cashShift.open')}</button>
         </form>
