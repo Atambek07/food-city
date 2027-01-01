@@ -114,11 +114,19 @@ public class DishService {
         return withModifiers(dish);
     }
 
-    /** Группы и варианты модификаторов удаляет сама БД (ON DELETE CASCADE в V6). */
+    /**
+     * Группы и варианты модификаторов удаляет сама БД (ON DELETE CASCADE в V6). Блюдо в комбо → 409 (#117): база
+     * сама убрала бы его из слота, и комбо, где в слоте было только это блюдо, молча пропало бы из меню.
+     */
     @Transactional
     public void delete(Long id) {
         Dish dish = getOwnDish(id);
-        // блюдо в комбо → 409: комбо появятся на этапе 2 (AT-14a), тогда здесь добавится проверка
+        List<String> combos = dishRepository.findComboNamesByDishId(id);
+        if (!combos.isEmpty()) {
+            String names = String.join(", ", combos.stream().map(name -> "«" + name + "»").toList());
+            throw new ConflictException(
+                    "Блюдо входит в комбо " + names + ": сначала уберите его из комбо или выключите блюдо");
+        }
         dishRepository.delete(dish);
         dishRepository.flush();
         audit.record("DISH_DELETE", "dish", id, Map.of("name", dish.getNameRu()));

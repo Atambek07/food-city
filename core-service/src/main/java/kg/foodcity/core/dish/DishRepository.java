@@ -22,6 +22,19 @@ public interface DishRepository extends JpaRepository<Dish, Long> {
     boolean existsByCategoryId(Long categoryId);
 
     /**
+     * Названия комбо (по-русски), в слотах которых есть блюдо (#117): такое блюдо удалять нельзя (409). Иначе
+     * {@code ON DELETE CASCADE} молча уберёт его из слота, и комбо с пустым слотом пропадёт из меню гостя.
+     */
+    @Query(value = """
+            SELECT DISTINCT c.name_ru FROM combo c
+            JOIN combo_slot s ON s.combo_id = c.id
+            JOIN combo_slot_dish sd ON sd.slot_id = s.id
+            WHERE sd.dish_id = :dishId
+            ORDER BY c.name_ru
+            """, nativeQuery = true)
+    List<String> findComboNamesByDishId(@Param("dishId") Long dishId);
+
+    /**
      * Поиск гостя во всех точках (BK-06): название на KG или RU содержит текст без учёта регистра,
      * и у блюда есть <b>все</b> теги фильтра ({@code tags @> ...} — работает GIN-индекс {@code dish_tags_idx}).
      * Блюда вне своего окна расписания в момент {@code now} не находятся (BK-07) — то же правило, что
