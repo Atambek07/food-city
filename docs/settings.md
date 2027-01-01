@@ -57,6 +57,7 @@
 | `app.bank.hmac-secret` | подпись callback учебного банка |
 | `app.push.public-key/private-key/subject` | Web Push (VAPID) |
 | `app.telegram.token/username` | Telegram-бот |
+| `app.rate-limit.orders-per-minute` | анонимные заказы с одного IP в минуту, по умолчанию 10 (персонал без лимита) |
 
 Интервалы планировщиков — строками в `application.yml` (`app.payment.expiry-check-delay`,
 `app.preorder.release-check-delay`, `app.bank.callback-retry-delay`, `app.telegram.cleanup-delay`, …):
