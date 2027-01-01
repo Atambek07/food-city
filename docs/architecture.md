@@ -115,7 +115,7 @@ Endpoint `/ws` в order-service (снаружи `/order/ws`). События о�
 ## 5. Безопасность
 
 - JWT (HS256) выпускает core: `/api/auth/login|register|refresh`; access 15 мин, refresh 30 дней (в БД не
-  хранится). order проверяет подпись тем же `JWT_SECRET` (ADR 0002). Claims: `sub`, `role`, `name`,
+  хранится; в нём `ver` — версия сессий пользователя, смена пароля её увеличивает и старые refresh отклоняются). order проверяет подпись тем же `JWT_SECRET` (ADR 0002). Claims: `sub`, `role`, `name`,
   `venueId`, `hallId`.
 - Пароли — BCrypt (не длиннее 72 байт — предел BCrypt).
 - Rate limit (`RateLimitFilter` в core): брони 10, входы 20, регистрации 5 в минуту с одного IP → 429.
