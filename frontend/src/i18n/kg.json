@@ -653,7 +653,9 @@
     "placeNoTotal": "Буйрутма берүү",
     "items_one": "Буйрутмада {{count}} позиция",
     "items_other": "Буйрутмада {{count}} позиция",
-    "showItems": "Курамы"
+    "showItems": "Курамы",
+    "savedAddresses": "Менин даректерим",
+    "deleteAddress": "«{{address}}» дарегин өчүрүү"
   },
   "pay": {
     "title": "Төлөм",

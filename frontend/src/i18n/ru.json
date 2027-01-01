@@ -657,7 +657,9 @@
     "items_few": "В заказе {{count}} позиции",
     "items_many": "В заказе {{count}} позиций",
     "items_other": "В заказе {{count}} позиции",
-    "showItems": "Состав"
+    "showItems": "Состав",
+    "savedAddresses": "Мои адреса",
+    "deleteAddress": "Удалить адрес «{{address}}»"
   },
   "pay": {
     "title": "Оплата",

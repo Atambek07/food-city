@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -133,6 +134,17 @@ class DeliveryApiTest extends OrderApiTestBase {
                 .andExpect(jsonPath("$[0].entrance").value("2"))
                 .andExpect(jsonPath("$[1].address").value("Манаса 40"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM saved_address", Integer.class)).isEqualTo(2);
+
+        // удалить можно только свой адрес: чужой id — 404, как несуществующий
+        String me = "Bearer " + TestJwt.access("42", "CUSTOMER", Map.of());
+        long manasa = jdbc.queryForObject("SELECT id FROM saved_address WHERE address = 'Манаса 40'", Long.class);
+        mvc.perform(delete("/api/me/addresses/" + manasa).header("Authorization", "Bearer " + TestJwt.access("43", "CUSTOMER", Map.of())))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/me/addresses/" + manasa).header("Authorization", me)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/me/addresses/" + manasa).header("Authorization", me)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/me/addresses").header("Authorization", me))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].address").value("Чуй 100"));
     }
 
     private long create(String payment, RequestPostProcessor as) throws Exception {
