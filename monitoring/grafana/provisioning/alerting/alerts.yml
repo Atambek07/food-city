@@ -92,8 +92,8 @@ contactPoints:
       - uid: fc-telegram
         type: telegram
         settings:
-          bottoken: ${ALERT_TELEGRAM_BOT_TOKEN}
-          chatid: ${ALERT_TELEGRAM_CHAT_ID}
+          bottoken: "${ALERT_TELEGRAM_BOT_TOKEN}"
+          chatid: "${ALERT_TELEGRAM_CHAT_ID}"  # вписывает entrypoint grafana в compose.yaml: подстановка самой Grafana дала бы число
 
 policies:
   - orgId: 1
